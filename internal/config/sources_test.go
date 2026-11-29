@@ -50,10 +50,10 @@ func TestConfigFlagHasAShortForm(t *testing.T) {
 }
 
 func TestBoolFlagTakesNoNextWord(t *testing.T) {
-	src := Read([]string{"--server-hsts", "serve", "--server-compress=false"}, nil, "")
+	src := Read([]string{"--server-compress=false", "--server-compress", "serve"}, nil, "")
 	c, _, err := Load(src, nil)
-	if err != nil || !c.Server.HSTS || c.Server.Compress {
-		t.Fatalf("hsts %v compress %v, %v", c.Server.HSTS, c.Server.Compress, err)
+	if err != nil || !c.Server.Compress {
+		t.Fatalf("compress %v, %v", c.Server.Compress, err)
 	}
 	if _, _, err := Load(Read([]string{"--ssr-vms"}, nil, ""), nil); err == nil || !strings.Contains(err.Error(), "--ssr-vms needs a value") {
 		t.Fatalf("a flag without its value: %v", err)
@@ -361,7 +361,7 @@ func TestKeyInsideAnotherClashes(t *testing.T) {
 // starts with - is written after =.
 func TestAFlagIsNeverTheValueOfAnother(t *testing.T) {
 	for _, args := range [][]string{
-		{"--server-tls-key", "--server-hsts"},
+		{"--server-tls-key", "--server-compress=false"},
 		{"--server-tls-key", "-cert.pem"},
 		{"--server-tls-key", "-"},
 		{"--server-tls-key"},
@@ -371,19 +371,19 @@ func TestAFlagIsNeverTheValueOfAnother(t *testing.T) {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
-	src := Read([]string{"--server-tls-key", "--server-hsts"}, nil, "")
+	src := Read([]string{"--server-tls-key", "--server-compress=false"}, nil, "")
 	if err := src.Err(); err != nil {
 		t.Errorf("-c read from a flag of another: %v", err)
 	}
 	c, _, _ := Load(src, nil)
-	if !c.Server.HSTS {
-		t.Error("--server-hsts did not count")
+	if c.Server.Compress {
+		t.Error("--server-compress=false did not count")
 	}
 	c, _, err := Load(Read([]string{"--server-tls-key=-cert.pem", "--server-tls-cert=c.pem", "--server-addr=:443"}, nil, ""), nil)
 	if err != nil || c.Server.TLSKey != "-cert.pem" {
 		t.Errorf("a value after =: %q, %v", c.Server.TLSKey, err)
 	}
-	for _, args := range [][]string{{"-c", "--server-hsts"}, {"--config", "-x.yaml"}} {
+	for _, args := range [][]string{{"-c", "--server-compress"}, {"--config", "-x.yaml"}} {
 		if err := Read(args, nil, "").Err(); err == nil || !strings.Contains(err.Error(), "needs a file") {
 			t.Errorf("%q: %v", args, err)
 		}

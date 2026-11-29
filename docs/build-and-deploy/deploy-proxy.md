@@ -24,7 +24,7 @@ With `front: nginx`, an nginx that Tifa installs serves the visitors of every ap
 - **An nginx of yours is never touched.** When the server has an nginx that Tifa did not install, setup stops, names it and the port it listens on, and changes nothing. It stops the same way when another program, or an app of Tifa that serves visitors itself, holds port 80 or 443. Remove that nginx, stop that program, or use `front: cloudflare`.
 - **With a domain**, the host of `site.url` such as `https://shop.example.com`, setup also installs certbot and its nginx plugin with apt, and gets a certificate from Let's Encrypt, named `tifa-shop`. Port 80 answers the checks of Let's Encrypt and sends everything else to HTTPS with a 308. The timer of certbot renews the certificate, and a hook reloads nginx. DNS must point the domain at the server before setup: until then certbot is refused, setup says so, and the site stays on plain HTTP. Run setup again when DNS is right.
 - **Without a domain**: no `site.url`, or its host is an IP address or `localhost`. The app answers plain HTTP on port 80, and gets every request that names no other app. Only one app of a server can have that: when another has it already, setup stops and says so. Give one of the two a domain.
-- **HSTS** is as with `front: none`: off, unless you set `server.hsts: true`. The program sends the header and nginx passes it on.
+- **HSTS** is sent by nginx on HTTPS, for a year, as the program does with `front: none`. The app serves plain HTTP behind it and sends none.
 - **Each change is checked first.** Setup writes a site, runs `nginx -t`, and only then reloads nginx. A reload keeps the connections of the other apps. When `nginx -t` or the reload fails, the file from before is put back, and the error says what nginx said. A setup run again also starts nginx when it is not running. Changes of the site files and of the packages take one lock on the server, `/etc/tifa/nginx.lock`, so two setups or removes of different apps never write at the same time.
 
 The site of an app with a domain, once it has its certificate:
@@ -54,6 +54,7 @@ server {
 	ssl_certificate /etc/letsencrypt/live/tifa-shop/fullchain.pem;
 	ssl_certificate_key /etc/letsencrypt/live/tifa-shop/privkey.pem;
 	ssl_protocols TLSv1.2 TLSv1.3;
+	add_header Strict-Transport-Security "max-age=31536000" always;
 	location / {
 		proxy_pass http://tifa-shop;
 		proxy_http_version 1.1;

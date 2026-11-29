@@ -33,7 +33,7 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 }
 ```
 
-`Strict-Transport-Security` is not among them: it is `server.hsts`, see [Port 80 and HSTS](https.md#port-80-and-hsts). A proxy in front passes the headers on, so do not add them there again.
+`Strict-Transport-Security` is not among them: the program sends it when it serves HTTPS itself, see [Port 80 and HSTS](https.md#port-80-and-hsts). A proxy in front passes the headers on, so do not add them there again.
 
 ### Content-Security-Policy
 

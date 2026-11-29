@@ -1156,6 +1156,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Why.** The certificate belongs to the developer's machine like the host, and a path on the server that Tifa owns is one setup can check, replace and delete. CI runners do not have the files, so a deploy must not need them. Writing the paths into `tifa.yaml` would commit a path of one machine, and reading the server's `.env` would leave setup unable to see or check the certificate.
 
+### HTTPS with nothing to set, and HSTS always on with it
+
+**Settled (2026-11-30).** A program that serves HTTPS itself (`server.tls_domains`, or `server.tls_cert` and `server.tls_key`) listens on `:443` unless a source sets `server.addr`, keeps the certificates of `tls_domains` in `certs` of its working folder unless a source sets `server.tls_cache`, and sends `Strict-Transport-Security: max-age=31536000` on every answer of `server.addr`. The nginx of `front: nginx` sends the same header on its HTTPS server. `server.hsts` is gone, with no alias: a `tifa.yaml` that still sets it fails as any key that is no setting does, and `config` says where the address and the folder come from (`the default with HTTPS`). `127.0.0.1:9527` written out with HTTPS still fails.
+
+**Why.** A program that serves HTTPS on the default loopback address, or that asks Let's Encrypt again on every start, is never what anyone wants, so the program chose for them and stopped with an error. HSTS was off by default, so most apps that served HTTPS never sent it. A year, without `includeSubDomains`, which would bind hosts of the domain the app does not serve, and without `preload`, which is hard to take back. Caddy and Kamal send HSTS with HTTPS by default too.
+
+**Not from the app behind a front.** With `front: cloudflare` or `external`, or any proxy that ends TLS, the program serves plain HTTP and cannot know the visitor's connection is HTTPS: `X-Forwarded-Proto` is what the proxy says, and Tifa does not trust it for a header that browsers keep for a year. HSTS is set at the front, in Cloudflare or the user's proxy, and the docs say where.
+
+**Reopen when** an app needs `includeSubDomains` or `preload`, or Tifa manages a front that ends TLS and can set HSTS there, such as the zone of `front: cloudflare`.
+
 ### A secret that passes through the agent
 
 **Turned down (2026-11-23).** Asking for a token in the chat, on stdin of a command the agent runs, or printing one.

@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,10 +257,10 @@ func TestRunFailsOnCertificateFilesThatDoNotLoad(t *testing.T) {
 func TestRunChecksTheHTTPSSettings(t *testing.T) {
 	cfg := config.Default()
 	cfg.Server.Addr = "127.0.0.1:0"
-	cfg.Server.TLSDomains = []string{testDomain}
+	cfg.Server.TLSDomains, cfg.Server.TLSCert, cfg.Server.TLSKey = []string{testDomain}, "c.pem", "k.pem"
 	started := false
 	err := newServer(cfg, Hooks{OnStart: func(context.Context) error { started = true; return nil }}).run(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "server.tls_cache") || started {
+	if err == nil || !strings.Contains(err.Error(), "only one") || started {
 		t.Fatalf("err %v, OnStart ran: %v", err, started)
 	}
 }
@@ -270,7 +271,6 @@ func TestRunChecksTheHTTPSSettings(t *testing.T) {
 // with 421, so it never sends a browser to a name HTTPS cannot serve.
 func TestPlainHTTPRedirectsToHTTPS(t *testing.T) {
 	cfg, certPath, keyPath, _, _ := certConfig(t)
-	cfg.Server.HSTS = true
 	s := newServer(cfg, Hooks{})
 	s.handle("GET", "/hello", hello)
 	srv := startHTTPS(t, s)
@@ -454,25 +454,27 @@ type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
 
-// server.hsts adds Strict-Transport-Security to every answer of server.addr, the 404 of an
-// unknown URL included. Off, the default, it adds nothing.
-func TestHSTS(t *testing.T) {
-	for _, on := range []bool{false, true} {
-		cfg, _, _, certPEM, _ := certConfig(t)
-		cfg.Server.HSTS = on
-		s := newServer(cfg, Hooks{})
-		s.handle("GET", "/hello", hello)
-		srv := startHTTPS(t, s)
-		for _, path := range []string{"/hello", "/nowhere"} {
-			res, _, _ := getTLS(t, h2Client(pool(t, certPEM)), "https://"+srv.main+path)
-			want := ""
-			if on {
-				want = "max-age=31536000"
-			}
-			if got := res.Header.Get("Strict-Transport-Security"); got != want {
-				t.Errorf("hsts %v, %s: %q, want %q", on, path, got, want)
-			}
+// A program that serves HTTPS adds Strict-Transport-Security to every answer of server.addr, the
+// 404 of an unknown URL and the health check included, for a year and without includeSubDomains
+// or preload. Serving plain HTTP, as behind a proxy, it adds none.
+func TestHSTSWithHTTPS(t *testing.T) {
+	cfg, _, _, certPEM, _ := certConfig(t)
+	s := newServer(cfg, Hooks{})
+	s.handle("GET", "/hello", hello)
+	srv := startHTTPS(t, s)
+	for _, path := range []string{"/hello", "/nowhere", "/healthz"} {
+		res, _, _ := getTLS(t, h2Client(pool(t, certPEM)), "https://"+srv.main+path)
+		if got := res.Header.Get("Strict-Transport-Security"); got != "max-age=31536000" {
+			t.Errorf("%s: %q, want max-age=31536000", path, got)
 		}
+	}
+	plain := newServer(config.Default(), Hooks{})
+	plain.handle("GET", "/hello", hello)
+	g := new(gate)
+	rec := httptest.NewRecorder()
+	plain.gated(g, plain).ServeHTTP(rec, httptest.NewRequest("GET", "/hello", nil))
+	if got := rec.Header().Get("Strict-Transport-Security"); rec.Code != 200 || got != "" {
+		t.Errorf("plain HTTP: %d, HSTS %q", rec.Code, got)
 	}
 }
 
@@ -673,7 +675,7 @@ func TestBusyHTTPAddrNamesTheSetting(t *testing.T) {
 // plain HTTP, and certificates of the deployment do not belong on a laptop.
 func TestDevServesPlainHTTP(t *testing.T) {
 	app := App{Settings: map[string]string{
-		"server.tls_cert": filepath.Join(t.TempDir(), "missing.pem"), "server.tls_key": filepath.Join(t.TempDir(), "missing.key"), "server.hsts": "true"}}
+		"server.tls_cert": filepath.Join(t.TempDir(), "missing.pem"), "server.tls_key": filepath.Join(t.TempDir(), "missing.key")}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	app.Hooks.OnStart = func(context.Context) error { cancel(); return nil }

@@ -2,7 +2,7 @@
 summary: '在 Tifa 应用前面放负载均衡器、CDN、你自己的 Cloudflare、反向代理或 Tifa 的可选 nginx：`deploy.front: external` 加 `server.addr`、`nginx`、CDN 的设置，以及代理后面的跨站 403'
 audience: app
 order: 14
-translatedFrom: 176f4a4357e0
+translatedFrom: 51c6ecabdb05
 read_when:
   - '不用 Cloudflare，用可选的 `deploy.front: nginx` 把几个 Tifa 应用放在同一台服务器上，或者 setup 因为服务器上有一个不是 Tifa 装的 nginx 而停下'
   - '用 `deploy.front: external` 和 `server.addr` 在 Tifa 应用前面放服务商的负载均衡器或你自己的代理，并把目标和健康检查填进去'
@@ -25,7 +25,7 @@ read_when:
 - **你自己的 nginx 绝不会被动。** 服务器上有一个不是 Tifa 装的 nginx 时，setup 会停下，说出它和它监听的端口，什么也不改。别的程序，或者自己接待访客的 Tifa 应用，占着 80 或 443 端口时，它同样会停下。请移除那个 nginx，停掉那个程序，或者用 `front: cloudflare`。
 - **有域名时**，也就是 `site.url` 的主机，比如 `https://shop.example.com`，setup 还会用 apt 安装 certbot 和它的 nginx 插件，并从 Let's Encrypt 拿一个证书，名字是 `tifa-shop`。80 端口回答 Let's Encrypt 的检查，其余一切用 308 送到 HTTPS。certbot 自己的定时器负责续期，一个钩子会让 nginx 重新加载。DNS 必须在 setup 之前就把域名指向服务器：在那之前 certbot 会被拒绝，setup 会说明，站点停留在普通 HTTP 上。DNS 对了之后再运行一次 setup。
 - **没有域名时**：没有 `site.url`，或者它的主机是 IP 地址或 `localhost`。应用在 80 端口上提供普通 HTTP，并拿到所有没有点名其他应用的请求。一台服务器上只能有一个应用这样：已经有另一个应用这样时，setup 会停下并说明。请给其中一个设一个域名。
-- **HSTS** 和 `front: none` 一样：默认关闭，除非你设置 `server.hsts: true`。程序发出这个头，nginx 原样传过去。
+- **HSTS** 由 nginx 在 HTTPS 上发出，有效一年，和 `front: none` 时程序做的一样。应用在它后面提供普通 HTTP，不发这个头。
 - **每次改动都先检查。** setup 写好一个站点，运行 `nginx -t`，之后才让 nginx 重新加载。重新加载不会断开其他应用的连接。`nginx -t` 或重新加载失败时，之前的文件会放回去，报错里说明 nginx 说了什么。再运行一次 setup 时，如果 nginx 没在运行，它也会把它启动。站点文件和包的改动要在服务器上拿同一把锁，`/etc/tifa/nginx.lock`，所以不同应用的两个 setup 或 remove 不会同时写。
 
 有域名且已拿到证书的应用，它的站点是这样：
@@ -55,6 +55,7 @@ server {
 	ssl_certificate /etc/letsencrypt/live/tifa-shop/fullchain.pem;
 	ssl_certificate_key /etc/letsencrypt/live/tifa-shop/privkey.pem;
 	ssl_protocols TLSv1.2 TLSv1.3;
+	add_header Strict-Transport-Security "max-age=31536000" always;
 	location / {
 		proxy_pass http://tifa-shop;
 		proxy_http_version 1.1;

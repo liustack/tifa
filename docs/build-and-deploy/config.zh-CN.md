@@ -2,7 +2,7 @@
 summary: '应用的设置从哪里来：tifa.yaml、参数、环境变量、.env、PORT、应用的选项、值的格式、配置错误'
 audience: app
 order: 17
-translatedFrom: bd4ab618903f
+translatedFrom: ea302b7f84df
 read_when:
   - '用 tifa.String 之类的函数定义应用的选项，或者在 OnStart 里读取它'
   - '浏览器需要一个只有程序运行时才知道的值（比如公钥或 API 基础地址），而 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -141,7 +141,7 @@ var (
 - `ssr.vms` 是至少为 1 的整数。
 - `ssr.queue_limit` 是至少为 0 的整数。即使队列限制是 0，`ssr.wait_timeout` 也必须为正。
 - `ssr.vm_stack_depth` 是 1 到 10000 的整数，10000 是引擎允许调用嵌套的最深值。
-- `build.skip_tanstack_check`、`build.debug_info`、`build.i18next_cache`、`server.compress` 和 `server.hsts` 是 `true` 或 `false`，在文件里不加引号。单独的参数就是 `true`，只有跟在 `=` 后面才取别的值：`--server-compress=false`。它从不取后面的那个词。
+- `build.skip_tanstack_check`、`build.debug_info`、`build.i18next_cache` 和 `server.compress` 是 `true` 或 `false`，在文件里不加引号。单独的参数就是 `true`，只有跟在 `=` 后面才取别的值：`--server-compress=false`。它从不取后面的那个词。
 - `server.trusted_origins` 和 `server.cross_site_paths` 是用逗号分隔的列表，里面没有括号或引号，可以为空。更高的来源可以清空更低的来源设置的内容：`SERVER_TRUSTED_ORIGINS=` 会清掉项目文件里的 origin。origin 需要 `http` 或 `https`、一个主机，没有路径、查询或用户名，不合格的会失败，并说明哪里不对。`http.ServeMux` 拒绝的模式，或者和列表里另一个冲突的模式，也会失败。
 - `server.tls_domains` 是用逗号分隔的主机名列表，不带协议、端口或路径。每个都需要有一个点。`server.tls_ca` 是 `https` URL。`server.http_addr` 是带端口的地址，比如 `:80` 或 `0.0.0.0:80`，或者小写的 `off`。读起来像开关的词，比如 `OFF`、`false` 或 `none`，会失败，并说明该写什么。
 - `server.csp` 是小写的 `off`、`on` 或 `report-only`。`true`、`false`、`yes` 之类会失败，并说明该写什么。`server.csp_policy` 不能为空：不想发策略，就把 `server.csp` 设为 `off`。
@@ -159,8 +159,8 @@ var (
 
 在这些情况下，它也会在 `OnStart` 之前拒绝启动，并写出相关的设置：
 
-- 开启了 HTTPS，而 `server.addr` 是默认的 `127.0.0.1:9527`（省略或写出来都算），并且 systemd 没有为它传入 socket，
-- 把所有来源合并之后，HTTPS 设置对不上：`tls_domains` 和 `tls_cert` 同时设置，有 `tls_cert` 没有 `tls_key` 或反过来，有 `tls_domains` 没有 `tls_cache`，或者有 `tls_email` 或 `tls_cache` 没有 `tls_domains`。只看项目文件时，可以省略部署补上的内容，所以 `tifa build` 不检查这一点，
+- 开启了 HTTPS，而 `server.addr` 写成了 `127.0.0.1:9527`，并且 systemd 没有为它传入 socket，
+- 把所有来源合并之后，HTTPS 设置对不上：`tls_domains` 和 `tls_cert` 同时设置，有 `tls_cert` 没有 `tls_key` 或反过来，或者有 `tls_email` 或 `tls_cache` 没有 `tls_domains`。只看项目文件时，可以省略部署补上的内容，所以 `tifa build` 不检查这一点，
 - `tls_cert` 和 `tls_key` 的文件加载不了，或者 `tls_cache` 创建不了。
 
 当 `server.addr` 或 `server.http_addr` 没法监听时，错误里会写出这项设置，对于只有 root 才能占用的端口，还会说明该怎么做。

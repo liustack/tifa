@@ -88,7 +88,7 @@ func TestAppCommandLoadsTheSettings(t *testing.T) {
 		{nil, []string{"seed", "--ssr-vms", "two"}, "flag --ssr-vms"},
 		{[]string{"SSR_TIMEOUT=soon"}, []string{"seed"}, "env SSR_TIMEOUT"},
 		{nil, []string{"seed", "-c", "missing.yaml"}, "missing.yaml"},
-		{nil, []string{"user", "promote", "ann@example.com", "--server-hsts=maybe"}, "flag --server-hsts"},
+		{nil, []string{"user", "promote", "ann@example.com", "--server-compress=maybe"}, "flag --server-compress"},
 	} {
 		_, _, err := runApp(t, context.Background(), app, c.environ, c.args...)
 		if err == nil || !strings.Contains(err.Error(), c.want) {

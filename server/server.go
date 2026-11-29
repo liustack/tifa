@@ -845,15 +845,16 @@ const (
 	idleTimeout       = 60 * time.Second
 )
 
-// gated serves root through g: with HSTS when server.hsts is on, and 503 once the shutdown has
-// closed g, without running handler code.
+// gated serves root through g: with HSTS when the program serves HTTPS, and 503 once the shutdown
+// has closed g, without running handler code. HSTS is for a year, without includeSubDomains, which
+// would bind hosts the app does not serve, and without preload, which is hard to take back.
 func (s *server) gated(g *gate, root http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if testHookEntry != nil {
 			testHookEntry("before")
 			defer testHookEntry("done")
 		}
-		if s.cfg.HSTS {
+		if s.cfg.HTTPS() {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		if !g.enter() {

@@ -30,7 +30,7 @@ func TestConfigCommandPrintsMergedSettings(t *testing.T) {
 
 // The program lists every invalid setting at once.
 func TestInvalidSettingsAreAllListed(t *testing.T) {
-	_, _, err := runApp(t, context.Background(), App{}, []string{"SSR_TIMEOUT=soon"}, "--ssr-vms", "two", "--server-hsts", "-c", "missing.yaml")
+	_, _, err := runApp(t, context.Background(), App{}, []string{"SSR_TIMEOUT=soon"}, "--ssr-vms", "two", "--server-compress", "-c", "missing.yaml")
 	for _, want := range []string{"env SSR_TIMEOUT", "flag --ssr-vms", "missing.yaml"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v lacks %q", err, want)

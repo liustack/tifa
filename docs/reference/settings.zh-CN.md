@@ -2,7 +2,7 @@
 summary: 'Tifa 应用的每一项设置：名称、默认值、参数、环境变量和作用'
 audience: app
 order: 7
-translatedFrom: 4ff0ee3dd4b3
+translatedFrom: d6e279ee3e62
 read_when:
   - '修改会话的有效时长、会话 Cookie 名，或者默认会话存储可以用多少内存'
   - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆，或者带 `Cache` 的页面发出的 Cache-Control'
@@ -27,7 +27,7 @@ read_when:
 | `i18n.default` | 无 | 仅项目文件 | 带 `_locales/` 文件夹的应用的默认语言，是常见写法的 BCP 47 标签，比如 `zh-CN` 或 `en-US`。这种语言的 URL 没有前缀（除非 `i18n.prefix` 是 `always`），它在 `tifa.Languages()` 里排第一。只有一种语言的应用可以省略它。有多种语言时，没有它 `tifa build` 会失败，没有任何区域有它的文件时也会失败。每个区域都必须有默认语言。见[多语言站点](../guides/i18n.zh-CN.md) |
 | `i18n.prefix` | `off` | 仅项目文件 | `always` 会把语言放进每个有语言的路由的 URL，默认语言也不例外：`/store` 会以 308 跳转到 `/zh-CN/store`。`off` 让默认语言没有前缀。不在任何区域里的路由，两种模式下都没有前缀 |
 | `site.url` | 无 | 仅项目文件 | 站点对外提供服务的协议和主机，比如 `https://shop.example.com`，不带路径。主机是由字母、数字、连字符和点组成的名字，或者 IP 地址，或者 `localhost`：它会写进 `deploy.front: nginx` 的配置里。有多种语言的站点需要它，没有它 `tifa build` 会失败。它把站点标记为公开：每个页面得到一个 canonical 链接和一个 `og:url` meta，程序提供 `/sitemap.xml`、默认的 `/robots.txt`、`/llms.txt`、`/llms-full.txt` 和内容页面的 Markdown 版本。没有它就没有这些。见[搜索引擎与语言模型](../guides/seo.zh-CN.md) |
-| `server.addr` | `127.0.0.1:9527` | `--server-addr`、`SERVER_ADDR` | 监听的地址。在容器里用 `0.0.0.0:9527`。开启 [HTTPS](../build-and-deploy/https.zh-CN.md#https) 时，它提供的是 HTTPS，必须设置，通常是 `:443` |
+| `server.addr` | `127.0.0.1:9527` | `--server-addr`、`SERVER_ADDR` | 监听的地址。在容器里用 `0.0.0.0:9527`。开启 [HTTPS](../build-and-deploy/https.zh-CN.md#https) 时，它提供的是 HTTPS，不设置就是 `:443` |
 | `server.body_limit` | `1MiB` | `--server-body-limit`、`SERVER_BODY_LIMIT` | 请求体的最大大小。更大的会以 413 回答。`OnRequest` 里的 `c.SetBodyLimit` 可以为一个请求设置自己的，见 [handlers.md](../pages-and-data/handlers.zh-CN.md#body-limit-and-read-time-of-a-route) |
 | `server.read_timeout` | `10s` | `--server-read-timeout`、`SERVER_READ_TIMEOUT` | 读完整个请求（包括请求体）的时间，从连接被接受起算。超过之后仍在到来的请求体会读取失败，带输入的处理函数答 408。请求头必须在 5 秒内到齐，这个时间没有设置可改。见[长请求](../build-and-deploy/tuning.zh-CN.md#long-requests) |
 | `server.write_timeout` | `10s` | `--server-write-timeout`、`SERVER_WRITE_TIMEOUT` | 从请求头结束到响应结束的时间。超过之后仍在写的响应会被切断。见[长请求](../build-and-deploy/tuning.zh-CN.md#long-requests) |
@@ -35,12 +35,11 @@ read_when:
 | `server.compress` | `true` | `--server-compress`、`SERVER_COMPRESS` | 对接受的客户端用 gzip 或 zstd 发送文本响应（用 gzip，除非客户端把 zstd 排得更高或不接受 gzip），浏览器包则用 `tifa build` 写出的 gzip 文件发送，见[压缩](server-program.zh-CN.md#compression)。前面有代理做压缩时（比如带 brotli 的 nginx），把它设为 `false` |
 | `server.tls_domains` | 无 | `--server-tls-domains`、`SERVER_TLS_DOMAINS` | 为这些域名开启 [HTTPS](../build-and-deploy/https.zh-CN.md#https)，证书来自 Let's Encrypt，用逗号分隔，比如 `example.com,www.example.com` |
 | `server.tls_email` | 无 | `--server-tls-email`、`SERVER_TLS_EMAIL` | 和 `tls_domains` 一起交给 Let's Encrypt 的联系邮箱。可选 |
-| `server.tls_cache` | 无 | `--server-tls-cache`、`SERVER_TLS_CACHE` | 在重启之间保存 `tls_domains` 证书的文件夹。有 `tls_domains` 时需要它，并且必须在新部署之后仍然保留 |
+| `server.tls_cache` | 有 `tls_domains` 时是 `certs` | `--server-tls-cache`、`SERVER_TLS_CACHE` | 在重启之间保存 `tls_domains` 证书的文件夹，相对于程序运行所在的文件夹。它必须在新部署之后仍然保留 |
 | `server.tls_ca` | `https://acme-v02.api.letsencrypt.org/directory` | `--server-tls-ca`、`SERVER_TLS_CA` | `tls_domains` 获取证书的 ACME 目录。默认是 Let's Encrypt |
 | `server.tls_cert` | 无 | `--server-tls-cert`、`SERVER_TLS_CERT` | 改用你自己的证书文件开启 [HTTPS](../build-and-deploy/https.zh-CN.md#https)，PEM 格式，变化时会重新加载 |
 | `server.tls_key` | 无 | `--server-tls-key`、`SERVER_TLS_KEY` | `tls_cert` 的私钥文件，PEM 格式 |
 | `server.http_addr` | `:80` | `--server-http-addr`、`SERVER_HTTP_ADDR` | 开启 HTTPS 时，普通 HTTP 的地址，它回答 Let's Encrypt 的检查，并把其他一切重定向到 HTTPS。`off` 表示不要。没有 HTTPS 时不用 |
-| `server.hsts` | `false` | `--server-hsts`、`SERVER_HSTS` | 给 `server.addr` 的响应加上 `Strict-Transport-Security: max-age=31536000`，让浏览器一年内都只用 HTTPS |
 | `server.csp` | `off` | `--server-csp`、`SERVER_CSP` | `on` 把 `server.csp_policy` 作为每个响应的 `Content-Security-Policy` 发送，每个页面还带上 Tifa 写进页面的内联脚本的哈希。`report-only` 把它作为 `Content-Security-Policy-Report-Only` 发送，只报告。见 [Content-Security-Policy](../build-and-deploy/headers-and-origins.zh-CN.md#content-security-policy) |
 | `server.csp_policy` | `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'` | `--server-csp-policy`、`SERVER_CSP_POLICY` | `server.csp` 的策略：用分号分隔的指令。它只检查能让它保持为一个头的条件：可打印 ASCII，没有逗号，指令名由字母、数字和连字符组成 |
 | `server.trusted_origins` | 无 | `--server-trusted-origins`、`SERVER_TRUSTED_ORIGINS` | 允许它们的页面从另一个站点发送写入（POST、PUT、PATCH、DELETE）的 origin，用逗号分隔，比如 `https://admin.example.com,http://localhost:3000`。见[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |

@@ -203,9 +203,14 @@ func TestNginxSiteFile(t *testing.T) {
 	etcDir = "/etc"
 	tls := nginxSiteFile("shop", "shop.example.com", 9527, true, true)
 	has("domain with certificate", tls, "location / {\n\t\treturn 308 https://shop.example.com$request_uri;", "listen 443 ssl http2;", "listen [::]:443 ssl http2;",
-		"ssl_certificate /etc/letsencrypt/live/tifa-shop/fullchain.pem;", "ssl_certificate_key /etc/letsencrypt/live/tifa-shop/privkey.pem;", "ssl_protocols TLSv1.2 TLSv1.3;")
-	if strings.Count(tls, "proxy_pass") != 1 || strings.Contains(tls, "default_server") || strings.Contains(tls, "Strict-Transport") {
+		"ssl_certificate /etc/letsencrypt/live/tifa-shop/fullchain.pem;", "ssl_certificate_key /etc/letsencrypt/live/tifa-shop/privkey.pem;", "ssl_protocols TLSv1.2 TLSv1.3;",
+		// nginx serves HTTPS with a certificate, so it sends HSTS as the program does when it serves HTTPS.
+		"\tadd_header Strict-Transport-Security \"max-age=31536000\" always;\n")
+	if strings.Count(tls, "proxy_pass") != 1 || strings.Contains(tls, "default_server") || strings.Count(tls, "Strict-Transport") != 1 {
 		t.Errorf("domain with certificate:\n%s", tls)
+	}
+	if strings.Contains(http, "Strict-Transport") {
+		t.Errorf("HSTS over plain HTTP:\n%s", http)
 	}
 }
 

@@ -189,17 +189,14 @@ Off by default. Leave it off behind a CDN or a proxy that ends TLS. Turn it on w
 
 ```yaml
 server:
-  addr: :443
   tls_domains: example.com,www.example.com
   tls_email: ops@example.com   # optional
-  tls_cache: /var/lib/myapp/certs
 ```
 
-- `tls_cache` must survive restarts and deployments (mount a volume). Without it every start asks for new certificates and Let's Encrypt limits that to 5 a week per set of names.
+- `tls_cache` (`certs` in the working folder unless set) must survive restarts and deployments (mount a volume). Without it every start asks for new certificates and Let's Encrypt limits that to 5 a week per set of names.
 - DNS must point at the machine, and port 443 or 80 must be reachable. Port 80 (`server.http_addr`) redirects to HTTPS. Wildcards and IP addresses are not supported.
 - Your own certificate instead: `tls_cert` and `tls_key` (PEM, reloaded when they change). Setting both ways fails.
-- With HTTPS on, `server.addr` must be set (the default loopback address refuses to start). HTTP/2 comes with it, which loads pages with many files faster than HTTP/1.1.
-- `server.hsts: true` adds `Strict-Transport-Security` once HTTPS works.
+- With HTTPS on, the program listens on `:443` unless `server.addr` is set, and sends `Strict-Transport-Security` (a year, no `includeSubDomains`, no `preload`). HTTP/2 comes with it, which loads pages with many files faster than HTTP/1.1.
 
 ## Behind a CDN or proxy
 

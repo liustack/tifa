@@ -2,7 +2,7 @@
 summary: '设置安全头和 Content-Security-Policy，并允许跨站写入：`server.csp`、嵌入框架、`cross-origin request detected`'
 audience: app
 order: 20
-translatedFrom: 229876852f4b
+translatedFrom: d80c68b9b827
 read_when:
   - 'POST、PUT、PATCH 或 DELETE 得到 403，信息是 `cross-origin request detected`，或者必须允许另一个站点的页面或服务商的回调发出这样的请求'
   - '页面必须显示在另一个站点的框架里，或者 Referrer-Policy、Content-Security-Policy 之类的头需要另一个值'
@@ -34,7 +34,7 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 }
 ```
 
-`Strict-Transport-Security` 不在其中：它是 `server.hsts`，见 [80 端口和 HSTS](https.zh-CN.md#port-80-and-hsts)。前面的代理会把这些头传下去，所以不要再在那里加一遍。
+`Strict-Transport-Security` 不在其中：程序自己提供 HTTPS 时会发出它，见 [80 端口和 HSTS](https.zh-CN.md#port-80-and-hsts)。前面的代理会把这些头传下去，所以不要再在那里加一遍。
 
 ### Content-Security-Policy {#content-security-policy}
 

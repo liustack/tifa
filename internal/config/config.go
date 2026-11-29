@@ -115,7 +115,8 @@ type Server struct {
 
 	// HTTPS is on when TLSDomains or TLSCert is set, see HTTPS and CheckHTTPS. TLSDomains get
 	// certificates from the ACME server at TLSCA (Let's Encrypt), kept in the folder TLSCache.
-	// TLSCert and TLSKey are PEM files of the app's own certificate.
+	// TLSCert and TLSKey are PEM files of the app's own certificate. With HTTPS on, Load makes Addr
+	// :443 and TLSCache certs unless a source sets them, and the program sends HSTS.
 	TLSDomains []string
 	TLSEmail   string
 	TLSCache   string
@@ -125,8 +126,6 @@ type Server struct {
 	// HTTPAddr is the plain HTTP address that answers the http-01 challenges of the ACME server
 	// and redirects everything else to HTTPS, "off" for none. It is only used with HTTPS on.
 	HTTPAddr string
-	// HSTS adds Strict-Transport-Security to the answers of Addr.
-	HSTS bool
 	// CSP is off, on or report-only: with on, every answer carries CSPPolicy as its
 	// Content-Security-Policy, and the documents tifa writes carry it with the hashes of their inline
 	// scripts and styles. report-only sends it as Content-Security-Policy-Report-Only instead.
@@ -155,8 +154,6 @@ func (s Server) CheckHTTPS() error {
 		return errors.New("config: server.tls_cert needs server.tls_key, the file of its private key")
 	case s.TLSKey != "" && s.TLSCert == "":
 		return errors.New("config: server.tls_key needs server.tls_cert, the file of its certificate")
-	case len(s.TLSDomains) > 0 && s.TLSCache == "":
-		return errors.New("config: server.tls_domains needs server.tls_cache, a folder that keeps the certificates across restarts, such as /var/lib/app/certs. Without it every start asks Let's Encrypt again and soon hits its limit of 5 certificates a week")
 	case len(s.TLSDomains) == 0 && s.TLSEmail != "":
 		return errors.New("config: server.tls_email is only used with server.tls_domains")
 	case len(s.TLSDomains) == 0 && s.TLSCache != "":
@@ -278,7 +275,6 @@ func fields(c *Config) []field {
 		{"server.tls_cert", "Serve HTTPS with this certificate file (PEM), reloaded when it changes", optionalValue{&c.Server.TLSCert}},
 		{"server.tls_key", "Private key file (PEM) of tls_cert", optionalValue{&c.Server.TLSKey}},
 		{"server.http_addr", "With HTTPS, plain HTTP address that answers Let's Encrypt and redirects to HTTPS, off for none", httpAddrValue{&c.Server.HTTPAddr}},
-		{"server.hsts", "Send Strict-Transport-Security, so browsers keep to HTTPS for a year", boolValue{&c.Server.HSTS}},
 		{"server.csp", "Send server.csp_policy as the Content-Security-Policy: off, on or report-only", cspValue{&c.Server.CSP}},
 		{"server.csp_policy", "The Content-Security-Policy of server.csp, to which pages add the hashes of their inline scripts", policyValue{&c.Server.CSPPolicy}},
 		{"server.trusted_origins", "Comma-separated origins whose pages may send cross-site writes, such as https://admin.example.com", originsValue{&c.Server.TrustedOrigins}},
@@ -333,8 +329,32 @@ func Load(s *Sources, settings map[string]string) (c Config, from map[string]str
 		}
 		errs = append(errs, ferrs...)
 	}
+	httpsDefaults(&c.Server, from)
 	return c, from, errors.Join(errs...)
 }
+
+// httpsDefaults gives a program that serves HTTPS the address browsers and Let's Encrypt connect
+// to, :443, unless a source set it, and a folder for the certificates of tls_domains, certs in the
+// working directory, unless a source named one.
+func httpsDefaults(s *Server, from map[string]string) {
+	if !s.HTTPS() {
+		return
+	}
+	if from["server.addr"] == "" {
+		s.Addr, from["server.addr"] = HTTPSAddr, defaultWithHTTPS
+	}
+	if len(s.TLSDomains) > 0 && s.TLSCache == "" {
+		s.TLSCache, from["server.tls_cache"] = DefaultTLSCache, defaultWithHTTPS
+	}
+}
+
+// HTTPSAddr is server.addr with HTTPS on, unless a source sets it, and DefaultTLSCache the folder
+// of the certificates of tls_domains. defaultWithHTTPS is where config says they come from.
+const (
+	HTTPSAddr        = ":443"
+	DefaultTLSCache  = "certs"
+	defaultWithHTTPS = "the default with HTTPS"
+)
 
 // Project reads the project tifa.yaml. It returns the settings it gives, build settings
 // included, over the defaults, and the runtime keys it sets as text, which the generated main
