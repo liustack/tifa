@@ -168,8 +168,10 @@ func parseSSHConfig(host, out string) (sshResolved, error) {
 type githubWorkflowSpec struct {
 	Branch string
 	Mode   string
-	// Node is set for an app with pages: it installs the packages with pnpm.
+	// Node is set for an app with pages: it installs the packages with PM.
 	Node bool
+	// PM is the package manager of the lock file of the app.
+	PM packageManager
 	// GoMinor is the minor of the go line of go.mod, such as 1.27.
 	GoMinor string
 	// PnpmVersion is the major version of pnpm when package.json does not say which pnpm to use.
@@ -259,7 +261,13 @@ func githubWorkflow(s githubWorkflowSpec) string {
 	// The minor with check-latest gets the newest patch, which has the fixes of net/http.
 	w("          go-version: '%s.x'", s.GoMinor)
 	w("          check-latest: true")
-	if s.Node {
+	if s.Node && s.PM == npm {
+		w("      - uses: actions/setup-node@v7")
+		w("        with:")
+		w("          node-version: 24")
+		w("          cache: npm")
+		w("      - run: npm ci --ignore-scripts")
+	} else if s.Node {
 		w("      - uses: pnpm/action-setup@v6")
 		if s.PnpmVersion != "" {
 			w("        with:")
@@ -426,8 +434,12 @@ func workflowSpec(t deployTarget, branch, ciName, mode string) (githubWorkflowSp
 	case err != nil:
 		return s, err
 	}
-	if _, err := os.Stat(filepath.Join(t.root, "pnpm-lock.yaml")); err != nil {
-		return s, errors.New("the app has a package.json and no pnpm-lock.yaml: run pnpm install and commit the lock file, which CI installs from")
+	m, err := appPackageManager(t.root)
+	if err != nil {
+		return s, err
+	}
+	if _, err := os.Stat(filepath.Join(t.root, m.lockFile())); err != nil {
+		return s, fmt.Errorf("the app has a package.json and no %s: run %s install and commit the lock file, which CI installs from", m.lockFile(), m)
 	}
 	var p struct {
 		PackageManager string `json:"packageManager"`
@@ -435,8 +447,8 @@ func workflowSpec(t deployTarget, branch, ciName, mode string) (githubWorkflowSp
 	if err := json.Unmarshal(pkg, &p); err != nil {
 		return s, fmt.Errorf("package.json: %w", err)
 	}
-	s.Node = true
-	if !strings.HasPrefix(p.PackageManager, "pnpm@") {
+	s.Node, s.PM = true, m
+	if m == pnpm && !strings.HasPrefix(p.PackageManager, "pnpm@") {
 		// pnpm/action-setup reads packageManager, and needs a version without it.
 		s.PnpmVersion = "10"
 	}

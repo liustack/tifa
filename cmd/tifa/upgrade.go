@@ -27,7 +27,7 @@ then brings along what that release pins or manages. In order:
   2. The rest is run by the new tifa, which knows its own pins: go tool tifa upgrade --after <old>.
   3. The versions of the packages that tifa new pins (react, react-dom, @tanstack/react-router,
      vite and the others of its package.json) are set in package.json when the app lists them,
-     and nothing else in the file changes. Then pnpm install runs.
+     and nothing else in the file changes. Then pnpm install (npm install in an npm app) runs.
   4. The skill and the managed block of AGENTS.md are written again, as tifa agents does.
   5. The "Upgrading:" notes of the CHANGELOG entries after your old version, up to the new one, are
      printed with their versions. Nothing changes in your code: the notes say what to do by hand.
@@ -218,7 +218,8 @@ func resumeHint(root, current, old string) string {
 	return fmt.Sprintf("Go is at %s, but the steps after it did not finish. Fix the cause, then run: cd %s && go tool tifa upgrade --after %s", current, cdOperand(root), old)
 }
 
-// upgradePackages sets the pinned versions in the package.json of root and installs with pnpm. An app without package.json has no pages and nothing to do.
+// upgradePackages sets the pinned versions in the package.json of root and installs with the
+// package manager of the app. An app without package.json has no pages and nothing to do.
 func upgradePackages(root string, out, errOut io.Writer) error {
 	file := filepath.Join(root, "package.json")
 	data, err := os.ReadFile(file)
@@ -250,8 +251,12 @@ func upgradePackages(root string, out, errOut io.Writer) error {
 			return err
 		}
 	}
-	fmt.Fprintln(out, "==> pnpm install")
-	return runPnpm(root, out, errOut, "install")
+	m, err := appPackageManager(root)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "==> %s install\n", m)
+	return m.run(root, out, errOut, "install")
 }
 
 // printUpgradeNotes prints the "Upgrading:" notes of the CHANGELOG.md of the tifa module the app

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -42,8 +43,9 @@ its references) and refreshes the part of AGENTS.md between the lines <!-- tifa:
 the markers is left alone. With no AGENTS.md it writes one. With an AGENTS.md that has no markers
 it appends the block at the end and says so.
 
-The module path and the name of the root package that the notes name are read from the app: go.mod
-and the Go files of the root. Anything it had to guess is printed.
+The module path, the name of the root package and the package manager that the notes name are
+read from the app: go.mod, the Go files of the root and the lock file. Anything it had to guess is
+printed.
 
 Run it again after you upgrade tifa. A file in the skill folder that tifa wrote is overwritten,
 edits included, and one that an older tifa wrote and this one no longer has is removed. A file
@@ -216,9 +218,31 @@ func existingAppValues(root string) (app newApp, notes []string, err error) {
 	} else {
 		notes = append(notes, fmt.Sprintf("the root has no Go file, so the root package is %s, from the module path %s", app.Package, app.Module))
 	}
+	if app.PM, err = notesPackageManager(root); err != nil {
+		return app, nil, err
+	}
 	info, _ := debug.ReadBuildInfo()
 	app.Written = writtenBy(info)
 	return app, notes, nil
+}
+
+// installRowRE finds the install command in the command table of the managed block of AGENTS.md.
+var installRowRE = regexp.MustCompile("(?m)^\\| `(pnpm|npm) install` \\|")
+
+// notesPackageManager returns the package manager the notes name: the one the app names, else the
+// one AGENTS.md has, else pnpm. Never the one on PATH, so a CI machine without pnpm does not see
+// notes that differ from those written on the machine of the developer.
+func notesPackageManager(root string) (packageManager, error) {
+	m, err := declaredPackageManager(root)
+	if err != nil || m != "" {
+		return m, err
+	}
+	if text, err := os.ReadFile(filepath.Join(root, "AGENTS.md")); err == nil {
+		if row := installRowRE.FindStringSubmatch(string(text)); row != nil {
+			return packageManager(row[1]), nil
+		}
+	}
+	return pnpm, nil
 }
 
 // rootPackageName returns the package of the first Go file in root that is not a test, or "".

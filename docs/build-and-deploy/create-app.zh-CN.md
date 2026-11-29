@@ -2,7 +2,7 @@
 summary: '用 `tifa new` 创建应用：它写出哪些文件，模块路径和包名的规则，以及怎样安装 `tifa` 命令'
 audience: app
 order: 1
-translatedFrom: 4ba76066982b
+translatedFrom: 189ad31ea3bd
 read_when:
   - '新建 Tifa 应用，或者往 test/apps 里加一个应用'
   - '安装 `tifa` 命令，这样可以直接写 `tifa dev`，不用写 `go tool tifa dev`'
@@ -50,7 +50,7 @@ tifa new <dir> [--module module-path] [--empty]
 - `go.mod` 要求的 Tifa 版本，就是 go 命令下载时运行的那个 Tifa 命令的版本：`go run github.com/liustack/tifa/cmd/tifa@<version> new myapp`，或在应用里运行 `go tool tifa new`。在 Tifa 检出目录里构建的命令，或被替换成这样的命令，会写下 `v0.0.0`，并多加一步，用 `go mod edit -replace` 把 `go.mod` 指向这个检出目录。
 - `go.mod` 固定了一个 `github.com/liustack/sqlite` 版本。这个 SQLite 驱动是纯 Go 的，不需要 C 编译器。
 - 写完文件后，`tifa new` 会在文件夹里运行 `go mod tidy` 和 `pnpm install`，它们会下载 Go 和 npm 包。安装会运行 `go tool tifa gen`（`prepare` 脚本），写出编辑器要读的 `.tifa/` 里的类型。然后它打印剩下的一步：`cd` 进文件夹，再运行 `go tool tifa dev`，后者会在 http://127.0.0.1:9527 提供应用。某一步失败时（比如没有网络），应用保持已写好的样子，它会说出是哪一步，打印从那一步开始的步骤，并以 0 退出。请在 `pnpm install` 之后再打开编辑器：之前，对 `./route.gen` 的 import 会报错。在 CI 里（设置了 `CI` 时），以及用在 Tifa 检出目录里构建的命令时，它两步都不运行，而是打印每一步。
-- 它需要 PATH 里有 pnpm 10.16 或更新的版本。没有，或者版本更旧时，它什么也不写，并以安装 pnpm 的命令 `npm install -g pnpm` 停下：Tifa 从不自己安装它。`package.json` 在 `packageManager` 里写下这个 pnpm，所以 CI 和其他每台机器都用同一个版本安装。`README.md` 和 `AGENTS.md` 里的命令是 pnpm 的（`pnpm install`、`pnpm typecheck`）。
+- 它用 PATH 里 10.16 或更新的 pnpm 安装，`package.json` 在 `packageManager` 里写下这个 pnpm，所以 CI 和其他每台机器都用同一个版本安装。npm 也能用：没有 pnpm，或者版本更旧时，`tifa new` 用一行说明，然后建一个用 npm 的应用。这时它的 `README.md`、`AGENTS.md` 和 CI 工作流写的都是 npm 的命令（`npm install`、`npm run typecheck`、`npm ci`），并用一个写着 `min-release-age=3` 的 `.npmrc` 代替 `pnpm-workspace.yaml`，在 npm 11.10 或更新版本上同样挡住发布不满 3 天的新版本（更旧的 npm 会警告并忽略它）。`go tool tifa dev`、`build`、`check` 和 `upgrade` 用应用的锁文件对应的包管理器，`pnpm-lock.yaml` 或 `package-lock.json`。推荐用 pnpm：`npm install -g pnpm`。
 - `pnpm-workspace.yaml` 为 pnpm 10.16 或更高版本设置了 `minimumReleaseAge: 4320`（单位是分钟，即 3 天），pnpm 11 默认就有一天。被入侵的 npm 包通常在几天内就会被发现并撤下，这个时间限制会让新版本一直进不了你的安装，你用的包所依赖的包也一样。`package.json` 固定了精确的版本，`pnpm install` 会写出 `pnpm-lock.yaml`，你把它提交，并用 `pnpm install --frozen-lockfile` 来安装。如果安装因为你需要的版本太新而失败，就等一等，或把这个包列进 `minimumReleaseAgeExclude`。更旧的 pnpm 和 npm 会忽略这个文件。npm 在 `.npmrc` 里有 `min-release-age`（单位是天），作用相同。
 
 ## 全局安装命令 {#installing-the-command-globally}

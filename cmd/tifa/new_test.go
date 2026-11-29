@@ -26,25 +26,26 @@ import (
 	"github.com/liustack/tifa/internal/config"
 )
 
-// withPnpm makes tifa new find pnpm 10.33.0 on PATH, or no pnpm.
+// withPnpm makes tifa new find pnpm 10.33.0 on PATH, or no pnpm, and npm 11.6.2.
 func withPnpm(t *testing.T, found bool) {
 	version := ""
 	if found {
 		version = "10.33.0"
 	}
-	withPnpmVersion(t, version)
+	withVersions(t, version, "11.6.2")
 }
 
-// withPnpmVersion makes tifa new find that version of pnpm, or none when it is "".
-func withPnpmVersion(t *testing.T, version string) {
-	old := pnpmVersion
-	pnpmVersion = func() (string, error) {
-		if version == "" {
-			return "", errNoPnpm
+// withVersions makes tifa new find these versions of pnpm and npm on PATH, none when one is "".
+func withVersions(t *testing.T, pnpmV, npmV string) {
+	old := managerVersion
+	managerVersion = func(m packageManager) (string, error) {
+		v := map[packageManager]string{pnpm: pnpmV, npm: npmV}[m]
+		if v == "" {
+			return "", exec.ErrNotFound
 		}
-		return version, nil
+		return v, nil
 	}
-	t.Cleanup(func() { pnpmVersion = old })
+	t.Cleanup(func() { managerVersion = old })
 }
 
 // A new app installs with pnpm: the steps and README.md say pnpm, and package.json names the pnpm
@@ -57,7 +58,7 @@ func TestNewUsesPnpm(t *testing.T) {
 		t.Fatal(err)
 	}
 	readme := readText(t, filepath.Join(dir, "README.md"))
-	if !strings.Contains(out, "\n  pnpm install\n") || strings.Contains(out, " npm install") {
+	if !strings.Contains(out, "\n  pnpm install\n") || strings.Contains(out, " npm install") || strings.Contains(out, "uses npm") {
 		t.Errorf("the steps do not say pnpm install:\n%s", out)
 	}
 	if !strings.Contains(readme, "`pnpm typecheck`") || strings.Contains(readme, "`npm ") {
@@ -69,21 +70,57 @@ func TestNewUsesPnpm(t *testing.T) {
 	if err := json.Unmarshal([]byte(readText(t, filepath.Join(dir, "package.json"))), &pkg); err != nil || pkg.PackageManager != "pnpm@10.33.0" {
 		t.Errorf("packageManager = %q (%v), want pnpm@10.33.0", pkg.PackageManager, err)
 	}
+	if _, err := os.Stat(filepath.Join(dir, ".npmrc")); !os.IsNotExist(err) {
+		t.Error("a pnpm app has a .npmrc")
+	}
 }
 
-// Without pnpm, or with one too old for minimumReleaseAge, tifa new writes nothing and says how
-// to install pnpm.
-func TestNewNeedsPnpm(t *testing.T) {
-	for version, want := range map[string]string{"": "npm install -g pnpm", "10.15.1": "10.16.0 or later"} {
-		withPnpmVersion(t, version)
-		dir := filepath.Join(t.TempDir(), "app")
-		_, _, err := run(t, "new", dir)
-		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "npm install -g pnpm") {
-			t.Errorf("pnpm %q: got %v, want an error with %q", version, err, want)
-		}
-		if _, err := os.Stat(dir); !os.IsNotExist(err) {
-			t.Errorf("pnpm %q: the folder was made", version)
-		}
+// Without pnpm, or with one too old for minimumReleaseAge, tifa new makes an npm app and says
+// why in one line: every file of the app that names a command names npm's, .npmrc holds back new
+// versions as pnpm-workspace.yaml does, and package.json names the npm on PATH.
+func TestNewUsesNpmWithoutPnpm(t *testing.T) {
+	for pnpmV, why := range map[string]string{"": "pnpm not found", "10.15.1": "pnpm is 10.15.1, older than 10.16"} {
+		t.Run("pnpm "+pnpmV, func(t *testing.T) {
+			withVersions(t, pnpmV, "11.6.2")
+			dir := filepath.Join(t.TempDir(), "app")
+			out, _, err := run(t, "new", dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, why+", so this app uses npm. pnpm is recommended: npm install -g pnpm\n") {
+				t.Errorf("the output does not say why npm:\n%s", out)
+			}
+			if !strings.Contains(out, "\n  npm install\n") || strings.Contains(out, "pnpm install") {
+				t.Errorf("the steps do not say npm install:\n%s", out)
+			}
+			for file, want := range map[string]string{
+				"README.md":                "`npm run typecheck`",
+				"AGENTS.md":                "| `npm install` |",
+				".github/workflows/ci.yml": "run: npm ci --ignore-scripts",
+				".npmrc":                   "\nmin-release-age=3\n",
+				"package.json":             `"packageManager": "npm@11.6.2"`,
+			} {
+				text := readText(t, filepath.Join(dir, file))
+				if !strings.Contains(text, want) || strings.Contains(text, "pnpm") {
+					t.Errorf("%s does not have %q, or names pnpm:\n%s", file, want, text)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dir, "pnpm-workspace.yaml")); !os.IsNotExist(err) {
+				t.Error("an npm app has a pnpm-workspace.yaml")
+			}
+		})
+	}
+}
+
+// Without pnpm and npm, tifa new writes nothing and says to install Node.
+func TestNewNeedsNpmOrPnpm(t *testing.T) {
+	withVersions(t, "", "")
+	dir := filepath.Join(t.TempDir(), "app")
+	if _, _, err := run(t, "new", dir); err == nil || !strings.Contains(err.Error(), "install Node") {
+		t.Errorf("got %v", err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Error("the folder was made")
 	}
 }
 
@@ -344,7 +381,7 @@ func TestRootNameClashesMatchTheTemplate(t *testing.T) {
 		return nil
 	}
 	app := func(module, pkg string) newApp {
-		return newApp{Module: module, Package: pkg, Title: pkg, NPM: pkg, Go: "1.27.0", Version: "v0.0.0", Pnpm: "10.33.0", ReactRouter: bundle.TestedReactRouter}
+		return newApp{Module: module, Package: pkg, Title: pkg, NPM: pkg, Go: "1.27.0", Version: "v0.0.0", PM: pnpm, PMVersion: "10.33.0", ReactRouter: bundle.TestedReactRouter}
 	}
 	// Tidy one app, and give each app below its go.mod and go.sum, which do not depend on the name.
 	base := filepath.Join(t.TempDir(), "base")

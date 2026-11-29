@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,15 +163,16 @@ func TestInCI(t *testing.T) {
 	}
 }
 
-// Without pnpm on PATH, bringing pins along says how to install it.
+// An app with pnpm-lock.yaml and no pnpm on PATH stops with how to install pnpm: npm would write
+// another lock file.
 func TestBringAlongNamesHowToInstallPnpm(t *testing.T) {
 	t.Setenv("CI", "")
 	old := lookPath
 	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	t.Cleanup(func() { lookPath = old })
-	dir := existingApp(t, map[string]string{"package.json": appPackageJSON})
+	dir := existingApp(t, map[string]string{"package.json": appPackageJSON, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"})
 	var out bytes.Buffer
-	if err := bringAlong(dir, &out, &out); err == nil || !strings.Contains(err.Error(), "npm install -g pnpm") {
-		t.Errorf("got %v", err)
+	if err := bringAlong(dir, &out, &out); !errors.Is(err, errNoPnpm) {
+		t.Errorf("got %v, want %v", err, errNoPnpm)
 	}
 }

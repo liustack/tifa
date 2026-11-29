@@ -793,19 +793,19 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** bringing files along surprises people more than the old pins and notes did, or a CI service that does not set `CI` is common.
 
-### npm, yarn and bun next to pnpm
+### pnpm recommended, npm accepted
 
-**Turned down (2026-11-30).** `tifa new` choosing npm when pnpm is not on PATH, and `tifa agents` and `tifa upgrade` following the lock file of npm, yarn or bun.
+**Settled (2026-11-30).** Tifa recommends pnpm and accepts npm. `tifa new` uses the pnpm on PATH when it is 10.16 or later, and otherwise npm, with one line that says why and how to get pnpm: no error and no question. An npm app gets a `.npmrc` with `min-release-age=3` in place of `pnpm-workspace.yaml`, and its `package.json`, `README.md`, `AGENTS.md` and CI workflow name npm, so the files of each app show one way. An existing app uses the package manager of its lock file: `pnpm-lock.yaml` means pnpm, and a missing pnpm stops with `npm install -g pnpm`, since npm would write another lock file. `package-lock.json` means npm, installed with `npm ci`. With neither, `packageManager` of `package.json` decides, then what is on PATH. The docs, the skill and the templates of Tifa show pnpm only, and one note in Create an app says npm works too.
 
-**Why not.** Two package managers doubled every install line in the docs, the notes, CI and the Dockerfile, and a beginner could not tell which one to use. pnpm installs faster, keeps one copy of each package on the machine, and holds back versions published in the last days (`minimumReleaseAge` in `pnpm-workspace.yaml`), which npm cannot.
+**Why.** npm 11.10 has `min-release-age`, so holding back new versions no longer needs pnpm, and a machine with only Node should just work. Two ways in every doc confused beginners, so the docs keep one.
 
-**Instead.** pnpm only. `tifa new` needs pnpm 10.16 or later on PATH, and without it stops with `npm install -g pnpm`: Tifa never installs it, as it never downloads other programs ([Tifa downloading programs](#tifa-downloading-programs-wrangler-and-a-front-door-of-its-own)). `package.json` names that pnpm in `packageManager`, which pnpm and the CI of the app follow.
+**Turned down.** yarn and bun, which Tifa does not run. Stopping `tifa new` without pnpm (a first version on 2026-11-30), and asking to install pnpm on a terminal.
 
-**Reopen when** a package manager other than pnpm is what most new apps are blocked by.
+**Reopen when** apps made with npm keep running into problems that pnpm apps do not have, or yarn or bun is what many apps use.
 
 ### Installing for the user
 
-**Settled (2026-11-30).** `tifa new` runs `go mod tidy` and `pnpm install` in the new app, and `tifa dev`, `tifa build` and `tifa check` run `pnpm install --frozen-lockfile` (`pnpm install` without a lock file) when the app has a `package.json` and no Vite in `node_modules`. When a step of `tifa new` fails, as it does offline, the app stays written, and it names the step, prints the steps left and exits with 0. In CI (`CI` set) none of them installs: `tifa new` prints every step, and the others stop with the install command, which CI runs in a step of its own. A `tifa new` built in a checkout prints every step too, since its `go.mod` needs a replace first.
+**Settled (2026-11-30).** `tifa new` runs `go mod tidy` and `pnpm install` in the new app, and `tifa dev`, `tifa build` and `tifa check` run `pnpm install --frozen-lockfile` (`pnpm install` without a lock file, and `npm ci` or `npm install` in an npm app) when the app has a `package.json` and no Vite in `node_modules`. When a step of `tifa new` fails, as it does offline, the app stays written, and it names the step, prints the steps left and exits with 0. In CI (`CI` set) none of them installs: `tifa new` prints every step, and the others stop with the install command, which CI runs in a step of its own. A `tifa new` built in a checkout prints every step too, since its `go.mod` needs a replace first.
 
 **Why.** The steps after `tifa new`, and `pnpm install` after a clone, were commands a beginner had to read and type, with nothing to decide. The frozen install takes the versions of the lock file, so it changes nothing that is committed. A failed download is not a failed `tifa new`: the files are right, and the steps left are what the user runs once the network works.
 

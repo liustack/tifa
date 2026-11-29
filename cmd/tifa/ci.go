@@ -59,7 +59,7 @@ func planCI(root string, app newApp, notes []string) (*agentChange, []string, er
 			return nil, notes, fmt.Errorf("package.json: %w", err)
 		}
 		// pnpm/action-setup reads the version from packageManager, and needs one of its own without it.
-		if !strings.HasPrefix(p.PackageManager, "pnpm@") {
+		if app.PM == pnpm && !strings.HasPrefix(p.PackageManager, "pnpm@") {
 			app.PnpmVersion = defaultPnpmVersion
 		}
 	}
