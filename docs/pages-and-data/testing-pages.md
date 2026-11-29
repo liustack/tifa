@@ -140,7 +140,7 @@ test('adds a todo and shows the message of a bad one', async ({ page }) => {
 })
 ```
 
-The Go side is a test of its own, `app/browser_test.go`. It points the database at an empty file, starts the app and runs Playwright with the address:
+The Go side is a test of its own, `app/browser_test.go`. It starts the app and runs Playwright with the address:
 
 ```go
 package app_test
@@ -153,7 +153,6 @@ import (
 
 	"github.com/liustack/tifa/tifatest"
 
-	"demo"
 	"demo/.tifa/tifaapp"
 )
 
@@ -161,11 +160,14 @@ func TestInBrowser(t *testing.T) {
 	if os.Getenv("E2E") != "1" {
 		t.Skip("starts a browser: set E2E=1")
 	}
-	demo.DBPath = filepath.Join(t.TempDir(), "test.db")
+	web, err := filepath.Abs("..") // the folder of package.json
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := tifatest.StartPages(t, tifaapp.App)
 
 	cmd := exec.Command("pnpm", "exec", "playwright", "test")
-	cmd.Dir = ".." // the folder of package.json
+	cmd.Dir = web
 	cmd.Env = append(os.Environ(), "BASE_URL="+srv.URL)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("playwright: %v\n%s", err, out)
@@ -177,5 +179,5 @@ Run it with `E2E=1 go test ./app -run TestInBrowser`. Playwright prints what fai
 
 - The test sets `E2E=1` as a switch, so `go test ./...` and `tifa check` do not need a browser. Take the switch out to run it everywhere.
 - `StartPages` fails the test when a page, `package.json` or another file the front end was built from changed since `tifa build`. Build again before the run, or keep `tifa dev` running. See [Testing a whole request](testing-apps.md#testing-a-whole-request).
-- One app runs per test binary, so keep the browser tests in one Go test, with the specs in one or several files, and do not call `t.Parallel`. The database is the empty file of the test, so each run starts from nothing. A spec that needs rows adds them through the page, as the example does.
+- One app runs per test binary, so keep the browser tests in one Go test, with the specs in one or several files, and do not call `t.Parallel`. The app runs in an empty folder of the test, so its database is new and each run starts from nothing. That folder is the current directory once the app started, so the test takes the folder of `package.json` before. A spec that needs rows adds them through the page, as the example does.
 - The server listens on this machine only, for as long as the Go test runs. Playwright cannot start without it, so run the specs through the Go test and not with `pnpm exec playwright test` alone.

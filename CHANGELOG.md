@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- `tifatest.Start` and `tifatest.StartPages` run the app in an empty folder of the test, `t.TempDir()`, which is the current directory until the test ends. A test that forgot to set the path of its database gets a new `app.db` there, and no longer leaves one in the folder of the package. Setting `DBPath` before `Start` is no longer needed. Upgrading: a test that uses a path relative to its package after `Start`, such as `cmd.Dir = ".."` for Playwright or `os.ReadFile("testdata/x")`, takes it with `filepath.Abs` before `Start`.
+
 ## [0.8.3] - 2026-11-29
 
 ### Added

@@ -2,7 +2,7 @@
 summary: '怎样用 go test 测试应用：tifatest.NewCtx、tifatest.Start、tifatest.Command、Load、OnRequest、时钟'
 audience: app
 order: 14
-translatedFrom: 35fe6aa3aeed
+translatedFrom: b1644e325579
 read_when:
   - '为 Load、布局函数、方法处理函数或 OnRequest 写 Go 测试'
   - '在 go test 里用 tifatest.Start 或 tifatest.StartPages 测试一次完整的请求，比如登录后跟随重定向'
@@ -78,7 +78,8 @@ func TestSignInLeadsBackToTheWorkbench(t *testing.T) {
 
 - 程序运行的一切都参与其中：带着测试 context 的 `OnStart`、`OnRequest`、解码输入、`Validate` 和它的 422、会话、重定向和 `OnError`。测试结束时，服务器会等正在处理的请求完成，并运行 `OnShutdown`。
 - `srv.Client()` 信任服务器的证书，保留服务器设置的 cookie，并且不跟随重定向，所以测试能看到每个 3xx 和它的 `Location`。
-- 服务器在本机上监听 HTTPS。Tifa 的设置就是程序的设置，来自默认值和 `tifa.yaml`，只有地址和 HTTPS 例外。应用的选项保持默认值，因为命令行参数和环境变量到不了测试里，所以要在 `Start` 之前设置变量：`myapp.DBPath = filepath.Join(t.TempDir(), "test.db")`。
+- 服务器在本机上监听 HTTPS。Tifa 的设置就是程序的设置，来自默认值和 `tifa.yaml`，只有地址和 HTTPS 例外。应用的选项保持默认值，因为命令行参数和环境变量到不了测试里：测试需要别的值时，在 `Start` 之前设置变量。
+- 应用在这个测试的一个空文件夹（`t.TempDir()`）里运行，测试结束之前它就是当前目录。像默认的 `app.db` 这样的相对路径，每个测试都是一个新文件，永远不会落在包的文件夹里。测试自己要用的、相对于包的路径，比如 `testdata/` 或 `package.json` 所在的文件夹，要在 `Start` 之前用 `filepath.Abs` 取得。
 - 没有前端时，页面把它的 `Load` 和 `Layout` 函数的结果按路由 ID 用 JSON 作为响应：`{"app/layout": …, "app/projects/project+/stats/route": …}`。方法处理函数的响应和在程序里一样。
 - 大于 2^53 的数字只在页面读取它的地方才会被拒绝（见 [JSON 规则](../reference/json.zh-CN.md)）。用 `Start` 时，`Load` 的响应按页面的规则检查，而处理函数只有在请求设置了 `X-Tifa-Call: 1` 头时才检查，页面生成的函数就是这样做的。要确认一个结果完整地到达浏览器，就带着这个头向处理函数 POST，期望得到 200 和那个字符串。用 `StartPages` 的测试会得到针对页面的检查。
 - 每次 `Start` 都新建一个服务器，带着它自己的会话，除非 `OnStart` 设置了存储。每个测试二进制同一时间只有一个应用，因为会话存储、`SetHTTPHandler` 和内容都属于进程，所以调用 `Start` 的测试不能调用 `t.Parallel`。

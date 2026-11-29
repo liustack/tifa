@@ -25,7 +25,9 @@ import (
 // <module>/.tifa/tifaapp in a test of package <name>_test.
 //
 // Start runs OnStart with the context of t, and when t ends stops the server: it waits for the
-// requests in flight, then runs OnShutdown. The settings of tifa are the defaults with those of the
+// requests in flight, then runs OnShutdown. The app runs in an empty folder of the test, t.TempDir,
+// which is the current directory until t ends, so a file it makes with a relative path, such as a
+// database whose path the test did not set, is new for each test and never lands in the package. The settings of tifa are the defaults with those of the
 // project tifa.yaml over them, as in the program, except the address and HTTPS: the server listens
 // on HTTPS on this machine with a certificate of its own. The options of the app keep their
 // defaults in a test binary, so set the variables before Start, such as the path of the database.
@@ -143,6 +145,16 @@ func start(t testing.TB, fn string, app server.App) *httptest.Server {
 		t.Fatalf("tifatest.%s: the app runs in the whole test binary, so a test that starts it cannot run in parallel: remove t.Parallel from this test and its parents", fn)
 		return nil
 	}
+	// The app runs in an empty folder. What tifatest finds from the folder of the test, the root of
+	// the app, it finds from the one the test was in.
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("tifatest.%s: %v", fn, err)
+		return nil
+	}
+	testDir.Store(&wd)
+	t.Cleanup(func() { testDir.Store(nil) })
+	t.Chdir(t.TempDir())
 	// The server listens from here on, so every way out closes it.
 	srv := httptest.NewUnstartedServer(nil)
 	stop, err := server.StartTest(t.Context(), app, srv.Config)
