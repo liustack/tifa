@@ -549,17 +549,17 @@ func TestAppReadsNoDotenv(t *testing.T) {
 	}
 }
 
-// An app whose package.json says "sideEffects": false still runs its setup.ts: the entries import
+// An app whose package.json says "sideEffects": false still runs its app/setup.ts: the entries import
 // it for its top level, and the bundler would drop such an import of a module marked pure.
 func TestSetupSurvivesSideEffectsFalse(t *testing.T) {
 	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"package.json": `{"name":"app","sideEffects":false}` + "\n",
-		"setup.ts":     "(globalThis as any).setupRan = 'yes-ran'\n",
-		".tifa/client.ts": "import '../setup.ts'\n" +
+		"app/setup.ts": "(globalThis as any).setupRan = 'yes-ran'\n",
+		".tifa/client.ts": "import '../app/setup.ts'\n" +
 			"import('../app/page/page').then((m) => console.log(m.default))\n",
 		".tifa/server.ts": "declare const __TIFA_ASSETS__: string\n" +
-			"import '../setup.ts'\n" +
+			"import '../app/setup.ts'\n" +
 			"import route from '../app/page/page'\n(globalThis as any).result = route + ' ' + __TIFA_ASSETS__\n",
 	})
 	buildApp(t, root)

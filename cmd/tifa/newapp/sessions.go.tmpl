@@ -7,15 +7,16 @@ import (
 	"time"
 )
 
-// sessionStore keeps the sessions of tifa.SetSession in the sessions table of the database, so a
-// restart or a deploy signs nobody out. OnStart hands it to tifa.SetSessionStore. Its test runs
-// tifatest.TestSessionStore, which checks the rules of a store in docs/pages-and-data/sessions.md.
-type sessionStore struct{ db *sql.DB }
+// SessionStore keeps the sessions of tifa.SetSession in the sessions table of DB, so a restart or
+// a deploy signs nobody out. OnStart in app/hooks.go hands it to tifa.SetSessionStore. Its test
+// runs tifatest.TestSessionStore, which checks the rules of a store in
+// docs/pages-and-data/sessions.md.
+type SessionStore struct{ DB *sql.DB }
 
 // Get returns the record of key. A key that is missing or has expired is not found, with no error.
-func (s sessionStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
+func (s SessionStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	var data []byte // Scan copies the bytes, so the caller may change them
-	err := s.db.QueryRowContext(ctx, `SELECT data FROM sessions WHERE key = ? AND expiry > ?`, key, time.Now().UnixMilli()).Scan(&data)
+	err := s.DB.QueryRowContext(ctx, `SELECT data FROM sessions WHERE key = ? AND expiry > ?`, key, time.Now().UnixMilli()).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -24,17 +25,17 @@ func (s sessionStore) Get(ctx context.Context, key string) ([]byte, bool, error)
 
 // Put stores data under key until expiry. It also removes the records that have expired: a
 // sign-in is rare enough to clean up as it goes.
-func (s sessionStore) Put(ctx context.Context, key string, data []byte, expiry time.Time) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expiry <= ?`, time.Now().UnixMilli()); err != nil {
+func (s SessionStore) Put(ctx context.Context, key string, data []byte, expiry time.Time) error {
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expiry <= ?`, time.Now().UnixMilli()); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (key, data, expiry) VALUES (?, ?, ?)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO sessions (key, data, expiry) VALUES (?, ?, ?)
 		ON CONFLICT (key) DO UPDATE SET data = excluded.data, expiry = excluded.expiry`, key, data, expiry.UnixMilli())
 	return err
 }
 
 // Delete removes the record of key. A key that is not there is no error.
-func (s sessionStore) Delete(ctx context.Context, key string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE key = ?`, key)
+func (s SessionStore) Delete(ctx context.Context, key string) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE key = ?`, key)
 	return err
 }

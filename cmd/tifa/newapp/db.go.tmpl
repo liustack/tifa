@@ -1,5 +1,6 @@
-// Package {{.Package}} is the root package of the app: its hooks and the resources the whole app
-// shares, such as the database. The domains under app/ import it.
+// Package {{.Package}} is the root package of the app: what the whole app shares, such as the
+// database and the options. The domains under app/ import it, and app/hooks.go opens and closes
+// what it holds, so it imports nothing of app/.
 package {{.Package}}
 
 import (
@@ -19,8 +20,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// DB is the database of the app. OnStart opens it and OnShutdown closes it. Tests replace it
-// with a fresh database of their own.
+// DB is the database of the app. OnStart in app/hooks.go opens it and OnShutdown closes it.
+// Tests replace it with a fresh database of their own.
 var DB *sql.DB
 
 // Backup copies every commit of DB to the S3 store of DBBackup, when it is set. OnStart starts it
@@ -104,11 +105,11 @@ func migrate(ctx context.Context, path string, files fs.FS) error {
 	return nil
 }
 
-// migrateCmd is the command migrate, which runs the migrations as OpenDB does. With
+// MigrateCmd is the command migrate, which runs the migrations as OpenDB does. With
 // deploy.release_command: migrate in tifa.yaml, each deploy runs it with the new release before it
 // starts it. A database that is not there yet it leaves to OnStart, which makes it, or restores it
 // with db.backup.
-func migrateCmd() *cobra.Command {
+func MigrateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate",
 		Short: "Run the migrations the database has not run yet",

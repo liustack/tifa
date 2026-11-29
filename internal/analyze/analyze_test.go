@@ -29,7 +29,7 @@ func TestConstantsNearSwitchNamesAreTheAppsOwn(t *testing.T) {
 	}
 }
 
-// OnCommand in hooks.go is a hook, which the program calls with the root of its command line.
+// OnCommand in app/hooks.go is a hook, which the program calls with the root of its command line.
 func TestOnCommandHook(t *testing.T) {
 	m, err := analyzeApp(t, "commands")
 	if err != nil {
@@ -37,6 +37,23 @@ func TestOnCommandHook(t *testing.T) {
 	}
 	if want := []string{"OnCommand"}; !reflect.DeepEqual(m.Hooks, want) {
 		t.Errorf("Hooks = %v, want %v", m.Hooks, want)
+	}
+}
+
+// hooks.go and setup.ts live in app/, above the domains. At the root of the app they are refused
+// with their new place, so an app from before the move does not lose its hooks without a word.
+func TestHooksAndSetupAtTheRootAreRefused(t *testing.T) {
+	_, err := analyzeApp(t, "oldplaces")
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{
+		"hooks.go:1: hooks.go belongs in app/: move it to app/hooks.go",
+		"setup.ts:1: setup.ts belongs in app/: move it to app/setup.ts",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q:\n%v", want, err)
+		}
 	}
 }
 
@@ -408,8 +425,8 @@ func TestViolations(t *testing.T) {
 			{"app/page/route.go:13:", "package-level function", "method"},
 		}},
 		{"badhook", [][]string{
-			{"hooks.go:", "OnRequest must have the signature func(c *tifa.Ctx, next func(*tifa.Ctx) error) error"},
-			{"hooks.go:", "OnCommand must have the signature func(root *cobra.Command)"},
+			{"app/hooks.go:", "OnRequest must have the signature func(c *tifa.Ctx, next func(*tifa.Ctx) error) error"},
+			{"app/hooks.go:", "OnCommand must have the signature func(root *cobra.Command)"},
 		}},
 		{"badtype", [][]string{
 			{"app/page/route.go:56:", "Data.Updates", "chan int"},
@@ -1201,7 +1218,7 @@ func TestSettingsOfTheApp(t *testing.T) {
 	}
 }
 
-// options.go is type checked without hooks.go and with no page importing the root package: the
+// options.go is type checked without app/hooks.go and with no page importing the root package: the
 // generated main imports it to define the settings, so its errors would break the build later.
 func TestTypeErrorOfOptionsWithoutHooks(t *testing.T) {
 	_, err := analyzeApp(t, "badconfigtype")
@@ -1260,7 +1277,7 @@ func TestImportCycleMessages(t *testing.T) {
 		want []string
 	}{
 		{"selfimport", []string{"app/products/route.go:6:", "already in package example.com/selfimport/app/products", "Drop the import"}},
-		{"rootcycle", []string{"hooks.go:6:", "import cycle: [example.com/rootcycle/app/products example.com/rootcycle]"}},
+		{"rootcycle", []string{"options.go:6:", "the root package holds what the whole app shares and imports nothing of app/", "app/hooks.go", "import cycle: [example.com/rootcycle/app/products example.com/rootcycle]"}},
 	}
 	for _, c := range cases {
 		_, err := analyzeApp(t, c.app)

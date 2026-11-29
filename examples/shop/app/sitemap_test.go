@@ -1,4 +1,4 @@
-package shop_test
+package app_test
 
 import (
 	"io"

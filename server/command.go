@@ -145,7 +145,7 @@ func appCommand(root, cmd *cobra.Command) bool {
 // or of OnCommand, and run runs the command and returns its error.
 func CommandTest(ctx context.Context, app App, args []string, out io.Writer) (run func() error, err error) {
 	if app.Hooks.OnCommand == nil {
-		return nil, errors.New("the app has no commands: it has no OnCommand in hooks.go, or tifa check did not run since it was added")
+		return nil, errors.New("the app has no commands: it has no OnCommand in app/hooks.go, or tifa check did not run since it was added")
 	}
 	src := config.Read(args, nil, "")
 	root, err := newProgram(ctx, app, src, nil, nil)

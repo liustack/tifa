@@ -179,8 +179,8 @@ func TestNewApp(t *testing.T) {
 }
 
 // TestNewAppBacksUpItsDatabase runs the database backup of a new app, with db.backup set, against
-// a fake S3 store: testdata/newapp_backup_test.go goes into the root package of the app and runs
-// there, on the code of db.go and hooks.go.
+// a fake S3 store: testdata/newapp_backup_test.go goes into package app of the app and runs
+// there, on the code of db.go and app/hooks.go.
 func TestNewAppBacksUpItsDatabase(t *testing.T) {
 	skipUnlessEnabled(t)
 	dir := createNewApp(t)
@@ -188,8 +188,8 @@ func TestNewAppBacksUpItsDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(dir, "backup_test.go"), string(src))
-	cmd := exec.Command("go", "test", "-count=1", "-run", "Backup", ".")
+	write(t, filepath.Join(dir, "app", "backup_test.go"), string(src))
+	cmd := exec.Command("go", "test", "-count=1", "-run", "Backup", "./app")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go test in the app: %v\n%s", err, out)

@@ -1,18 +1,20 @@
-package {{.Package}}
+package app
 
 import (
 	"context"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"{{.Module}}"
 )
 
 func TestOnStartOpensTheDatabaseAtDBPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "app.db")
 	// Settings keep their defaults in tests, so the test sets the variable itself.
-	old := DBPath
-	DBPath = path
-	t.Cleanup(func() { DBPath = old })
+	old := {{.Package}}.DBPath
+	{{.Package}}.DBPath = path
+	t.Cleanup(func() { {{.Package}}.DBPath = old })
 	if err := OnStart(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +24,7 @@ func TestOnStartOpensTheDatabaseAtDBPath(t *testing.T) {
 	if err := OnShutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := DB.Ping(); err == nil {
+	if err := {{.Package}}.DB.Ping(); err == nil {
 		t.Fatal("OnShutdown left the database open")
 	}
 }

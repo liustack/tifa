@@ -15,19 +15,19 @@ func pageApp(t *testing.T, root string) *analyze.Manifest {
 	return &analyze.Manifest{Module: "example.com/x", Routes: []analyze.Route{{ID: "app/page/route", Dir: "app/page", Path: "/page", Page: true, SSR: true}}}
 }
 
-// setup.ts at the app root is the first import of both entries, before the routes, so its top
+// app/setup.ts is the first import of both entries, before the routes, so its top
 // level runs once per JavaScript runtime before any route module evaluates.
 func TestSetupIsTheFirstImportOfTheEntries(t *testing.T) {
 	root := t.TempDir()
 	m := pageApp(t, root)
-	writeFile(t, filepath.Join(root, "setup.ts"), "import 'dayjs'\nexport const ignored = 1\n")
+	writeFile(t, filepath.Join(root, "app/setup.ts"), "import 'dayjs'\nexport const ignored = 1\n")
 	files, err := Generate(root, m, false, fakeExports)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, first := range map[string]string{"server.ts": `import "./runtime/host"`, "client.ts": `import "../setup.ts"`} {
+	for name, first := range map[string]string{"server.ts": `import "./runtime/host"`, "client.ts": `import "../app/setup.ts"`} {
 		text := string(files[name])
-		setup := strings.Index(text, `import "../setup.ts"`)
+		setup := strings.Index(text, `import "../app/setup.ts"`)
 		routes := strings.Index(text, `from "./routes"`)
 		if setup < 0 || routes < 0 || setup > routes {
 			t.Errorf("%s does not import setup.ts before the routes:\n%s", name, text)
@@ -41,7 +41,7 @@ func TestSetupIsTheFirstImportOfTheEntries(t *testing.T) {
 	}
 	// The host comes first in the server entry, as the runtime needs its globals.
 	server := string(files["server.ts"])
-	if strings.Index(server, `import "./runtime/host"`) > strings.Index(server, `import "../setup.ts"`) {
+	if strings.Index(server, `import "./runtime/host"`) > strings.Index(server, `import "../app/setup.ts"`) {
 		t.Errorf("server.ts imports setup.ts before the host:\n%s", server)
 	}
 	// What setup.ts exports is not Tifa's business.
@@ -67,7 +67,7 @@ func TestEntriesWithoutSetup(t *testing.T) {
 // An app without pages has no JavaScript to run setup.ts in, so the build says so.
 func TestSetupWithoutPagesFails(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "setup.ts"), "console.log(1)\n")
+	writeFile(t, filepath.Join(root, "app/setup.ts"), "console.log(1)\n")
 	_, err := Generate(root, &analyze.Manifest{Module: "example.com/x"}, false, fakeExports)
 	if err == nil || !strings.Contains(err.Error(), "setup.ts") || !strings.Contains(err.Error(), "no JavaScript runs it") {
 		t.Fatalf("got %v, want an error that names setup.ts", err)

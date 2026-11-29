@@ -150,10 +150,10 @@ func TestNewWritesAnApp(t *testing.T) {
 		".claude/skills/tifa/references/rendering.md", ".claude/skills/tifa/references/routing-and-data.md", ".claude/skills/tifa/references/structure.md",
 		".claude/skills/tifa/references/testing.md",
 		".gitattributes", ".github/workflows/ci.yml", ".gitignore", ".vscode/settings.json", "AGENTS.md", "CLAUDE.md", "README.md",
-		"app/about/page.tsx", "app/healthz/route.go", "app/healthz/route_test.go", "app/layout.tsx", "app/page.tsx", "app/route.go", "app/route_test.go", "app/styles.css",
+		"app/about/page.tsx", "app/healthz/route.go", "app/healthz/route_test.go", "app/hooks.go", "app/hooks_test.go", "app/layout.tsx", "app/page.tsx", "app/route.go", "app/route_test.go", "app/styles.css",
 		"app/todos/todo+/page.tsx", "app/todos/todo+/route.go", "app/todos/todo+/route_test.go",
 		"app/todos/todo.go", "app/todos/todo_test.go",
-		"db.go", "db_test.go", "go.mod", "hooks.go", "hooks_test.go", "migrate_test.go", "migrations/001_init.sql", "options.go", "package.json",
+		"db.go", "db_test.go", "go.mod", "migrate_test.go", "migrations/001_init.sql", "options.go", "package.json",
 		"pnpm-workspace.yaml", "schema.sql",
 		"sessions.go", "sessions_test.go", "tifa.yaml", "tsconfig.json", "vite.config.ts",
 	}
@@ -313,10 +313,42 @@ func TestNewAppImportsTheRootPackageByItsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only the todos domain and the health check need DB. The pages import the domain, and tests open a database.
-	want := []string{"app/healthz/route.go", "app/healthz/route_test.go", "app/route_test.go", "app/todos/todo+/route_test.go", "app/todos/todo.go", "app/todos/todo_test.go"}
+	// The hooks open DB, the todos domain and the health check use it. The pages import the
+	// domain, and tests open a database.
+	want := []string{"app/healthz/route.go", "app/healthz/route_test.go", "app/hooks.go", "app/hooks_test.go", "app/route_test.go", "app/todos/todo+/route_test.go", "app/todos/todo.go", "app/todos/todo_test.go"}
 	if !reflect.DeepEqual(checked, want) {
 		t.Fatalf("the root package is imported by %q, want %q", checked, want)
+	}
+}
+
+// The root package of a new app is what the whole app shares and imports nothing of app/, so
+// app/hooks.go may import any domain.
+func TestNewRootPackageImportsNothingOfApp(t *testing.T) {
+	for _, empty := range []bool{false, true} {
+		dir := t.TempDir()
+		a, err := appNames("example.com/myapp", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Empty = empty
+		if err := writeApp(dir, a); err != nil {
+			t.Fatal(err)
+		}
+		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil || len(names) == 0 {
+			t.Fatalf("no Go files at the root: %v", err)
+		}
+		for _, name := range names {
+			file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, spec := range file.Imports {
+				if strings.HasPrefix(spec.Path.Value, `"example.com/myapp/app`) {
+					t.Errorf("%s imports %s", filepath.Base(name), spec.Path.Value)
+				}
+			}
+		}
 	}
 }
 
@@ -814,8 +846,8 @@ func TestNewEmptyWritesTheSkeleton(t *testing.T) {
 	})
 	want := []string{
 		".gitattributes", ".github/workflows/ci.yml", ".gitignore", ".vscode/settings.json", "AGENTS.md", "CLAUDE.md", "README.md",
-		"app/healthz/route.go", "app/healthz/route_test.go", "app/layout.tsx", "app/page.tsx", "app/styles.css",
-		"db.go", "db_test.go", "go.mod", "hooks.go", "hooks_test.go", "migrate_test.go", "migrations/001_init.sql", "options.go", "package.json",
+		"app/healthz/route.go", "app/healthz/route_test.go", "app/hooks.go", "app/hooks_test.go", "app/layout.tsx", "app/page.tsx", "app/styles.css",
+		"db.go", "db_test.go", "go.mod", "migrate_test.go", "migrations/001_init.sql", "options.go", "package.json",
 		"pnpm-workspace.yaml", "schema.sql",
 		"sessions.go", "sessions_test.go", "tifa.yaml", "tsconfig.json", "vite.config.ts",
 	}

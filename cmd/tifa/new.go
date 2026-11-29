@@ -74,9 +74,9 @@ func newNewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new <dir>",
 		Short: "Create a new application in an empty directory",
-		Long: `new writes a small working app into dir: a todo list stored in SQLite, with the hooks and
-the database in the root package, the todos domain next to its pages under app/, tests,
-tifa.yaml, notes for coding agents (AGENTS.md) and the Tifa skill in
+		Long: `new writes a small working app into dir: a todo list stored in SQLite, with the database
+and the options in the root package, the hooks in app/hooks.go, the todos domain next to its
+pages under app/, tests, tifa.yaml, notes for coding agents (AGENTS.md) and the Tifa skill in
 .claude/skills/tifa, the same files tifa agents writes. Then it runs go mod tidy and
 pnpm install in dir, which download the Go and npm dependencies, so go tool tifa dev is the only
 step left. Without pnpm ` + pnpmMinimum + ` or later on PATH it uses npm and says so: pnpm is
@@ -233,6 +233,8 @@ var rootNameClashes = map[string]string{
 	"httptest": "the package net/http/httptest",
 	"reflect":  "the package reflect",
 	"testing":  "the package testing",
+	"os":       "the package os",
+	"cobra":    "the package github.com/spf13/cobra",
 	// predeclared names
 	"append": "the predeclared name append",
 	"bool":   "the predeclared name bool",
@@ -251,11 +253,15 @@ var rootNameClashes = map[string]string{
 	"t":     "a parameter of useTestDB in app/route_test.go and the tests under app/todos",
 	"db":    "a variable of useTestDB in app/route_test.go and the tests under app/todos",
 	"err":   "a variable of useTestDB in app/route_test.go and the tests under app/todos",
+	"b":     "a variable of OnStart in app/hooks.go",
+	"root":  "the parameter of OnCommand in app/hooks.go",
+	"path":  "a variable of the test in app/hooks_test.go",
+	"old":   "a variable of the test in app/hooks_test.go",
 }
 
 // importProblem tells why the go command would not import the package at the root of a module
-// with this path and what to pass instead, or returns "". The generated main imports it once the
-// app has hooks.go, and the todos domain imports it for the database from the start.
+// with this path and what to pass instead, or returns "". The generated main imports it for the
+// options, and app/hooks.go and the todos domain import it for the database from the start.
 func importProblem(modulePath string) string {
 	elems := strings.Split(modulePath, "/")
 	if slices.ContainsFunc(elems, func(e string) bool { return strings.EqualFold(e, "vendor") }) {

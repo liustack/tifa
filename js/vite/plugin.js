@@ -1413,7 +1413,7 @@ export function tifa(settings = {}) {
         },
       }
     },
-    // setup.ts at the app root is imported for its top level alone. An app whose package.json says
+    // app/setup.ts is imported for its top level alone. An app whose package.json says
     // "sideEffects": false would have the import dropped, so the module is marked as one that has
     // them, in the browser build and the SSR build.
     resolveId: {
@@ -1422,7 +1422,7 @@ export function tifa(settings = {}) {
       async handler(source, importer, options) {
         if (!importer) return null
         const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
-        if (resolved && !resolved.external && resolved.id === path.join(root, 'setup.ts')) return { ...resolved, moduleSideEffects: true }
+        if (resolved && !resolved.external && resolved.id === path.join(root, 'app', 'setup.ts')) return { ...resolved, moduleSideEffects: true }
         return null
       },
     },

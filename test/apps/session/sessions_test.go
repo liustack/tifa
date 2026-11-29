@@ -8,5 +8,5 @@ import (
 )
 
 func TestFileStoreIsAValidStore(t *testing.T) {
-	tifatest.TestSessionStore(t, &fileStore{path: filepath.Join(t.TempDir(), "sessions.json")})
+	tifatest.TestSessionStore(t, &FileStore{Path: filepath.Join(t.TempDir(), "sessions.json")})
 }

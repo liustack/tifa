@@ -1,3 +1,6 @@
+// Package shop is the root package of the demonstration shop built with tifa: what the
+// workbench and the storefront share, its option and the session of who is signed in. The pages,
+// the domains and the hooks live under app/, and nothing here imports them.
 package shop
 
 import "github.com/liustack/tifa"

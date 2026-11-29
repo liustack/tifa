@@ -1,4 +1,4 @@
-package shop
+package app
 
 import (
 	"github.com/liustack/tifa"

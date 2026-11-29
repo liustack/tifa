@@ -1,4 +1,4 @@
-package shop
+package app
 
 import (
 	"context"

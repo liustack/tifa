@@ -1,5 +1,6 @@
-// Package apitest is an application with interface routes only, built and run by test/e2e.
-package apitest
+// The hooks of the application with interface routes only, which test/e2e builds and runs.
+
+package app
 
 import (
 	"context"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/liustack/tifa"
 	"github.com/spf13/cobra"
+
+	"example.com/apitest"
 )
 
 func OnStart(ctx context.Context) error {
@@ -40,7 +43,7 @@ func OnCommand(root *cobra.Command) {
 		Short: "Greet someone",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			text := Greeting + ", " + args[0]
+			text := apitest.Greeting + ", " + args[0]
 			if loud {
 				text += "!"
 			}

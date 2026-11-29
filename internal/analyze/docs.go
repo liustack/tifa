@@ -26,6 +26,9 @@ const (
 	docContentFiles = "docs/pages-and-data/content.md#which-files-are-entries"
 	docJSON         = "docs/reference/json.md#json-rules"
 	docGuard        = "docs/pages-and-data/hooks.md#hooksgo"
+	docHooks        = "docs/pages-and-data/hooks.md#hooksgo"
+	docSetup        = "docs/pages-and-data/hooks.md#setupts"
+	docImports      = "docs/start/structure.md#which-way-imports-go"
 )
 
 // see is the end of a message that points to the doc section that explains the fix.

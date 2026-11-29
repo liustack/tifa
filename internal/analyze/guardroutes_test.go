@@ -15,14 +15,14 @@ func TestWarnsOfGuardStringsThatMatchNoRoute(t *testing.T) {
 		t.Fatalf("Analyze: %v", err)
 	}
 	want := []struct{ at, lit, near string }{
-		{"hooks.go:10:", `"/photo"`, "/photos"},
-		{"hooks.go:13:", `"/account/orders/{id}"`, "/account/orders/{order}"},
-		{"hooks.go:16:", `"/acount/"`, "/account"},
-		{"hooks.go:19:", `"GET /photos"`, "/photos"},
-		{"hooks.go:22:", `"/acount"`, "/account"},
-		{"hooks.go:22:", `"/nothing/"`, "never matches"},
-		{"hooks.go:26:", `"/photoz"`, "/photos"},
-		{"hooks.go:28:", `"/files/{path}"`, "/files/{path...}"},
+		{"app/hooks.go:10:", `"/photo"`, "/photos"},
+		{"app/hooks.go:13:", `"/account/orders/{id}"`, "/account/orders/{order}"},
+		{"app/hooks.go:16:", `"/acount/"`, "/account"},
+		{"app/hooks.go:19:", `"GET /photos"`, "/photos"},
+		{"app/hooks.go:22:", `"/acount"`, "/account"},
+		{"app/hooks.go:22:", `"/nothing/"`, "never matches"},
+		{"app/hooks.go:26:", `"/photoz"`, "/photos"},
+		{"app/hooks.go:28:", `"/files/{path}"`, "/files/{path...}"},
 	}
 	var got []string
 	for _, w := range m.Warnings {
@@ -38,7 +38,7 @@ func TestWarnsOfGuardStringsThatMatchNoRoute(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(got[0], "hooks.go:10:") || !strings.Contains(got[0], "no route of the app") {
+	if !strings.Contains(got[0], "app/hooks.go:10:") || !strings.Contains(got[0], "no route of the app") {
 		t.Errorf("unexpected wording:\n%s", got[0])
 	}
 }

@@ -36,7 +36,7 @@ const (
 // after it, in manifest order.
 var methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE"}
 
-// hooks lists the hooks of hooks.go with their parameter and result types, in manifest order.
+// hooks lists the hooks of app/hooks.go with their parameter and result types, in manifest order.
 var hooks = []struct {
 	name            string
 	params, results []string
@@ -128,7 +128,7 @@ type analyzer struct {
 	dirs           map[string]*dirInfo // by ID
 	pkgs           []*packages.Package // app packages and the root package
 	byDir          map[string]*packages.Package
-	rootPk         *packages.Package   // nil without hooks.go
+	hooksPk        *packages.Package   // the package of app/hooks.go, nil without it
 	embed          *Embedded           // what the packages of the module embed with go:embed
 	modulePackages []*packages.Package // every package of the module that type checked, tests left out
 	used           map[string]bool     // full names of the functions the code of modulePackages refers to, filled by referenced
@@ -258,12 +258,30 @@ func (a *analyzer) id(dir string) string {
 	return filepath.ToSlash(rel)
 }
 
+// movedFiles are the files that live in app/ and were once read at the root of the app, with the
+// doc section that describes each. Left at the root, one would be skipped without a word.
+var movedFiles = []struct{ name, how, doc string }{
+	{"hooks.go", ", change its package clause to package app, and import the root package for what it shares, such as DB", docHooks},
+	{"setup.ts", "", docSetup},
+}
+
+// checkMovedFiles reports a file of movedFiles at the root of the app.
+func (a *analyzer) checkMovedFiles() {
+	for _, f := range movedFiles {
+		if _, err := os.Stat(filepath.Join(a.root, f.name)); err == nil {
+			msg := fmt.Sprintf("%s belongs in app/: move it to app/%s%s. The root package holds what the whole app shares, and app/ holds the app", f.name, f.name, f.how)
+			a.errs = append(a.errs, Error{Pos: token.Position{Filename: f.name, Line: 1}, Msg: msg + see(f.doc)})
+		}
+	}
+}
+
 // load type checks every package of the module from source, .tifa/ and other directories the
 // go command skips excluded. Calls that pass the Ctx out of a Load are followed into helpers in
 // any of them, so packages outside app/, such as internal/, need their syntax too.
 func (a *analyzer) load() error {
+	a.checkMovedFiles()
 	hasHooks, hasConfig := false, false
-	if _, err := os.Stat(filepath.Join(a.root, "hooks.go")); err == nil {
+	if _, err := os.Stat(filepath.Join(a.root, "app", "hooks.go")); err == nil {
 		hasHooks = true
 	}
 	if _, err := os.Stat(filepath.Join(a.root, "options.go")); err == nil {
@@ -296,7 +314,7 @@ func (a *analyzer) load() error {
 			return fmt.Errorf("go list in %s: %v\n%s", a.root, err, strings.TrimSpace(string(out)))
 		}
 	}
-	// The application is the packages under app/ and, with hooks.go or options.go, the root
+	// The application is the packages under app/ and, with options.go or content.go, the root
 	// package, which the generated main imports. Other packages of the module matter only
 	// through what the application imports.
 	var roots []*packages.Package
@@ -310,7 +328,7 @@ func (a *analyzer) load() error {
 			a.modulePackages = append(a.modulePackages, p)
 		}
 		id := a.id(filepath.Dir(p.GoFiles[0]))
-		if id == "app" || strings.HasPrefix(id, "app/") || id == "." && (hasHooks || hasConfig) {
+		if id == "app" || strings.HasPrefix(id, "app/") || id == "." && hasConfig {
 			roots = append(roots, p)
 		}
 	}
@@ -359,8 +377,8 @@ func (a *analyzer) load() error {
 		a.pkgs = append(a.pkgs, p)
 		a.appPkgs[p.PkgPath] = true
 		a.byDir[id] = p
-		if id == "." && hasHooks {
-			a.rootPk = p
+		if id == "app" && hasHooks {
+			a.hooksPk = p
 		}
 	}
 	return nil
@@ -425,8 +443,10 @@ func explainUse(msg string) string {
 var importCycleRe = regexp.MustCompile(`^(could not import (\S+)) \(import cycle: \[([^\]]*)\]\)$`)
 
 // explainCycle says what an import cycle error of the type checker means for an app. A package
-// that imports itself is the usual mistake: the file already is in that package. Any other cycle
-// is left as the type checker wrote it: how the app arranges its packages is its own choice.
+// that imports itself is the usual mistake: the file already is in that package. A cycle through
+// the root package comes from the root reaching up into app/, which imports it for what it
+// shares. Any other cycle is left as the type checker wrote it: how the app arranges its packages
+// is its own choice.
 func (a *analyzer) explainCycle(msg string) string {
 	m := importCycleRe.FindStringSubmatch(msg)
 	if m == nil {
@@ -435,6 +455,9 @@ func (a *analyzer) explainCycle(msg string) string {
 	cycle := strings.Fields(m[3])
 	if len(cycle) == 1 && cycle[0] == m[2] {
 		return fmt.Sprintf("%s: this file is already in package %s, so it cannot import it. Drop the import and use the names of the package directly (import cycle: [%s])", m[1], m[2], m[3])
+	}
+	if slices.Contains(cycle, a.module) {
+		return fmt.Sprintf("%s: the root package holds what the whole app shares and imports nothing of app/, since the packages of app/ import it. Move the code that needs %s to app/hooks.go, which may import any domain, or into a package under app/ (import cycle: [%s])%s", m[1], m[2], m[3], see(docImports))
 	}
 	return msg
 }
@@ -1373,14 +1396,14 @@ func isTifaUse(info *types.Info, call *ast.CallExpr) bool {
 	return id != nil && isUseFunc(info.Uses[id])
 }
 
-// hooks lists the hooks that the root package defines and checks their signatures.
+// hooks lists the hooks that the package of app/hooks.go defines and checks their signatures.
 func (a *analyzer) hooks() []string {
-	if a.rootPk == nil { // no hooks.go, or the root package does not type check
+	if a.hooksPk == nil { // no app/hooks.go, or its package does not type check
 		return nil
 	}
 	var found []string
 	for _, h := range hooks {
-		obj := a.rootPk.Types.Scope().Lookup(h.name)
+		obj := a.hooksPk.Types.Scope().Lookup(h.name)
 		if obj != nil && a.checkFunc(obj, h.params, h.results, h.signature) {
 			found = append(found, h.name)
 		}

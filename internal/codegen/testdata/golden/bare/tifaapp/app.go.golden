@@ -12,7 +12,7 @@ import (
 	app_files_path__ "example.com/bare/app/files/path++"
 )
 
-// App is the application as tifa build found it: the hooks of hooks.go, the Layouts and
+// App is the application as tifa build found it: the hooks of app/hooks.go, the Layouts and
 // routes, the session type and the runtime settings of tifa.yaml. The main of .tifa serves it,
 // and the tests of the app start it with tifatest.Start.
 var App = server.App{
@@ -43,5 +43,5 @@ var App = server.App{
 			Query:   []string{"rev"},
 		},
 	},
-	Fingerprint: "7311f16b2a1ccb984fe4b7fedf258654",
+	Fingerprint: "34ca648bb7087a29e9d638e54578de69",
 }

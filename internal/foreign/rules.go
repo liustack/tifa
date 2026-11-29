@@ -95,7 +95,7 @@ var importRules = []importRule{
 		Doc:     docCtx}},
 	{names: []string{"next/server"}, Rule: Rule{
 		Says:    "{module} is a module of Next.js",
-		Instead: "route handlers are method handlers in route.go (func POST(c *tifa.Ctx, in AddInput) (Todo, error)) and middleware is OnRequest in hooks.go",
+		Instead: "route handlers are method handlers in route.go (func POST(c *tifa.Ctx, in AddInput) (Todo, error)) and middleware is OnRequest in app/hooks.go",
 		Doc:     docHandlers}},
 	{names: []string{"next"}, Rule: Rule{
 		Says:    "{module} is the Next.js package",
@@ -265,7 +265,7 @@ func ruleNextRoute(name string) Rule {
 }
 
 func ruleMiddleware(name string) Rule {
-	return warn(name+" is the middleware file of Next.js", "middleware is OnRequest in hooks.go, which runs for every page and API route", docHooks)
+	return warn(name+" is the middleware file of Next.js", "middleware is OnRequest in app/hooks.go, which runs for every page and API route", docHooks)
 }
 
 var specialFiles = map[string]struct{ instead, doc string }{

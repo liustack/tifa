@@ -721,7 +721,7 @@ func TestMainRegistersTheSessionType(t *testing.T) {
 }
 
 // The options of the app are defined when its root package starts, so the main imports the
-// root package also when it has no hooks.
+// root package, with hooks or without: app/hooks.go need not import it.
 func TestMainImportsTheRootPackageForItsSettings(t *testing.T) {
 	files, err := generateGo(&analyze.Manifest{Module: "example.com/m", Settings: []string{"db.url"}}, nil, false)
 	if err != nil {
@@ -731,7 +731,7 @@ func TestMainImportsTheRootPackageForItsSettings(t *testing.T) {
 		t.Fatalf("tifaapp/app.go:\n%s", files["tifaapp/app.go"])
 	}
 	files, err = generateGo(&analyze.Manifest{Module: "example.com/m", Hooks: []string{"OnStart"}, Settings: []string{"db.url"}}, nil, false)
-	if err != nil || strings.Contains(string(files["tifaapp/app.go"]), `_ "example.com/m"`) {
+	if err != nil || !strings.Contains(string(files["tifaapp/app.go"]), `_ "example.com/m"`) {
 		t.Fatalf("with hooks: %v\n%s", err, files["tifaapp/app.go"])
 	}
 }
@@ -739,12 +739,26 @@ func TestMainImportsTheRootPackageForItsSettings(t *testing.T) {
 // OnCommand reaches the program like the other hooks, and only when the app has it.
 func TestMainWiresOnCommand(t *testing.T) {
 	files, err := generateGo(&analyze.Manifest{Module: "example.com/m", Hooks: []string{"OnStart", "OnCommand"}}, nil, false)
-	if err != nil || !regexp.MustCompile(`OnCommand: +hooks.OnCommand,`).Match(files["tifaapp/app.go"]) {
+	if err != nil || !regexp.MustCompile(`OnCommand: +app.OnCommand,`).Match(files["tifaapp/app.go"]) {
 		t.Fatalf("with OnCommand: %v\n%s", err, files["tifaapp/app.go"])
 	}
 	files, err = generateGo(&analyze.Manifest{Module: "example.com/m", Hooks: []string{"OnStart"}}, nil, false)
 	if err != nil || strings.Contains(string(files["tifaapp/app.go"]), "OnCommand") {
 		t.Fatalf("without OnCommand: %v\n%s", err, files["tifaapp/app.go"])
+	}
+}
+
+// The hooks come from package app, which is also the home route: the main imports it once.
+func TestMainTakesTheHooksFromPackageApp(t *testing.T) {
+	m := &analyze.Manifest{Module: "example.com/m", Hooks: []string{"OnStart"},
+		Routes: []analyze.Route{{ID: "app/route", Dir: "app", Path: "/", Package: "example.com/m/app", Handlers: []analyze.Handler{{Method: "GET"}}}}}
+	files, err := generateGo(m, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := string(files["tifaapp/app.go"])
+	if !regexp.MustCompile(`OnStart: +app.OnStart,`).MatchString(main) || !regexp.MustCompile(`GET: +app.GET,`).MatchString(main) || strings.Count(main, `"example.com/m/app"`) != 1 {
+		t.Fatalf("tifaapp/app.go:\n%s", main)
 	}
 }
 

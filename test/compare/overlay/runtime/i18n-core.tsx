@@ -1,6 +1,6 @@
 // The module "tifa/i18n" for the comparison apps: the adapter of tifa (js/runtime/i18n.tsx) over the
 // message files of the storefront, which the apps import in place of the Vite module tifa makes.
-// i18n.tsx runs the shop's setup.ts on top of it.
+// i18n.tsx runs the shop's app/setup.ts on top of it.
 import type { ReactNode } from 'react'
 import i18next from 'i18next'
 import { I18nextProvider } from 'react-i18next'

@@ -14,7 +14,7 @@ import (
 	"github.com/liustack/tifa/internal/core"
 )
 
-// App is the application as the generated main describes it: the hooks of hooks.go, the
+// App is the application as the generated main describes it: the hooks of app/hooks.go, the
 // Layouts and routes found by the tifa CLI, and the settings of the project tifa.yaml.
 type App struct {
 	Hooks   Hooks

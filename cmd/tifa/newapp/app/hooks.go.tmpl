@@ -1,4 +1,8 @@
-package {{.Package}}
+// The hooks of the app: what runs at start, at shutdown, for its commands, and around every
+// request. They sit above the domains and the root package, so they may import both: OnStart opens
+// what the root package shares, in order, and OnShutdown closes it in reverse.
+
+package app
 
 import (
 	"context"
@@ -6,34 +10,37 @@ import (
 
 	"github.com/liustack/tifa"
 	"github.com/spf13/cobra"
+
+	"{{.Module}}"
 )
 
 // OnStart runs once before the app listens. A returned error stops the app.
 func OnStart(ctx context.Context) error {
-	if DBBackup != "" {
-		b, err := StartBackup(ctx, DBPath, DBBackup)
+	if {{.Package}}.DBBackup != "" {
+		b, err := {{.Package}}.StartBackup(ctx, {{.Package}}.DBPath, {{.Package}}.DBBackup)
 		if err != nil {
 			return err
 		}
-		Backup = b
+		{{.Package}}.Backup = b
 	}
-	db, err := OpenDB(DBPath)
+	db, err := {{.Package}}.OpenDB({{.Package}}.DBPath)
 	if err != nil {
 		return err
 	}
-	DB = db
+	{{.Package}}.DB = db
 	// Sessions live in the database, so a restart or a deploy signs nobody out.
-	tifa.SetSessionStore(sessionStore{db})
+	tifa.SetSessionStore({{.Package}}.SessionStore{DB: db})
 	return nil
 }
 
-// OnShutdown runs after a stop signal, once the requests in flight have finished.
+// OnShutdown runs after a stop signal, once the requests in flight have finished. It closes what
+// OnStart opened, in reverse order.
 func OnShutdown(ctx context.Context) error {
-	err := DB.Close()
-	if Backup != nil {
+	err := {{.Package}}.DB.Close()
+	if {{.Package}}.Backup != nil {
 		// Close uploads what is left, for up to 10 seconds.
-		err = errors.Join(err, Backup.Close())
-		Backup = nil
+		err = errors.Join(err, {{.Package}}.Backup.Close())
+		{{.Package}}.Backup = nil
 	}
 	return err
 }
@@ -41,7 +48,7 @@ func OnShutdown(ctx context.Context) error {
 // OnCommand adds the commands of the app to its program, next to serve, config and version. Run
 // one on the server with go tool tifa deploy run <command>.
 func OnCommand(root *cobra.Command) {
-	root.AddCommand(migrateCmd())
+	root.AddCommand({{.Package}}.MigrateCmd())
 }
 
 // Two more hooks are optional. Write them only when you need them: an OnError replaces the

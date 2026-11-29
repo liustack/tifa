@@ -1,4 +1,4 @@
-// Package domains holds the hooks and the database. The domains under app/ import it.
+// Package domains holds the database. The domains under app/ import it, and app/hooks.go imports them.
 package domains
 
 import "database/sql"

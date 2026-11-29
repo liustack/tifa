@@ -1,11 +1,11 @@
 package rootcycle
 
 import (
-	"context"
+	"github.com/liustack/tifa"
 
 	"example.com/rootcycle/app/products"
 )
 
 var Names = products.Names
 
-func OnStart(ctx context.Context) error { return nil }
+var Limit = tifa.Int("limit", 10, "How many names to show")
