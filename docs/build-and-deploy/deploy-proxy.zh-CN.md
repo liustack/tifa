@@ -2,7 +2,7 @@
 summary: '在 Tifa 应用前面放负载均衡器、CDN、你自己的 Cloudflare、反向代理或 Tifa 的可选 nginx：`deploy.front: external` 加 `server.addr`、`nginx`、CDN 的设置，以及代理后面的跨站 403'
 audience: app
 order: 14
-translatedFrom: a7b5643ce73c
+translatedFrom: 176f4a4357e0
 read_when:
   - '不用 Cloudflare，用可选的 `deploy.front: nginx` 把几个 Tifa 应用放在同一台服务器上，或者 setup 因为服务器上有一个不是 Tifa 装的 nginx 而停下'
   - '用 `deploy.front: external` 和 `server.addr` 在 Tifa 应用前面放服务商的负载均衡器或你自己的代理，并把目标和健康检查填进去'
@@ -115,14 +115,14 @@ deploy:
 **要填进负载均衡器的东西。** setup 和每次部署最后都会列出目标：
 
 ```text
-load balancer or proxy: send plain HTTP to these targets, and check each with GET /healthz, which a status from 200 to 499 passes (a balancer that takes one status wants 200, so give the app a /healthz route):
+load balancer or proxy: send plain HTTP to these targets, and check each with GET /healthz, which passes with a status from 200 to 299 (the program answers 204 unless the app has its own route):
   203.0.113.7:9527         vps
   203.0.113.8:9527         vps2
 ```
 
 - **目标**：每台服务器的地址加应用的端口。负载均衡器和服务器在同一个私有网络里时，改用私有地址。
 - **发给目标的协议**：HTTP。HTTPS 由负载均衡器负责。
-- **健康检查**：同一个端口上的 `GET /healthz`。写一个[健康检查](deploy-by-hand.zh-CN.md#health-check)，在应用能服务时回答 204。没有这个路由的应用回答 404，`tifa deploy` 算它正常，但只认 200 的负载均衡器会把每台服务器都标成不可用。负载均衡器的 PROXY protocol 不要打开：应用读的是普通 HTTP。
+- **健康检查**：同一个端口上的 `GET /healthz`。程序在这里回答 204，应用在 `/healthz` 的路由会代替它回答，`tifa new` 写的那个就是这样（见[健康检查](deploy-by-hand.zh-CN.md#health-check)）。只认 200 的负载均衡器会把 204 标成不可用：把它设成接受 200 到 299，或者给应用一个回答 200 的路由。负载均衡器的 PROXY protocol 不要打开：应用读的是普通 HTTP。
 
 **请求头。** `tifa deploy` 什么都不设：由负载均衡器设，由应用读。
 
@@ -141,7 +141,7 @@ load balancer or proxy: send plain HTTP to these targets, and check each with GE
 **AWS Application Load Balancer**
 
 - 一个目标组，目标类型是 `instance` 或 `ip`，协议 HTTP，端口是应用的端口。一个 HTTPS 443 的监听器带上你的证书，转发到这个目标组。
-- 健康检查：协议 HTTP，路径 `/healthz`，端口选 "traffic port"。成功代码（"Matcher"）可以写一个范围，所以 `200-499` 和 `tifa deploy` 一致，默认是 `200`。默认超时 5 秒，连续两次失败就把目标拿出去（[目标组健康检查](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)）。
+- 健康检查：协议 HTTP，路径 `/healthz`，端口选 "traffic port"。成功代码（"Matcher"）可以写一个范围，所以 `200-299` 和 `tifa deploy` 一致。默认是 `200`，会把 204 标成不可用。默认超时 5 秒，连续两次失败就把目标拿出去（[目标组健康检查](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)）。
 - 在服务器的安全组里，只允许负载均衡器的安全组访问应用的端口。
 
 **Google Cloud**

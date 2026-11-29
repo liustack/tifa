@@ -213,7 +213,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.refuseCrossSite(w, r, err)
 		return
 	}
-	if s.serveDev(w, r) || s.serveStatic(w, r) || s.serveSite(w, r) {
+	if s.serveDev(w, r) || s.serveStatic(w, r) || s.serveHealth(w, r) || s.serveSite(w, r) {
 		return
 	}
 	r = core.SplitData(r)

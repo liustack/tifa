@@ -70,6 +70,7 @@ Runs the same static analysis as `tifa build`, without generating or building an
 
 ```
 BUILT IN                             WHEN
+/healthz                             always, but app/healthz answers instead
 /sitemap.xml                         site.url is set
 /sitemap-<n>.xml                     site.url is set and the sitemap has more than 50000 URLs or 50 MiB
 /robots.txt                          site.url is set, but public/robots.txt answers instead

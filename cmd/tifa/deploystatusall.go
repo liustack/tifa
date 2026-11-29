@@ -207,7 +207,7 @@ func appStatusOf(t deployTarget, s serverState) appStatus {
 
 // healthPasses judges an answer of GET healthPath the way a deploy does.
 func healthPasses(code string) bool {
-	return code != "" && code != "000" && code < "500"
+	return code >= "200" && code < "300"
 }
 
 // statusOf turns the probe of an app into its report.

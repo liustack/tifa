@@ -2,7 +2,7 @@
 summary: '在 Kubernetes 上运行 Tifa 应用：带探针和停止时间的 Deployment、Service 和 Ingress、用 Job 或在启动时做迁移、SQLite 或 Postgres 的存储'
 audience: app
 order: 21
-translatedFrom: 9256978d7a61
+translatedFrom: 0dcbaa86979b
 read_when:
   - '把 Tifa 应用打进容器镜像，或者在 Kubernetes、k3s、托管集群上运行它'
   - '在 `tifa deploy` 和 Kubernetes 之间做选择'
@@ -27,7 +27,7 @@ Dockerfile 和 `.dockerignore` 在容器平台那一篇的[镜像](containers.zh
 
 设置就是环境变量：键里的点换成下划线，再转成大写，所以 `server.shutdown_timeout` 是 `SERVER_SHUTDOWN_TIMEOUT`，你应用的选项 `db.url` 是 `DB_URL`（见[命名](config.zh-CN.md#names)）。普通的值写在清单里，密钥放进 `Secret`。
 
-应用需要一个 `/healthz` 路由，新应用还没有：加上[健康检查](deploy-by-hand.zh-CN.md#health-check)里的那个。程序要等 `OnStart` 完成才监听，所以收到 204 就表示它能提供服务。
+探针问的是 `/healthz`，程序在 `OnStart` 完成之后就在这里回答 204，所以收到 204 就表示它能提供服务。`tifa new` 在这里写的路由会在数据库挂掉时回答 503（见[健康检查](deploy-by-hand.zh-CN.md#health-check)）。
 
 ```yaml
 apiVersion: apps/v1

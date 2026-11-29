@@ -269,17 +269,15 @@ Ctrl-C. An app on several servers gets the lines of each in turn, and -f needs o
 	return cmd
 }
 
-// healthLine says what GET healthPath answered, judged the way a deploy judges it: a status below
-// 500 passes, and an app without the route passes with its 404.
+// healthLine says what GET healthPath answered, judged the way a deploy judges it: a status from
+// 200 to 299 passes.
 func healthLine(code string) string {
 	switch {
 	case code == "":
 		return "not asked, the service does not run"
 	case code == "000":
 		return "GET " + healthPath + " got no answer within 5 seconds"
-	case code == "404":
-		return "GET " + healthPath + " answered 404, which passes: the app has no " + healthPath + " route"
-	case code >= "500":
+	case !healthPasses(code):
 		return "GET " + healthPath + " answered " + code + ", which fails"
 	}
 	return "GET " + healthPath + " answered " + code

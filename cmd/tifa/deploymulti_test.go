@@ -449,7 +449,7 @@ func TestDeployLoadBalancer(t *testing.T) {
 		t.Errorf("socket unit %q", socket)
 	}
 	for _, want := range []string{
-		"load balancer or proxy: send plain HTTP to this target, and check it with GET /healthz, which a status from 200 to 499 passes",
+		"load balancer or proxy: send plain HTTP to this target, and check it with GET /healthz, which passes with a status from 200 to 299 (the program answers 204 unless the app has its own route):",
 		"  203.0.113.7:9527",
 		"203.0.113.7:9527 answers this machine, so it may be open to anyone",
 	} {
