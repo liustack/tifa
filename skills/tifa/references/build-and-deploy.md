@@ -67,7 +67,7 @@ Common settings (full table in `docs/reference/settings.md`):
 | `server.body_limit` | `1MiB` | `--server-body-limit`, `SERVER_BODY_LIMIT` | Larger body gets 413. `c.SetBodyLimit` in `OnRequest` overrides it for one request |
 | `server.compress` | `true` | `--server-compress=false`, `SERVER_COMPRESS` | Set false when a proxy or CDN compresses |
 | `server.shutdown_timeout` | `10s` | `SERVER_SHUTDOWN_TIMEOUT` | Time for in-flight requests after SIGTERM, then for `OnShutdown` |
-| `ssr.vms` | CPU count, at most 4 | `--ssr-vms`, `SSR_VMS` | How many pages render at once. Leave it at the default |
+| `ssr.vms` | one per CPU, as many as the memory holds, at most 32 | `--ssr-vms`, `SSR_VMS` | The most pages that render at once. The program starts with up to 4 VMs and loads more while renders wait. Leave it at the default |
 | `ssr.vm_memory` | `128MiB` | `SSR_VM_MEMORY` | Limit per VM |
 | `ssr.timeout` | `3s` | `SSR_TIMEOUT` | One render. Over it is an unexpected error |
 | `ssr.queue_limit`, `ssr.wait_timeout` | `32`, `3s` | `SSR_QUEUE_LIMIT`, `SSR_WAIT_TIMEOUT` | Renders allowed to wait for a VM. Beyond that, 503 with `Retry-After: 1` |

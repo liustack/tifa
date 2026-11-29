@@ -908,6 +908,21 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** a measured app needs more than 40 MiB a VM, or a machine where the shares make the kernel kill the program.
 
+### Growing the VM pool on demand
+
+**Settled (2026-11-30).** `ssr.vms` is the most VMs, not the VMs loaded at the start (`internal/ssr/pool.go`):
+
+- The pool loads up to 4 VMs (`startVMs`) before the program listens, so a bundle that does not load still stops the start. It loads one more when a render finds every VM busy and has to wait, one at a time, never above `ssr.vms`. A VM renders only once it has loaded, as at the start, and the render that waits for it waits within `ssr.wait_timeout`. While it loads, the queue holds one render more than `ssr.queue_limit`: that render would have found the VM idle had the pool loaded it at the start, and with `ssr.queue_limit: 0` it would be refused otherwise.
+- Loaded VMs stay. Idle ones already give their free memory back after a second (`idleRelease`), the memory of `ssr.vms` VMs is budgeted anyway (`GOMEMLIMIT` leaves 40 MiB for each), and closing VMs after a quiet hour would make the next busy minute pay for loading them again, with one more state in the pool.
+- The idle VM that came back last renders next. With little traffic the same few VMs render, warm, and the others give their memory back and stay out of the way. A render that waits gets the next VM that comes back, first come first served.
+- The default `ssr.vms` is at most 32 (`maxDefaultVMs` in `internal/config`). A value that is set is used as it is.
+
+**Why.** Since the default followed the CPUs, a machine with 128 CPUs and 1 TB loaded 128 VMs before it listened, and a Kubernetes pod with a CPU request and no CPU limit sees every CPU of its node. The 40 MiB a VM and the rest of the sizing were measured on up to 4 cores, so the cap stays until a bigger machine is measured.
+
+Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the machine](#sizing-the-program-from-the-machine), the shop: with `ssr.vms: 32` the program answered 0.45 seconds after the start and held 81 to 82 MiB, where loading all 32 took 1.64 to 1.70 seconds and 343 MiB. With the render memo off, 3 cores and 16 requests in flight, the pool grew from 4 VMs to 8 in 0.61 to 0.65 seconds and answered as many pages in the first 10 seconds as 8 VMs loaded at the start (780 and 804 against 766 and 767). Pages a second and P50 and P99 with `ssr.vms` 4 and 8 stayed within the spread of the runs. The tables are in [Growing the pool](../studies/capacity.md#growing-the-pool).
+
+**Reopen when** a machine with more than 4 cores is measured (to move or lift the cap), or an app needs its idle VMs closed, such as several apps on one machine that each grew once.
+
 ### The tifa.yaml of a new app
 
 **Settled (2026-11-30).** The `tifa.yaml` that `tifa new` writes lists every setting, commented out at its default with a one-line note on what it does, and `deploy.front: cloudflare` turned on. The comment at the top points to the settings doc and to `./bin/<app> config`, which prints every setting with its value and where it comes from. The notes say what a setting does and give no advice on when to change it, such as turning `server.compress` off behind a proxy. A test keeps the list in step with the settings of `internal/config`.

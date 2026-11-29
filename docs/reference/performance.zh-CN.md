@@ -2,7 +2,7 @@
 summary: 'Tifa 应用在一个核上能提供多少，以及怎样估算资源：Next.js、TanStack Start、`ssr.vms`、内存、过载、压缩'
 audience: app
 order: 3
-translatedFrom: cc993f2d9810
+translatedFrom: da1ab0ed1670
 read_when:
   - '决定 Tifa 应用需要多少 CPU 和内存，或者设置 `ssr.vms`'
   - '请求到达的速度比页面渲染的速度快，或者需要给渲染队列定大小'
@@ -63,7 +63,8 @@ shop 用三种方式构建：Tifa，以及 Next.js 和 TanStack Start 应用，�
 
 整页加载的 CPU 大部分花在渲染上，而一次渲染比在 Node 里慢：Tifa 在 beastjs 里渲染，beastjs 是一个没有 JIT 的纯 Go JavaScript 引擎。
 
-- [`ssr.vms`](settings.zh-CN.md#settings) 默认是 Go 看到的每个 CPU 一个 VM，按每个 40 MiB 算，内存装得下多少就多少，程序还会让 `GOMAXPROCS` 比它多一（见 [Go 运行时的内存和 CPU](settings.zh-CN.md#memory-and-cpus-of-the-go-runtime)）。`./bin/app config` 会显示它数到了什么。Go 看到的 CPU 不全是你的时候，请自己设它，比如一个有 CPU 请求、没有 CPU 限制的 pod，它能看到节点的每个 CPU。
+- [`ssr.vms`](settings.zh-CN.md#settings) 是 VM 最多有几个。默认是 Go 看到的每个 CPU 一个，按每个 40 MiB 算，内存装得下多少就多少，最多 32 个，程序还会让 `GOMAXPROCS` 比它多一（见 [Go 运行时的内存和 CPU](settings.zh-CN.md#memory-and-cpus-of-the-go-runtime)）。`./bin/app config` 会显示它数到了什么。Go 看到的 CPU 不全是你的时候，请自己设它，比如一个有 CPU 请求、没有 CPU 限制的 pod，它能看到节点的每个 CPU。
+- 程序启动时最多加载 4 个 VM，之后每当所有 VM 都在忙、有渲染在等，就再加载一个，一次一个。CPU 很多的机器启动起来和 4 个 CPU 的一样快，只有流量真的用到时才占那些 VM 的内存：设 `ssr.vms: 32` 时，shop 启动后 0.45 秒就能响应，占 82 MiB，而一开始就加载全部 32 个要 1.7 秒和 343 MiB。有负载时，它从 4 个 VM 长到 8 个大约要 0.6 秒。加载好的 VM 一直留着（[具体数字](../studies/capacity.md#growing-the-pool)）。
 - 对像 shop 工作台这样的页面，每个物理核心每秒大约按 42 个页面请求来规划，并关掉渲染记忆 memo 让每个请求都渲染。吞吐量跟着核数走：两核是 1.99 倍，三核是 2.94 倍。
 - 云上的一个 vCPU 往往是一个超线程。所有超线程都忙的时候，每个 vCPU 大约按 0.6 个物理核心来规划。
 - VM 比 CPU 多不会增加吞吐量，反而让每次渲染变慢。

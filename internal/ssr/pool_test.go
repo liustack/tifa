@@ -568,8 +568,8 @@ func TestRenderAdmittedBeforeCloseDoesNotStart(t *testing.T) {
 	if ran != 0 {
 		t.Fatalf("%d renders started after Close began", ran)
 	}
-	if len(p.idle) != 1 {
-		t.Fatalf("the VM was not returned to the pool, %d idle", len(p.idle))
+	if p.idleCount() != 1 {
+		t.Fatalf("the VM was not returned to the pool, %d idle", p.idleCount())
 	}
 }
 
@@ -817,4 +817,34 @@ func TestStartingAPoolIsNotLimitedByTheRenderBudget(t *testing.T) {
 	if _, err := p.Render(context.Background(), input("ok", "")); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a render with a budget of 1ns: got %v, want the budget to end it", err)
 	}
+}
+
+// takeIdle takes the idle VM that would render next, waiting while every VM renders or is
+// collected. The test owns it until it gives it back with returnIdle.
+func (p *Pool) takeIdle() *pooledVM {
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		p.mu.Lock()
+		if n := len(p.idle); n > 0 {
+			vm := p.idle[n-1]
+			p.idle = p.idle[:n-1]
+			p.mu.Unlock()
+			return vm
+		}
+		p.mu.Unlock()
+	}
+	panic("no idle VM after 5s")
+}
+
+// idleCount is the number of idle VMs.
+func (p *Pool) idleCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.idle)
+}
+
+// queued is the number of renders waiting for a VM.
+func (p *Pool) queued() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.queue)
 }

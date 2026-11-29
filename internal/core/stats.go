@@ -17,7 +17,7 @@ type Stats struct {
 
 // SSRStats is the state of the VM pool now, and what it did since the program started.
 type SSRStats struct {
-	VMs    int // VMs loaded now: ssr.vms, one more while a grown VM is replaced, fewer while a failed one is
+	VMs    int // VMs loaded now: up to ssr.vms as the pool grows, one more while a grown VM is replaced, fewer while a failed one is
 	Busy   int // VMs rendering now
 	Queued int // renders waiting for a VM now
 	// Renders counts the renders that ran in a VM, Failed those of them that failed (an exception,

@@ -47,8 +47,8 @@ func objectSize(t *testing.T, js string) uintptr {
 // idleVM waits for the VM of a pool of one, also while it is collected between renders, and hands
 // it to look. The VM goes back to the pool after.
 func idleVM(p *Pool, look func(vm *pooledVM)) {
-	vm := <-p.idle
-	defer func() { p.idle <- vm }()
+	vm := p.takeIdle()
+	defer p.returnIdle(vm)
 	look(vm)
 }
 
@@ -252,12 +252,13 @@ func TestCloseWaitsForGCBetweenRenders(t *testing.T) {
 		if _, err := p.Render(context.Background(), input("garbage", "")); err != nil {
 			t.Fatal(err)
 		}
-		// A VM that needs no GC is idle when Render returns.
-		select {
-		case <-started:
-			collecting = true
-		case vm := <-p.idle:
-			p.idle <- vm
+		// A VM that needs no GC is idle soon after Render returns.
+		for !collecting && p.idleCount() == 0 {
+			select {
+			case <-started:
+				collecting = true
+			case <-time.After(time.Millisecond):
+			}
 		}
 	}
 	closed := make(chan error, 1)
