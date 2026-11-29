@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -294,7 +295,7 @@ func TestFileMustHoldOneDocument(t *testing.T) {
 }
 
 func TestKeysListEverySetting(t *testing.T) {
-	want := "build.target build.public build.public_dotfiles build.skip_tanstack_check build.debug_info build.i18next_cache i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.hsts server.csp server.csp_policy server.trusted_origins server.cross_site_paths ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs"
+	want := "build.target build.public build.public_dotfiles build.skip_tanstack_check build.debug_info build.i18next_cache i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs"
 	if got := strings.Join(Keys(), " "); got != want {
 		t.Fatalf("Keys: %s, want %s", got, want)
 	}
@@ -407,7 +408,7 @@ func TestVMStackDepth(t *testing.T) {
 // or CDN serves plain HTTP on server.addr as before.
 func TestHTTPSIsOffByDefault(t *testing.T) {
 	s := Default().Server
-	if s.HTTPS() || s.TLSDomains != nil || s.TLSCert != "" || s.TLSKey != "" || s.TLSEmail != "" || s.TLSCache != "" || s.HSTS {
+	if s.HTTPS() || s.TLSDomains != nil || s.TLSCert != "" || s.TLSKey != "" || s.TLSEmail != "" || s.TLSCache != "" {
 		t.Fatalf("defaults turn HTTPS on: %+v", s)
 	}
 	if s.TLSCA != "https://acme-v02.api.letsencrypt.org/directory" || s.HTTPAddr != ":80" {
@@ -420,13 +421,13 @@ func TestHTTPSIsOffByDefault(t *testing.T) {
 
 func TestHTTPSSettingsComeFromEveryLayer(t *testing.T) {
 	c, err := load(t, nil, []string{"SERVER_TLS_DOMAINS=example.com, www.Example.com"}, "tifa.yaml",
-		"server:\n  addr: :443\n  tls_cache: /var/lib/app/certs\n  tls_email: ops@example.com\n  http_addr: off\n  hsts: true\n")
+		"server:\n  addr: :443\n  tls_cache: /var/lib/app/certs\n  tls_email: ops@example.com\n  http_addr: off\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := c.Server
 	if !reflect.DeepEqual(s.TLSDomains, []string{"example.com", "www.example.com"}) || s.TLSCache != "/var/lib/app/certs" ||
-		s.TLSEmail != "ops@example.com" || s.HTTPAddr != "off" || !s.HSTS || !s.HTTPS() {
+		s.TLSEmail != "ops@example.com" || s.HTTPAddr != "off" || !s.HTTPS() {
 		t.Fatalf("%+v", s)
 	}
 	if err := s.CheckHTTPS(); err != nil {
@@ -454,7 +455,6 @@ func TestHTTPSSettingsThatDoNotGoTogetherFail(t *testing.T) {
 		{"both kinds", "tls_domains: example.com\n  tls_cache: certs\n  tls_cert: c.pem\n  tls_key: k.pem\n", []string{"server.tls_domains", "server.tls_cert", "only one"}},
 		{"cert alone", "tls_cert: c.pem\n", []string{"server.tls_cert", "server.tls_key"}},
 		{"key alone", "tls_key: k.pem\n", []string{"server.tls_key", "server.tls_cert"}},
-		{"no cache", "tls_domains: example.com\n", []string{"server.tls_domains", "server.tls_cache", "restarts"}},
 		{"email alone", "tls_email: ops@example.com\n", []string{"server.tls_email", "server.tls_domains"}},
 		{"cache alone", "tls_cache: certs\n", []string{"server.tls_cache", "server.tls_domains"}},
 		{"cache with own files", "tls_cert: c.pem\n  tls_key: k.pem\n  tls_cache: certs\n", []string{"server.tls_cache", "server.tls_domains"}},
@@ -489,7 +489,6 @@ func TestBadHTTPSValuesFailWithTheirLayer(t *testing.T) {
 		{"SERVER_TLS_DOMAINS=localhost", "dot"},
 		{"SERVER_TLS_DOMAINS=example.com,,www.example.com", "empty"},
 		{"SERVER_TLS_CA=http://acme.example.com/directory", "https"},
-		{"SERVER_HSTS=yes please", "server.hsts"},
 	} {
 		name, _, _ := strings.Cut(tc.env, "=")
 		_, err := load(t, nil, []string{tc.env}, "", "")
@@ -505,7 +504,7 @@ func TestExampleHoldsTheHTTPSSettings(t *testing.T) {
 	c.Server.TLSCache = "/var/lib/app/certs"
 	c.Server.HTTPAddr = "off"
 	example := printed(c)
-	for _, want := range []string{`tls_domains: "example.com,www.example.com"`, "SERVER_TLS_CERT", `tls_cert: ""`, `http_addr: "off"`, "hsts: false"} {
+	for _, want := range []string{`tls_domains: "example.com,www.example.com"`, "SERVER_TLS_CERT", `tls_cert: ""`, `http_addr: "off"`} {
 		if !strings.Contains(string(example), want) {
 			t.Errorf("example lacks %q:\n%s", want, example)
 		}
@@ -553,33 +552,67 @@ func TestHTTPAddrIsAnAddressOrOff(t *testing.T) {
 	}
 }
 
-// With HTTPS on, server.addr must be set: the default only listens on the loopback, where no
-// browser and no Let's Encrypt reaches it. An address set by hand, loopback or not, is kept.
-// CheckHTTPSAddr says so, apart from CheckHTTPS, since a socket systemd passes for server.addr
-// takes the place of the address and the server then does not ask.
-func TestHTTPSNeedsServerAddr(t *testing.T) {
-	c, err := load(t, nil, []string{"SERVER_TLS_CERT=c.pem", "SERVER_TLS_KEY=k.pem"}, "", "")
+// With HTTPS on and no server.addr from any source, the program listens on :443, where browsers
+// and Let's Encrypt connect, and the certificates of tls_domains are kept in ./certs. An address
+// or a folder that a source sets is kept. The default address written out by hand still fails
+// CheckHTTPSAddr, since only this machine reaches it. CheckHTTPSAddr is apart from CheckHTTPS, since
+// a socket systemd passes for server.addr takes the place of the address.
+func TestHTTPSDefaults(t *testing.T) {
+	c, from, err := Load(Read(nil, []string{"SERVER_TLS_CERT=c.pem", "SERVER_TLS_KEY=k.pem"}, ""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Server.CheckHTTPS(); err != nil {
-		t.Fatalf("CheckHTTPS on the default addr: %v", err)
+	if c.Server.Addr != ":443" || c.Server.TLSCache != "" || from["server.addr"] != "the default with HTTPS" {
+		t.Fatalf("own certificate: addr %q from %q, tls_cache %q", c.Server.Addr, from["server.addr"], c.Server.TLSCache)
 	}
-	err = c.Server.CheckHTTPSAddr()
-	if err == nil || !strings.Contains(err.Error(), "server.addr is 127.0.0.1:9527, the default") || !strings.Contains(err.Error(), ":443") {
-		t.Fatalf("default addr: %v", err)
+	if err := errors.Join(c.Server.CheckHTTPS(), c.Server.CheckHTTPSAddr()); err != nil {
+		t.Fatal(err)
 	}
-	// Written out by hand it is the same address, and the error reads right for it too.
+	c, from, err = Load(Read(nil, []string{"SERVER_TLS_DOMAINS=example.com"}, ""), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Server.Addr != ":443" || c.Server.TLSCache != "certs" || from["server.tls_cache"] != "the default with HTTPS" {
+		t.Fatalf("Let's Encrypt: addr %q, tls_cache %q from %q", c.Server.Addr, c.Server.TLSCache, from["server.tls_cache"])
+	}
+	if err := errors.Join(c.Server.CheckHTTPS(), c.Server.CheckHTTPSAddr()); err != nil {
+		t.Fatal(err)
+	}
+	// Empty is the default folder too.
+	c, err = load(t, nil, []string{"SERVER_TLS_DOMAINS=example.com", "SERVER_TLS_CACHE="}, "", "")
+	if err != nil || c.Server.TLSCache != "certs" || c.Server.CheckHTTPS() != nil {
+		t.Fatalf("empty tls_cache: %+v, %v", c.Server, err)
+	}
+	// What a source sets wins.
+	c, err = load(t, []string{"--server-addr", ":8443"}, []string{"SERVER_TLS_DOMAINS=example.com", "SERVER_TLS_CACHE=/var/lib/app/certs"}, "", "")
+	if err != nil || c.Server.Addr != ":8443" || c.Server.TLSCache != "/var/lib/app/certs" {
+		t.Fatalf("set by hand: %+v, %v", c.Server, err)
+	}
+	// Without HTTPS nothing changes.
+	c, err = load(t, nil, nil, "", "")
+	if err != nil || c.Server.Addr != DefaultAddr || c.Server.TLSCache != "" {
+		t.Fatalf("plain HTTP: %+v, %v", c.Server, err)
+	}
+	// The default address written out by hand is refused with HTTPS.
 	c, err = load(t, []string{"--server-addr", "127.0.0.1:9527"}, []string{"SERVER_TLS_CERT=c.pem", "SERVER_TLS_KEY=k.pem"}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Server.CheckHTTPSAddr(); err == nil || !strings.Contains(err.Error(), "server.addr is 127.0.0.1:9527, the default") {
+	if err := c.Server.CheckHTTPSAddr(); err == nil || !strings.Contains(err.Error(), "server.addr is 127.0.0.1:9527") || !strings.Contains(err.Error(), ":443") {
 		t.Fatalf("default addr written out: %v", err)
 	}
 	c.Server.Addr = "127.0.0.1:8443"
 	if err := c.Server.CheckHTTPSAddr(); err != nil {
 		t.Fatalf("loopback set by hand: %v", err)
+	}
+}
+
+// server.hsts is gone: the program sends HSTS whenever it serves HTTPS. A tifa.yaml that still
+// sets it fails, as any key that is no setting does.
+func TestHSTSIsNoSetting(t *testing.T) {
+	_, err := load(t, nil, nil, "tifa.yaml", "server:\n  hsts: true\n")
+	if err == nil || !strings.Contains(err.Error(), "server.hsts is not a setting of tifa.yaml") {
+		t.Fatalf("server.hsts: %v", err)
 	}
 }
 

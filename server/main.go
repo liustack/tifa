@@ -220,7 +220,7 @@ func frontFiles(app App, dir string) (fs.FS, error) {
 func withoutHTTPS(c config.Server) config.Server {
 	d := config.Default().Server
 	c.TLSDomains, c.TLSEmail, c.TLSCache, c.TLSCA = d.TLSDomains, d.TLSEmail, d.TLSCache, d.TLSCA
-	c.TLSCert, c.TLSKey, c.HTTPAddr, c.HSTS = d.TLSCert, d.TLSKey, d.HTTPAddr, d.HSTS
+	c.TLSCert, c.TLSKey, c.HTTPAddr = d.TLSCert, d.TLSKey, d.HTTPAddr
 	return c
 }
 

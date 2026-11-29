@@ -2,7 +2,7 @@
 summary: '调整渲染队列、长请求和虚拟机栈：被拒绝的渲染是什么，上传和流的超时，栈深度'
 audience: app
 order: 18
-translatedFrom: 516a690dceee
+translatedFrom: 483e4b56ce0d
 read_when:
   - '上传、下载或流在大约 10 秒后被切断，或者某个处理函数需要比读写超时更长的时间'
   - '修改渲染队列，或者决定它拒绝一次渲染时访客看到什么'
@@ -79,7 +79,7 @@ if !errors.As(got, &public) || public.Status != 503 || w.Header().Get("Retry-Aft
 
 ## 长请求 {#long-requests}
 
-`server.read_timeout` 和 `server.write_timeout` 给每个请求 10 秒到达，10 秒得到回答，所以发送或读取很慢的客户端不能一直占着连接。请保持它们很短，在需要更久的处理函数里放宽：手机上传、导出大文件、server-sent events 的流或模型回答的流。开启 [HTTPS](https.zh-CN.md#https) 时，普通 HTTP 地址 `server.http_addr` 也受同样的两个限制。
+`server.read_timeout` 和 `server.write_timeout` 给每个请求 10 秒到达，10 秒得到回答，所以发送或读取很慢的客户端不能一直占着连接。请保持它们很短，在需要更久的处理函数里放宽：手机上传，或者导出大文件。server-sent events 的流或模型回答的流什么都不用做：处理函数一旦刷新过，每次写入都有自己的 `server.write_timeout`，两次写入之间的等待不受限制，见[流式传输](../guides/streaming.zh-CN.md)。开启 [HTTPS](https.zh-CN.md#https) 时，普通 HTTP 地址 `server.http_addr` 也受同样的两个限制。
 
 ```go
 func POST(c *tifa.Ctx) error {
@@ -97,7 +97,7 @@ func POST(c *tifa.Ctx) error {
 
 - 新的时间从调用的那一刻起算，只对这个请求有效。`time.Time{}` 会去掉限制。
 - 要在截止时间过去之前移动它，也就是在处理函数一开始。在 HTTP/2 上，已经过去的写截止时间已经结束了响应，已经过去的读截止时间已经切断了请求体：新设一个并不能把它们找回来。同样的代码在 HTTP/1.1 上能工作，所以这个错误只在开了 HTTPS 时才显现。
-- 在两次写之间要等待的流（等事件或等语言模型），在等待时清掉写截止时间，并在每次写的前后设一个，这样不再读取的客户端不会永远占着处理函数，见[流式传输](../guides/streaming.zh-CN.md)。
+- 第一次刷新之后，Tifa 在每次写入和刷新的前后设置写截止时间，并在两次之间去掉它，所以处理函数之前设的截止时间会被替换。要限制整个流，用 context，像[停下慢的工作](#stopping-slow-work)里那样。
 - 写超时从请求头结束起算，所以读长请求体的处理函数要把两个都放宽：它的响应是在请求体之后写的。
 - 带类型输入的处理函数，它的请求体在它运行之前就读完了，所以在处理函数里设置的截止时间对请求体来说太晚了。请改为在 `OnRequest` 里调用 `c.SetReadTimeout`，它在任何东西读取请求体之前放宽两个截止时间，见[路由的请求体限制和读取时间](../pages-and-data/handlers.zh-CN.md#body-limit-and-read-time-of-a-route)和[上传](../guides/uploads.zh-CN.md#the-settings-and-the-body-limit)。
 - `c.Writer()` 通过 Tifa 的 writer 和压缩层一路到达连接。

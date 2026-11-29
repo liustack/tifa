@@ -171,14 +171,16 @@ func TestDeployLogsFollowEndsOnCtrlC(t *testing.T) {
 	}
 }
 
-// The health line judges the answer the way a deploy does: below 500 passes, and a 404 is an app
-// without a /healthz route.
+// The health line judges the answer the way a deploy does: 200 to 299 passes. The program answers
+// 200 unless the app has its own route, so a 404 fails.
 func TestHealthLine(t *testing.T) {
 	for code, want := range map[string]string{
 		"":    "not asked, the service does not run",
 		"000": "GET /healthz got no answer within 5 seconds",
 		"200": "GET /healthz answered 200",
-		"404": "GET /healthz answered 404, which passes: the app has no /healthz route",
+		"204": "GET /healthz answered 204",
+		"302": "GET /healthz answered 302, which fails",
+		"404": "GET /healthz answered 404, which fails",
 		"503": "GET /healthz answered 503, which fails",
 	} {
 		if got := healthLine(code); got != want {

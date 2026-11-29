@@ -107,6 +107,19 @@ func GET(c *tifa.Ctx) error { return c.JSON(200, "mine") }
 	}
 }
 
+// Every program answers the health check, unless the app has a route there.
+func TestRoutesBuiltInHealthz(t *testing.T) {
+	dir := apiApp(t)
+	wantRow(t, builtIn(t, "--dir", dir), "/healthz", "always: GET and HEAD answer 200")
+	writeFile(t, filepath.Join(dir, "app", "healthz", "route.go"), `package healthz
+
+import "github.com/liustack/tifa"
+
+func GET(c *tifa.Ctx) error { return c.Text(200, "ok") }
+`)
+	wantRow(t, builtIn(t, "--dir", dir), "/healthz", "always, but app/healthz answers instead")
+}
+
 // The session path and the files of the browser bundle depend on what the app has.
 func TestRoutesBuiltInSessionAndAssets(t *testing.T) {
 	wantRow(t, builtIn(t, "--dir", testApp("sessionok")), "/__tifa/session", "the app calls tifa.SetSession")

@@ -22,14 +22,14 @@ func useTestDB(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 }
 
-func TestGETAnswers204WhileTheDatabaseAnswers(t *testing.T) {
+func TestGETAnswers200WhileTheDatabaseAnswers(t *testing.T) {
 	useTestDB(t)
 	c, rec := tifatest.NewCtx(t, httptest.NewRequest("GET", "/healthz", nil))
 	if err := GET(c); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Code != 204 {
-		t.Fatalf("status %d, want 204", rec.Code)
+	if rec.Code != 200 || rec.Body.String() != "ok" {
+		t.Fatalf("got %d %q, want 200 \"ok\"", rec.Code, rec.Body.String())
 	}
 }
 

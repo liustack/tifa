@@ -213,7 +213,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.refuseCrossSite(w, r, err)
 		return
 	}
-	if s.serveDev(w, r) || s.serveStatic(w, r) || s.serveSite(w, r) {
+	if s.serveDev(w, r) || s.serveStatic(w, r) || s.serveHealth(w, r) || s.serveSite(w, r) {
 		return
 	}
 	r = core.SplitData(r)
@@ -286,7 +286,9 @@ func (s *server) redirectLocation(r *http.Request, url string, code int) string 
 // route matched. page reports whether a GET of this URL is answered with a page: the route is a
 // page, or no route matched.
 func (s *server) serve(w http.ResponseWriter, r *http.Request, pattern string, page bool, route func(*tifa.Ctx) error) {
-	tw := &writer{ResponseWriter: w, plain: !s.cfg.Compress}
+	tw := &writer{ResponseWriter: w, plain: !s.cfg.Compress, writeTimeout: s.cfg.WriteTimeout}
+	// Deferred first, so it runs last, after a failure was written.
+	defer tw.endStream()
 	if s.devErrors != nil && pattern != sessionPath {
 		defer s.logDevRequest(tw, r, pattern, time.Now())
 	}
@@ -609,6 +611,11 @@ type writer struct {
 	// noCookies drops the Set-Cookie headers of the answer: it is the HTML of a page with Cache,
 	// which every visitor gets.
 	noCookies bool
+	// writeTimeout is server.write_timeout. streaming says the answer was flushed: from then on each
+	// write and flush gets writeTimeout from its start, and the handler has no deadline while it
+	// waits between them, see timed.
+	writeTimeout time.Duration
+	streaming    bool
 }
 
 // Committed reports whether the response is on its way out. SetSession asks it.
@@ -665,9 +672,12 @@ func (w *writer) WriteHeader(code int) {
 // Write commits once it succeeds, even with no bytes since that sends the header, or once any byte went out.
 func (w *writer) Write(b []byte) (n int, err error) {
 	w.implicitStatus()
-	w.commit(true, func() bool {
-		n, err = w.ResponseWriter.Write(b)
-		return err == nil || n > 0
+	err = w.timed(func() error {
+		w.commit(true, func() bool {
+			n, err = w.ResponseWriter.Write(b)
+			return err == nil || n > 0
+		})
+		return err
 	})
 	return n, err
 }
@@ -676,11 +686,54 @@ func (w *writer) Write(b []byte) (n int, err error) {
 // is not copied into a byte slice on the way.
 func (w *writer) WriteString(s string) (n int, err error) {
 	w.implicitStatus()
-	w.commit(true, func() bool {
-		n, err = io.WriteString(w.ResponseWriter, s)
-		return err == nil || n > 0
+	err = w.timed(func() error {
+		w.commit(true, func() bool {
+			n, err = io.WriteString(w.ResponseWriter, s)
+			return err == nil || n > 0
+		})
+		return err
 	})
 	return n, err
+}
+
+// timed runs write. In a stream it gives write server.write_timeout from now, and takes the
+// deadline away again once write returned, so a visitor who stops reading is cut off after
+// write_timeout while a stream may wait as long as it likes for its next piece. Over HTTP/2 a
+// deadline that passes while the handler waits would end the stream, and moving it afterwards
+// does not bring it back. Before the first flush the deadline of the whole answer holds.
+func (w *writer) timed(write func() error) error {
+	if !w.streaming {
+		return write()
+	}
+	rc := http.NewResponseController(w.ResponseWriter)
+	if err := rc.SetWriteDeadline(time.Now().Add(w.writeTimeout)); err != nil {
+		return err
+	}
+	if err := write(); err != nil {
+		return err
+	}
+	return rc.SetWriteDeadline(time.Time{})
+}
+
+// startStream makes the answer a stream after its first flush, see timed: it takes the deadline
+// of the whole answer away. A writer that cannot reach the connection, such as one a middleware
+// of tifa.SetHTTPHandler wraps without Unwrap, keeps that deadline, as before a flush.
+func (w *writer) startStream() {
+	if w.streaming || w.writeTimeout <= 0 {
+		return
+	}
+	if http.NewResponseController(w.ResponseWriter).SetWriteDeadline(time.Time{}) == nil {
+		w.streaming = true
+	}
+}
+
+// endStream gives what net/http still writes after the handler, the end of the answer,
+// server.write_timeout, as the writes of the stream had. It fails only on a connection that is
+// gone, which net/http finds when it writes.
+func (w *writer) endStream() {
+	if w.streaming {
+		_ = http.NewResponseController(w.ResponseWriter).SetWriteDeadline(time.Now().Add(w.writeTimeout))
+	}
 }
 
 // Of the operations http.ResponseController reaches, Flush and Hijack commit the response, so the writer
@@ -689,10 +742,16 @@ func (w *writer) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *writer) FlushError() (err error) {
 	w.implicitStatus()
-	w.commit(true, func() bool {
-		err = http.NewResponseController(w.ResponseWriter).Flush()
-		return err == nil
+	err = w.timed(func() error {
+		w.commit(true, func() bool {
+			err = http.NewResponseController(w.ResponseWriter).Flush()
+			return err == nil
+		})
+		return err
 	})
+	if err == nil {
+		w.startStream()
+	}
 	return err
 }
 
@@ -845,15 +904,16 @@ const (
 	idleTimeout       = 60 * time.Second
 )
 
-// gated serves root through g: with HSTS when server.hsts is on, and 503 once the shutdown has
-// closed g, without running handler code.
+// gated serves root through g: with HSTS when the program serves HTTPS, and 503 once the shutdown
+// has closed g, without running handler code. HSTS is for a year, without includeSubDomains, which
+// would bind hosts the app does not serve, and without preload, which is hard to take back.
 func (s *server) gated(g *gate, root http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if testHookEntry != nil {
 			testHookEntry("before")
 			defer testHookEntry("done")
 		}
-		if s.cfg.HSTS {
+		if s.cfg.HTTPS() {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		if !g.enter() {

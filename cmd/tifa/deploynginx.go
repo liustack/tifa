@@ -84,7 +84,8 @@ func nginxUpstream(app string) string { return "tifa-" + app }
 // nginxSiteFile is the site of app: the host it answers to ("" for visitors that name no domain,
 // which makes it the default server of port 80), the loopback port of the app, and with tls the
 // HTTPS server for host, whose certificate certbot made as tifa-<app>. Without tls a domain is
-// served over plain HTTP, which is what certbot needs to get the certificate.
+// served over plain HTTP, which is what certbot needs to get the certificate. The HTTPS server sends
+// HSTS for a year, as the program does when it serves HTTPS itself.
 //
 // ipv6 says the server has IPv6: without it nginx cannot open a socket for [::] and refuses to start,
 // so the listen lines for it are left out.
@@ -115,7 +116,7 @@ func nginxSiteFile(app, host string, port int, tls, ipv6 bool) string {
 		fmt.Fprintf(&b, "server {\n%s\tserver_name %s;\n\tlocation / {\n\t\treturn 308 https://%s$request_uri;\n\t}\n}\n", listen("80"), host, host)
 		fmt.Fprintf(&b, "server {\n%s\tserver_name %s;\n"+
 			"\tssl_certificate %s/letsencrypt/live/tifa-%s/fullchain.pem;\n\tssl_certificate_key %s/letsencrypt/live/tifa-%s/privkey.pem;\n"+
-			"\tssl_protocols TLSv1.2 TLSv1.3;\n%s}\n", listen("443 ssl http2"), host, etcDir, app, etcDir, app, location)
+			"\tssl_protocols TLSv1.2 TLSv1.3;\n\tadd_header Strict-Transport-Security \"max-age=31536000\" always;\n%s}\n", listen("443 ssl http2"), host, etcDir, app, etcDir, app, location)
 	}
 	return b.String()
 }

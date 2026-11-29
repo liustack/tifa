@@ -972,7 +972,9 @@ const askFunc = `ask() {
 `
 
 // healthCheckFunc is the shell function that asks the app for healthPath, shared by the scripts that
-// restart it, about once a second until $wait seconds have passed. A request waits at most the
+// restart it, about once a second until $wait seconds have passed or it answers from 200 to 299.
+// The program answers 200 there unless the app has a route of its own, so another status is the
+// route of the app saying no, a guard of the app, or not the program at all. A request waits at most the
 // time that is left, so a socket that takes the connection and never answers, as the socket of
 // systemd does while the app fails to start again and again, cannot make the wait longer. It needs
 // $d, $health, $port, $wait and $unit.
@@ -983,7 +985,7 @@ const healthCheckFunc = askFunc + `check() {
 		if [ "$left" -gt 5 ]; then left=5; fi
 		if [ "$left" -lt 1 ]; then left=1; fi
 		code=$(ask "$left")
-		if [ "$code" -ge 100 ] && [ "$code" -lt 500 ] && systemctl --user is-active --quiet "$unit.service"; then
+		if [ "$code" -ge 200 ] && [ "$code" -lt 300 ] && systemctl --user is-active --quiet "$unit.service"; then
 			echo "health check: GET $health answered $code"
 			return 0
 		fi
@@ -1008,7 +1010,7 @@ const recordFunc = `record() { printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%
 `
 
 // activateBody runs as the deploy user. It points current at a release, restarts the program
-// through its socket and asks the new program for healthPath until it answers below 500. Then it
+// through its socket and asks the new program for healthPath until it answers 2xx. Then it
 // records the release as ok and deletes the old releases in prune. Otherwise it records the
 // release as failed, prints the last lines of the log of the app, and points current back at the
 // release in back and restarts that one, or stops the app when back is empty. A lost ssh

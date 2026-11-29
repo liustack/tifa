@@ -387,6 +387,14 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Reopen when** an app needs the result of a Layout that depends on query parameters from another `Load`. Then add the second function name.
 
+### The write deadline of a stream
+
+**Settled (2026-11-30).** Once a handler flushed its answer, the writer of Tifa gives each write and flush `server.write_timeout` from its start and takes the deadline away when it returns, so the wait between writes has no limit, and before the handler returns it gives the end of the answer the same time. An answer that never flushes keeps the deadline of the whole answer. A writer that cannot reach the connection, such as one a middleware wraps without `Unwrap`, keeps it too.
+
+**Why.** Every stream had to copy a helper that did exactly this, and one that forgot it ended after `server.write_timeout`, or, worse, left a deadline running while it waited, which over HTTP/2 ends the stream for good. The first flush is the one sign a handler gives that its answer is a stream, and a handler that waits before its first piece flushes the header first, as server-sent events do anyway.
+
+**Cost.** A deadline the handler sets itself is replaced at each write after the first flush. A limit on a whole stream is a context.
+
 ## Head, setup and page exports
 
 ### The title and meta tags as elements in a component
@@ -1026,6 +1034,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Cost, as the docs say it.** `tifa deploy` stops the old program and starts the new one behind the socket. While the release starts, `OnStart` and its migrations included, requests wait. A migration that cannot finish in the time fails the deploy: nothing changes and the old release keeps running. The answer is to raise the setting or make the slow work smaller: [A slow start](../build-and-deploy/deploy.md#a-slow-start).
 
+### A health check in every program
+
+**Settled (2026-11-30).** Every program answers `GET` and `HEAD /healthz` with 200, the body `ok` (none for HEAD) and `Cache-Control: no-store`, before `OnRequest`. A route of the app at exactly `/healthz` answers in its place, through `OnRequest`, and so does a file `healthz` of `public/`. A catch-all or a parameter route does not take the path. `tifa new` still writes its own route, which pings the database and answers 200 and `ok` too, or 503. The check of `tifa deploy` (and of `deploy status`) passes on 200 to 299 only: it passed below 500, so that an app without the route passed with its 404.
+
+**Why.** Deploy, a load balancer, a container platform and Kubernetes all need the path, and an app that had no route either failed them or passed `tifa deploy` with a 404, which a proxy that answers 404 to everything also gives. The program listens only once `OnStart` is done and the VMs are loaded, so an answer says it serves. It answers before `OnRequest`, so a guard that sends every visitor to a sign-in page does not send the check there too. Rails (`/up` since 7.1) answers outside the filters of the app the same way. 200 and not 204, because the health checks of Google Cloud, and of AWS by default, pass only 200: the answer must pass every balancer without a setting. A first version the same day answered 204.
+
+**Cost.** A release built before this has no `/healthz` of its own, so for an app without the route it answers 404 and fails the new check, and a rollback to it fails. Left as it is: Tifa has no users yet.
+
+**Reopen when** a balancer people put in front does not pass 200, or reads the body.
+
 ### Commands before and after a deploy in tifa.yaml
 
 **Turned down (2026-11-27).** `deploy.before` and `deploy.after`, shell lines that `tifa deploy` runs around a deploy, as Kamal's `.kamal/hooks` do.
@@ -1145,6 +1163,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 **Settled (2026-11-27).** An app with `front: none` and a domain can serve HTTPS with a certificate of the user's, such as a Cloudflare Origin CA certificate. The files are named on the developer's machine by `TIFA_DEPLOY_TLS_CERT` and `TIFA_DEPLOY_TLS_KEY`, read like `TIFA_DEPLOY_HOST` (the environment, else the `.env` of the app), never in `tifa.yaml`. Both or neither, and only with `front: none` and a domain. Setup checks them on the machine first (PEM, the key matches, the certificate covers the host of `site.url`, not expired), uploads them to `/srv/tifa/<app>/shared/tls/` (owned by `tifa`, folder `0700`, files `0600`, each written beside its place and renamed), and the service gets `SERVER_TLS_CERT` and `SERVER_TLS_KEY` in place of `SERVER_TLS_DOMAINS` and `SERVER_TLS_CACHE`. The local files are the truth: other files on the server are replaced in the plan, which shows both, with no restart since the program reloads them. Without the inputs, setup goes back to Let's Encrypt and deletes `shared/tls`. Only setup uploads, never deploy. `server.tls_cert` in `tifa.yaml` stays a runtime setting, for the place the program runs, and setup says when the service overrides it.
 
 **Why.** The certificate belongs to the developer's machine like the host, and a path on the server that Tifa owns is one setup can check, replace and delete. CI runners do not have the files, so a deploy must not need them. Writing the paths into `tifa.yaml` would commit a path of one machine, and reading the server's `.env` would leave setup unable to see or check the certificate.
+
+### HTTPS with nothing to set, and HSTS always on with it
+
+**Settled (2026-11-30).** A program that serves HTTPS itself (`server.tls_domains`, or `server.tls_cert` and `server.tls_key`) listens on `:443` unless a source sets `server.addr`, keeps the certificates of `tls_domains` in `certs` of its working folder unless a source sets `server.tls_cache`, and sends `Strict-Transport-Security: max-age=31536000` on every answer of `server.addr`. The nginx of `front: nginx` sends the same header on its HTTPS server. `server.hsts` is gone, with no alias: a `tifa.yaml` that still sets it fails as any key that is no setting does, and `config` says where the address and the folder come from (`the default with HTTPS`). `127.0.0.1:9527` written out with HTTPS still fails.
+
+**Why.** A program that serves HTTPS on the default loopback address, or that asks Let's Encrypt again on every start, is never what anyone wants, so the program chose for them and stopped with an error. HSTS was off by default, so most apps that served HTTPS never sent it. A year, without `includeSubDomains`, which would bind hosts of the domain the app does not serve, and without `preload`, which is hard to take back. Caddy and Kamal send HSTS with HTTPS by default too.
+
+**Not from the app behind a front.** With `front: cloudflare` or `external`, or any proxy that ends TLS, the program serves plain HTTP and cannot know the visitor's connection is HTTPS: `X-Forwarded-Proto` is what the proxy says, and Tifa does not trust it for a header that browsers keep for a year. HSTS is set at the front, in Cloudflare or the user's proxy, and the docs say where.
+
+**Reopen when** an app needs `includeSubDomains` or `preload`, or Tifa manages a front that ends TLS and can set HSTS there, such as the zone of `front: cloudflare`.
 
 ### A secret that passes through the agent
 

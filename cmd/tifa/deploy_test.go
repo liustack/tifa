@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -288,7 +290,8 @@ var fakeServerArgv func() string
 
 // fakeServer makes a folder of programs that stand in for ssh and for the tools the scripts call
 // on the server, so the scripts run on this machine with home as the home of the deploy user.
-// health holds what GET /healthz answers for a release, 404 when it is not listed. calls returns
+// health holds what GET /healthz answers for a release, 200 when it is not listed, as the program
+// answers without a route of its own. calls returns
 // the ssh and systemctl calls so far.
 // fakeServerBin is the folder of the programs of the last fakeServer.
 var fakeServerBin string
@@ -349,7 +352,7 @@ case " $* " in *" show "*)
 	cat "$f" 2>/dev/null ;; esac`)
 	tool("curl", `echo "curl $*" >> `+shellQuote(log)+`
 rel=$(basename "$(readlink "$HOME/shop/current")")
-cat "$HOME/.run/health-$rel" 2>/dev/null || cat `+shellQuote(healthDir)+`/"$rel" 2>/dev/null || printf 404`)
+cat "$HOME/.run/health-$rel" 2>/dev/null || cat `+shellQuote(healthDir)+`/"$rel" 2>/dev/null || printf 200`)
 	tool("loginctl", `cat `+shellQuote(filepath.Join(home, ".run", "linger"))+` 2>/dev/null || echo no`)
 	tool("flock", `echo "flock $*" >> `+shellQuote(log))
 	// sudo runs the command after its options, unless the test wrote .run/nosudo: then it wants a
@@ -453,7 +456,7 @@ func TestDeployFlow(t *testing.T) {
 	if !strings.Contains(calls(), "systemctl --user restart tifa-shop.service") || !strings.Contains(calls(), "ssh tifa vps") {
 		t.Errorf("calls:\n%s", calls())
 	}
-	if !strings.Contains(out, "health check: GET /healthz answered 404") || !strings.Contains(calls(), "curl -s -o /dev/null -w %{http_code} --max-time 5 http://127.0.0.1:9531/healthz") {
+	if !strings.Contains(out, "health check: GET /healthz answered 200") || !strings.Contains(calls(), "curl -s -o /dev/null -w %{http_code} --max-time 5 http://127.0.0.1:9531/healthz") {
 		t.Errorf("output:\n%s\ncalls:\n%s", out, calls())
 	}
 	// The app of an older setup listens on the loopback only, and deploy says what serves visitors.
@@ -971,6 +974,33 @@ func TestHealthCheckKeepsToStartTimeout(t *testing.T) {
 	}
 	if took > 5*time.Second || !strings.Contains(string(out), "got no answer within 3 seconds") {
 		t.Errorf("took %v:\n%s", took, out)
+	}
+}
+
+// The check passes on a status from 200 to 299 only. Every program answers GET /healthz with 200
+// unless the app has its own route, so a 404 is not the app, and a redirect is a guard of the app
+// that turns the balancer away too.
+func TestHealthCheckPassesOnly2xx(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the server scripts run under sh")
+	}
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("no curl")
+	}
+	for code, pass := range map[int]bool{200: true, 204: true, 302: false, 404: false, 401: false, 503: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/healthz" {
+				w.Header().Set("Location", "/login")
+				w.WriteHeader(code)
+			}
+		}))
+		port := srv.Listener.Addr().(*net.TCPAddr).Port
+		body := fmt.Sprintf("systemctl() { return 0; }\nd=%s\nport=%d\nhealth=/healthz\nunit=tifa-shop\nwait=1\n", shellQuote(t.TempDir()), port) + healthCheckFunc + "check\n"
+		out, err := exec.Command("sh", "-c", body).CombinedOutput()
+		srv.Close()
+		if (err == nil) != pass || !strings.Contains(string(out), fmt.Sprintf("answered %d", code)) {
+			t.Errorf("%d: %v, want pass %v:\n%s", code, err, pass, out)
+		}
 	}
 }
 

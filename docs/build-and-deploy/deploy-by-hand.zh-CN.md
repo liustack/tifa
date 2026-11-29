@@ -2,7 +2,7 @@
 summary: '不用 `tifa deploy` 部署：为服务器构建、运行程序、不丢请求地重启、健康检查和指标'
 audience: app
 order: 16
-translatedFrom: 1e7700df1e9f
+translatedFrom: 9b5415d7d2b9
 read_when:
   - '部署之后页面显示旧内容或缺少脚本'
   - '决定 Tifa 应用的 systemd 单元或 Dockerfile 需要什么'
@@ -146,11 +146,13 @@ HTML 是旧的、而入口脚本已经没了的页面，页面自己没法修复
 
 ## 健康检查和指标 {#health-checks-and-metrics}
 
-Tifa 自己没有健康检查路由或指标路由。把你需要的作为 API 路由加上。
+每个程序都在 `/healthz` 回答健康检查。Tifa 没有指标路由：把你需要的作为 API 路由加上。
 
 ### 健康检查 {#health-check}
 
-一个 `GET`，程序能提供服务时回答 204。`tifa new` 会把它写成 `app/healthz/route.go`，默认应用和 `--empty` 都有。在这之前建的应用可以自己加上同样的文件。检查它离了就没法工作的东西，比如[数据库指南](../guides/database.zh-CN.md)里的数据库，它挂了就回答 503：
+程序对 `GET` 和 `HEAD /healthz` 回答 200 和文本 `ok`。它只有在 `OnStart` 完成、VM 都加载好之后才监听，所以这个回答就说明它能提供服务。这个回答在 `OnRequest` 之前，所以把每个访客都送去登录页的守卫不会挡住检查。
+
+应用在 `app/healthz/route.go` 的路由会代替它回答，和其他路由一样经过 `OnRequest`。想检查应用离了就没法工作的东西，比如[数据库指南](../guides/database.zh-CN.md)里的数据库，就写一个这样的路由，它挂了就回答 503。`tifa new` 会写好这个路由，默认应用和 `--empty` 都有：
 
 ```go
 // app/healthz/route.go
@@ -160,12 +162,12 @@ func GET(c *tifa.Ctx) error {
 	if err := notes.DB.PingContext(c.Context()); err != nil {
 		return tifa.Error{Status: 503, Message: "database unreachable"}
 	}
-	return c.NoContent(204)
+	return c.Text(200, "ok")
 }
 ```
 
-- `tifa deploy` 在每次部署之后请求 `/healthz`，如果它在 `deploy.start_timeout`（不设置就是 30 秒）内没有以低于 500 的状态回答，就回滚（见[部署](deploy.zh-CN.md#deploy)）。
-- 把负载均衡器、容器的 `HEALTHCHECK` 或 Kubernetes 探针指向 `/healthz`。程序只有在 `OnStart` 完成、VM 都加载好之后才监听，所以第一个 204 就表示它能渲染。被告知停止时，新连接会失败，检查就变红。
+- `tifa deploy` 在每次部署之后请求 `/healthz`，如果它在 `deploy.start_timeout`（不设置就是 30 秒）内没有以 200 到 299 之间的状态回答，就回滚（见[部署](deploy.zh-CN.md#deploy)）。
+- 把负载均衡器、容器的 `HEALTHCHECK` 或 Kubernetes 探针指向 `/healthz`。第一个 200 就表示程序能渲染。被告知停止时，新连接会失败，检查就变红。
 - 这个路由什么也不渲染，所以满了的渲染队列不会让它失败，繁忙的程序也不会因为忙而被重启。要看这一点，请看下面指标里的 `tifa_renders_rejected_total`。
 
 ### 指标 {#metrics}

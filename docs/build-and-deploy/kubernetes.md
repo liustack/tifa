@@ -26,7 +26,7 @@ The Dockerfile and `.dockerignore` are in [The image](containers.md#the-image) o
 
 Settings are environment variables: the key with dots turned into underscores, in upper case, so `server.shutdown_timeout` is `SERVER_SHUTDOWN_TIMEOUT` and the option `db.url` of your app is `DB_URL` (see [Names](config.md#names)). Put plain values in the manifest and secrets in a `Secret`.
 
-The app needs a `/healthz` route, which a new app does not have yet: add the one in [Health check](deploy-by-hand.md#health-check). The program listens only once `OnStart` is done, so a 204 means it can serve.
+The probes ask `/healthz`, which the program answers with 200 once `OnStart` is done, so a 200 means it can serve. The route `tifa new` writes there answers 503 while the database is down ([Health check](deploy-by-hand.md#health-check)).
 
 ```yaml
 apiVersion: apps/v1

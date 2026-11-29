@@ -2,7 +2,7 @@
 summary: '测试应用的页面：用 Vitest 和 Testing Library 测页面组件（替换 ./route.gen），以及用 Playwright 对着 tifatest.StartPages 在真实浏览器里测页面'
 audience: app
 order: 15
-translatedFrom: bee92638e2e3
+translatedFrom: b63db0dd9f36
 read_when:
   - '用 Vitest 和 Testing Library 测试页面组件，或者给页面喂一份 Load 会返回的数据'
   - '用 Playwright 在浏览器里测试页面，或者让 Playwright 对着 Go 测试启动的应用运行'
@@ -141,7 +141,7 @@ test('adds a todo and shows the message of a bad one', async ({ page }) => {
 })
 ```
 
-Go 这一侧是它自己的一个测试，`app/browser_test.go`。它把数据库指向一个空文件，启动应用，再带着地址运行 Playwright：
+Go 这一侧是它自己的一个测试，`app/browser_test.go`。它启动应用，再带着地址运行 Playwright：
 
 ```go
 package app_test
@@ -154,7 +154,6 @@ import (
 
 	"github.com/liustack/tifa/tifatest"
 
-	"demo"
 	"demo/.tifa/tifaapp"
 )
 
@@ -162,11 +161,14 @@ func TestInBrowser(t *testing.T) {
 	if os.Getenv("E2E") != "1" {
 		t.Skip("starts a browser: set E2E=1")
 	}
-	demo.DBPath = filepath.Join(t.TempDir(), "test.db")
+	web, err := filepath.Abs("..") // the folder of package.json
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := tifatest.StartPages(t, tifaapp.App)
 
 	cmd := exec.Command("pnpm", "exec", "playwright", "test")
-	cmd.Dir = ".." // the folder of package.json
+	cmd.Dir = web
 	cmd.Env = append(os.Environ(), "BASE_URL="+srv.URL)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("playwright: %v\n%s", err, out)
@@ -178,5 +180,5 @@ func TestInBrowser(t *testing.T) {
 
 - 测试用 `E2E=1` 当开关，所以 `go test ./...` 和 `tifa check` 不需要浏览器。想让它到处都跑，就去掉这个开关。
 - 自上次 `tifa build` 以来，只要页面、`package.json` 或前端用到的其他文件变了，`StartPages` 就会让测试失败。运行之前再构建一次，或者让 `tifa dev` 一直运行。见[测试整个请求](testing-apps.zh-CN.md#testing-a-whole-request)。
-- 一个测试二进制里同一时间只运行一个应用，所以把浏览器测试放在一个 Go 测试里，规格可以分在一个或几个文件里，并且不要调用 `t.Parallel`。数据库是这个测试的空文件，所以每次运行都从零开始。需要有数据的规格，像示例那样通过页面把数据加进去。
+- 一个测试二进制里同一时间只运行一个应用，所以把浏览器测试放在一个 Go 测试里，规格可以分在一个或几个文件里，并且不要调用 `t.Parallel`。应用在这个测试的一个空文件夹里运行，所以数据库是新的，每次运行都从零开始。应用启动之后当前目录就是那个文件夹，所以测试要在启动之前取得 `package.json` 所在的文件夹。需要有数据的规格，像示例那样通过页面把数据加进去。
 - 服务器只在这台机器上监听，只在 Go 测试运行期间存在。没有它 Playwright 启动不了，所以通过 Go 测试来运行规格，不要单独运行 `pnpm exec playwright test`。

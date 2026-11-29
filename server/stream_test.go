@@ -353,3 +353,110 @@ func TestHandlersLiftTheTimeoutsOfTheSettings(t *testing.T) {
 		}
 	}
 }
+
+// Once a handler flushed its answer, it is a stream: each write gets server.write_timeout of its
+// own, and there is no deadline while the handler waits between writes. A stream that waits
+// longer than write_timeout between pieces, and as long in all as several of them, sends every
+// piece without touching a deadline, over HTTP/1.1 and HTTP/2.
+func TestAFlushedStreamWaitsBetweenWrites(t *testing.T) {
+	const limit = 200 * time.Millisecond
+	for _, proto := range protos {
+		for _, accept := range []string{"gzip", ""} {
+			t.Run(fmt.Sprintf("%s,accept=%q", proto, accept), func(t *testing.T) {
+				t.Parallel()
+				cfg, client := protoConfig(t, proto)
+				cfg.Server.WriteTimeout = limit
+				s := newServer(cfg, Hooks{})
+				s.handle("GET", "/events", func(c *tifa.Ctx) error {
+					w := c.Writer()
+					rc := http.NewResponseController(w)
+					c.SetHeader("Content-Type", "text/plain; charset=utf-8")
+					if err := rc.Flush(); err != nil {
+						return err
+					}
+					for _, piece := range []string{"a", "b", "c"} {
+						time.Sleep(2 * limit)
+						if _, err := io.WriteString(w, piece); err != nil {
+							return err
+						}
+						if err := rc.Flush(); err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+				req, _ := http.NewRequest("GET", serveProto(t, s)+"/events", nil)
+				if accept != "" {
+					req.Header.Set("Accept-Encoding", accept)
+				}
+				res, err := client.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer res.Body.Close()
+				var r io.Reader = res.Body
+				if res.Header.Get("Content-Encoding") == "gzip" {
+					if r, err = gzip.NewReader(res.Body); err != nil {
+						t.Fatal(err)
+					}
+				}
+				body, err := io.ReadAll(r)
+				if res.Proto != proto || string(body) != "abc" || err != nil {
+					t.Errorf("%s: %q, %v", res.Proto, body, err)
+				}
+			})
+		}
+	}
+}
+
+// A visitor who stops reading a stream, as when the network went away without closing the
+// connection, makes a write wait, and that write fails after server.write_timeout, so the handler
+// returns.
+func TestAStreamToAStuckClientFails(t *testing.T) {
+	const limit = 300 * time.Millisecond
+	for _, proto := range protos {
+		t.Run(proto, func(t *testing.T) {
+			t.Parallel()
+			cfg, client := protoConfig(t, proto)
+			cfg.Server.WriteTimeout = limit
+			cfg.Server.Compress = false
+			s := newServer(cfg, Hooks{})
+			failed := make(chan error, 1)
+			s.handle("GET", "/flood", func(c *tifa.Ctx) error {
+				w := c.Writer()
+				rc := http.NewResponseController(w)
+				if err := rc.Flush(); err != nil {
+					failed <- err
+					return err
+				}
+				chunk := strings.Repeat("x", 64<<10)
+				for range 4096 { // 256 MiB, more than any buffer on the way
+					if _, err := io.WriteString(w, chunk); err != nil {
+						failed <- err
+						return nil
+					}
+					if err := rc.Flush(); err != nil {
+						failed <- err
+						return nil
+					}
+				}
+				failed <- nil
+				return nil
+			})
+			res, err := client.Get(serveProto(t, s) + "/flood")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			// The body is never read.
+			select {
+			case err := <-failed:
+				if err == nil {
+					t.Error("the handler wrote everything to a client that reads nothing")
+				}
+			case <-time.After(20 * time.Second):
+				t.Error("a write to a client that reads nothing did not fail")
+			}
+		})
+	}
+}

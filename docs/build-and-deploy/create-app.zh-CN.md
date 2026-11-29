@@ -2,7 +2,7 @@
 summary: '用 `tifa new` 创建应用：它写出哪些文件，模块路径和包名的规则，以及怎样安装 `tifa` 命令'
 audience: app
 order: 1
-translatedFrom: 40d6ee5703c0
+translatedFrom: 5da67669c02e
 read_when:
   - '新建 Tifa 应用，或者往 test/apps 里加一个应用'
   - '安装 `tifa` 命令，这样可以直接写 `tifa dev`，不用写 `go tool tifa dev`'
@@ -33,7 +33,7 @@ tifa new <dir> [--module module-path] [--empty]
 | `app/todos/todo.go` | 待办领域，`package todos`：`ListTodos`、`GetTodo`、`AddTodo`、`SetDone`。它导入根包来使用 `DB`，两个页面都导入它 |
 | `app/todos/todo+/` | `/todos/{todo}`：一个对不存在的待办返回 `tifa.ErrNotFound` 的 `Load`，一个把它标为完成的 `POST`，以及一个显示 404 的 `ErrorBoundary` |
 | `app/about/page.tsx` | 一个没有 `route.go` 的页面 |
-| `app/healthz/route.go` | `GET /healthz`：数据库有回应就回答 204，没有就回答 503，所以第一次 `tifa deploy` 就能真正检查这个发布（见[健康检查](deploy-by-hand.zh-CN.md#health-check)）。加了 `--empty` 也会保留 |
+| `app/healthz/route.go` | `GET /healthz`：数据库有回应就回答 200，没有就回答 503，所以第一次 `tifa deploy` 就能真正检查这个发布（见[健康检查](deploy-by-hand.zh-CN.md#health-check)）。加了 `--empty` 也会保留 |
 | `*_test.go` | 放在被测代码旁边的测试：待办领域、数据库和它的迁移、hook 和会话存储、健康检查，以及路由代码的 `tifatest` 测试，每个测试都在临时目录里的全新数据库上运行 |
 | `tifa.yaml` | [设置](../reference/settings.zh-CN.md)里的每个设置，都注释掉并保持默认值。`ssr.vms` 默认是 GOMAXPROCS，最多 4，所以这里写了一个示例值 |
 | `AGENTS.md`, `CLAUDE.md` | 写给编码 agent 的说明，讲 Tifa 应用如何工作，附有所用 Tifa 版本的文档索引，并把 `go tool tifa check` 作为唯一的检查命令，其中由 Tifa 管理的部分放在标记行之间（见 [AGENTS.md 里由 Tifa 管理的部分](upgrade.zh-CN.md#the-managed-block-of-agentsmd)，`tifa agents` 会刷新它）。`CLAUDE.md` 只是指向 `AGENTS.md` |

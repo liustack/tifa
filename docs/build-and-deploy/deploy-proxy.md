@@ -24,7 +24,7 @@ With `front: nginx`, an nginx that Tifa installs serves the visitors of every ap
 - **An nginx of yours is never touched.** When the server has an nginx that Tifa did not install, setup stops, names it and the port it listens on, and changes nothing. It stops the same way when another program, or an app of Tifa that serves visitors itself, holds port 80 or 443. Remove that nginx, stop that program, or use `front: cloudflare`.
 - **With a domain**, the host of `site.url` such as `https://shop.example.com`, setup also installs certbot and its nginx plugin with apt, and gets a certificate from Let's Encrypt, named `tifa-shop`. Port 80 answers the checks of Let's Encrypt and sends everything else to HTTPS with a 308. The timer of certbot renews the certificate, and a hook reloads nginx. DNS must point the domain at the server before setup: until then certbot is refused, setup says so, and the site stays on plain HTTP. Run setup again when DNS is right.
 - **Without a domain**: no `site.url`, or its host is an IP address or `localhost`. The app answers plain HTTP on port 80, and gets every request that names no other app. Only one app of a server can have that: when another has it already, setup stops and says so. Give one of the two a domain.
-- **HSTS** is as with `front: none`: off, unless you set `server.hsts: true`. The program sends the header and nginx passes it on.
+- **HSTS** is sent by nginx on HTTPS, for a year, as the program does with `front: none`. The app serves plain HTTP behind it and sends none.
 - **Each change is checked first.** Setup writes a site, runs `nginx -t`, and only then reloads nginx. A reload keeps the connections of the other apps. When `nginx -t` or the reload fails, the file from before is put back, and the error says what nginx said. A setup run again also starts nginx when it is not running. Changes of the site files and of the packages take one lock on the server, `/etc/tifa/nginx.lock`, so two setups or removes of different apps never write at the same time.
 
 The site of an app with a domain, once it has its certificate:
@@ -54,6 +54,7 @@ server {
 	ssl_certificate /etc/letsencrypt/live/tifa-shop/fullchain.pem;
 	ssl_certificate_key /etc/letsencrypt/live/tifa-shop/privkey.pem;
 	ssl_protocols TLSv1.2 TLSv1.3;
+	add_header Strict-Transport-Security "max-age=31536000" always;
 	location / {
 		proxy_pass http://tifa-shop;
 		proxy_http_version 1.1;
@@ -114,14 +115,14 @@ Setup stops before it changes anything when another app or program listens on th
 **What to enter in the balancer.** Setup and each deploy end with the targets:
 
 ```text
-load balancer or proxy: send plain HTTP to these targets, and check each with GET /healthz, which a status from 200 to 499 passes (a balancer that takes one status wants 200, so give the app a /healthz route):
+load balancer or proxy: send plain HTTP to these targets, and check each with GET /healthz, which passes with a status from 200 to 299 (the program answers 200 unless the app has its own route):
   203.0.113.7:9527         vps
   203.0.113.8:9527         vps2
 ```
 
 - **Targets**: the address of each server and the port of the app. When the balancer and the servers share a private network, use the private addresses instead.
 - **Protocol to the targets**: HTTP. The balancer ends HTTPS.
-- **Health check**: `GET /healthz` on the same port. Write [a health check](deploy-by-hand.md#health-check) that answers 204 while the app can serve. An app without that route answers 404, which `tifa deploy` counts as up, but a balancer that wants 200 marks every server down. Leave the balancer's PROXY protocol off: the app reads plain HTTP.
+- **Health check**: `GET /healthz` on the same port. The program answers 200 there, and a route of the app at `/healthz` answers in its place, as the one `tifa new` writes does ([Health check](deploy-by-hand.md#health-check)). Leave the balancer's PROXY protocol off: the app reads plain HTTP.
 
 **Headers.** `tifa deploy` sets none: the balancer does, and the app reads them.
 
@@ -140,13 +141,13 @@ Checked against the vendors' documentation on 2026-11-27. Names change, so open 
 **AWS Application Load Balancer**
 
 - A target group with target type `instance` or `ip`, protocol HTTP, and the port of the app. A listener on HTTPS 443 with your certificate forwards to it.
-- Health check: protocol HTTP, path `/healthz`, port "traffic port". Success codes ("Matcher") take a range, so `200-499` matches `tifa deploy`, and the default is `200`. Timeout 5 seconds, two failures in a row take a target out, by default ([target group health checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)).
+- Health check: protocol HTTP, path `/healthz`, port "traffic port". Success codes ("Matcher"): the default `200` works. Timeout 5 seconds, two failures in a row take a target out, by default ([target group health checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)).
 - In the security group of the servers, allow the port of the app from the security group of the balancer only.
 
 **Google Cloud**
 
 - An external Application Load Balancer with a backend service on an instance group (or a zonal NEG) of the servers, protocol HTTP, and the named port set to the port of the app.
-- Health check: HTTP, request path `/healthz`, the serving port. It passes only on 200, so the app needs a `/healthz` route that answers 200: a redirect or a 204 counts as down. Interval and timeout are 5 seconds, two failures in a row take a server out ([health checks](https://docs.cloud.google.com/load-balancing/docs/health-check-concepts)).
+- Health check: HTTP, request path `/healthz`, the serving port. It passes only on 200, which the program and the route `tifa new` writes answer: a redirect or a 204 of a route of your own counts as down. Interval and timeout are 5 seconds, two failures in a row take a server out ([health checks](https://docs.cloud.google.com/load-balancing/docs/health-check-concepts)).
 - Allow the port of the app in the VPC firewall from the ranges of the load balancer and its health checks, which that page lists, and from nothing else.
 
 **DigitalOcean**

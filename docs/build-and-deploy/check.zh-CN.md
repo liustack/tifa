@@ -2,7 +2,7 @@
 summary: '检查应用，读出 Tifa 对它的了解：`tifa check`、`gen`、`routes`、`version`、`info`'
 audience: app
 order: 7
-translatedFrom: a915ed2ed640
+translatedFrom: 7c4980f6f8a0
 read_when:
   - '修改 `tifa check`，或者想知道它运行哪些步骤、需要什么'
   - '想知道应用用哪个版本的 Tifa、Go、Node 或 pnpm 构建，或者要写 bug 报告'
@@ -71,6 +71,7 @@ tifa routes [--dir app-root] [--json]
 
 ```
 BUILT IN                             WHEN
+/healthz                             always, but app/healthz answers instead
 /sitemap.xml                         site.url is set
 /sitemap-<n>.xml                     site.url is set and the sitemap has more than 50000 URLs or 50 MiB
 /robots.txt                          site.url is set, but public/robots.txt answers instead

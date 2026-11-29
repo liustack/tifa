@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -126,11 +127,20 @@ func notParallel(t testing.TB, fn string) {
 	}
 }
 
-// appRoot returns the folder of the go.mod that holds the current directory.
+// testDir is the folder the test was in while Start runs the app in a folder of its own.
+var testDir atomic.Pointer[string]
+
+// appRoot returns the folder of the go.mod that holds the folder of the test: the current
+// directory, or the one before Start moved the app to its own.
 func appRoot() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
+	var dir string
+	if d := testDir.Load(); d != nil {
+		dir = *d
+	} else {
+		var err error
+		if dir, err = os.Getwd(); err != nil {
+			return "", err
+		}
 	}
 	for {
 		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {

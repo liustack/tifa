@@ -138,7 +138,7 @@ func configFlag(args []string) (string, error) {
 }
 
 // flag returns the value of the flag --name in the arguments, the last one when it is given
-// several times. A bool flag takes its value only after =, such as --server-hsts=false, and is
+// several times. A bool flag takes its value only after =, such as --server-compress=false, and is
 // true without one. Another flag takes the next argument when it has no =, unless that starts
 // with -, see isValue.
 func (s *Sources) flag(name string, isBool bool) (raw string, ok bool, err error) {

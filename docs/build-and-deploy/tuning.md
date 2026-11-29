@@ -78,7 +78,7 @@ The limits apply only when a render needs a VM. Memo hits, 304 responses, naviga
 
 ## Long requests
 
-`server.read_timeout` and `server.write_timeout` give every request 10 seconds to arrive and 10 seconds to be answered, so a client that sends or reads very slowly cannot hold connections open. Keep them short, and lift them in the handlers that need longer: an upload from a phone, the export of a large file, a stream of server-sent events or of a model's answer. With [HTTPS](https.md#https) on, the plain HTTP address `server.http_addr` answers under the same two limits.
+`server.read_timeout` and `server.write_timeout` give every request 10 seconds to arrive and 10 seconds to be answered, so a client that sends or reads very slowly cannot hold connections open. Keep them short, and lift them in the handlers that need longer: an upload from a phone, or the export of a large file. A stream of server-sent events or of a model's answer needs nothing: once a handler flushed, each write gets `server.write_timeout` of its own and the wait between writes has no limit, see [Streaming](../guides/streaming.md). With [HTTPS](https.md#https) on, the plain HTTP address `server.http_addr` answers under the same two limits.
 
 ```go
 func POST(c *tifa.Ctx) error {
@@ -96,7 +96,7 @@ func POST(c *tifa.Ctx) error {
 
 - The new time counts from the moment of the call and holds for this request only. `time.Time{}` removes the limit.
 - Move a deadline before it passes, at the start of the handler. Over HTTP/2 a write deadline that passed has already ended the answer, and a read deadline that passed has cut off the body: a new one does not bring them back. The same code over HTTP/1.1 works, so the mistake only shows with HTTPS on.
-- A stream that waits between writes, for events or for a language model, clears the write deadline while it waits and sets one around each write, so a client that stops reading does not keep the handler forever, see [Streaming](../guides/streaming.md).
+- After the first flush Tifa sets the write deadline around each write and flush and takes it away between them, so a deadline the handler set before is replaced. A limit on the whole stream is a context, as in [Stopping slow work](#stopping-slow-work).
 - The write timeout counts from the end of the request header, so a handler that reads a long body lifts both: its answer is written after the body.
 - A handler with a typed input has its body read before it runs, so a deadline set in the handler comes too late for the body. Call `c.SetReadTimeout` in `OnRequest` instead, which lifts both deadlines before anything reads the body, see [Body limit and read time of a route](../pages-and-data/handlers.md#body-limit-and-read-time-of-a-route) and [Uploads](../guides/uploads.md#the-settings-and-the-body-limit).
 - `c.Writer()` reaches the connection through the writers of Tifa and through compression.
