@@ -216,4 +216,4 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 }
 ```
 
-For a log of every request with its status and time, see [Logging each request](../guides/logs.md#logging-each-request).
+The program logs every request with its status and time, see [The request line](../guides/logs.md#the-request-line).

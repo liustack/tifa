@@ -370,7 +370,7 @@ func (t deployTarget) ssh(ctx context.Context, user, script string, stdin io.Rea
 	err := c.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 255 {
-		hint := ""
+		hint, noUser := "", false
 		switch {
 		case strings.Contains(said.String(), "REMOTE HOST IDENTIFICATION HAS CHANGED"):
 			hint = fmt.Sprintf(". The host key of %[1]s changed since this machine last logged in. If the server was rebuilt or reinstalled, delete the old key with ssh-keygen -R %[2]s and run again. If not, someone may be between you and the server: do not go on", t.host, t.knownHostsArg())
@@ -380,9 +380,9 @@ func (t deployTarget) ssh(ctx context.Context, user, script string, stdin io.Rea
 			strings.Contains(said.String(), "Connection refused") || strings.Contains(said.String(), "No route to host"):
 			hint = fmt.Sprintf(". ssh could not reach %s: check that the server is on, that the address is right and that ssh is open on its firewall", t.host)
 		case user == deployUser:
-			hint = fmt.Sprintf(". If the server has no user %s yet, run go tool tifa deploy setup first", deployUser)
+			hint, noUser = fmt.Sprintf(". If the server has no user %s yet, run go tool tifa deploy setup first", deployUser), true
 		}
-		return &sshLoginError{user: user, host: t.host, hint: hint, err: err}
+		return &sshLoginError{user: user, host: t.host, hint: hint, noUser: noUser, err: err}
 	}
 	if viaSudo && errors.As(err, &exit) && exit.ExitCode() == noSudoExit {
 		return &noSudoError{user: user, host: t.host}
@@ -511,7 +511,10 @@ func (t deployTarget) rootLogin() string {
 // sshLoginError is ssh failing to log in, as opposed to a script that ran and failed.
 type sshLoginError struct {
 	user, host, hint string
-	err              error
+	// noUser says ssh could not log in as the deploy user for no reason it could name: the server
+	// may have no such user yet, which setup makes.
+	noUser bool
+	err    error
 	// said is what ssh printed, when the caller kept it.
 	said string
 }
@@ -560,7 +563,7 @@ func (t deployTarget) visitorPort(s serverState) (int, error) {
 	case t.fixedPort != 0:
 		return t.fixedPort, nil
 	case t.port != 0 && !s.freeFor(t.app, t.port):
-		return 0, fmt.Errorf("port %d of %s is taken, and the app needs the same port on each of its servers: run go tool tifa deploy setup again, which picks a port free on all of them", t.port, t.host)
+		return 0, needSetup(fmt.Sprintf("port %d of %s is taken, and the app needs the same port on each of its servers", t.port, t.host), " again, which picks a port free on all of them")
 	case t.port != 0:
 		return t.port, nil
 	case s.Port >= firstPort && s.Port <= lastPort:
@@ -649,7 +652,7 @@ func (t deployTarget) portsFree(s serverState, port int, programs func() []liste
 // that serves visitors on ports 80 and 443 when the deploy user may not open them yet.
 func (t deployTarget) createApp(ctx context.Context, s serverState, stdout, stderr io.Writer) (serverState, error) {
 	if !s.Prepared() {
-		return s, fmt.Errorf("%s is not prepared for tifa apps: run go tool tifa deploy setup", t.host)
+		return s, needSetup(t.host+" is not prepared for tifa apps", "")
 	}
 	port, err := t.visitorPort(s)
 	if err != nil {
@@ -660,9 +663,9 @@ func (t deployTarget) createApp(ctx context.Context, s serverState, stdout, stde
 	}
 	if low := t.lowPort(port); low != 0 && s.LowPort > low {
 		if t.open {
-			return s, fmt.Errorf("%s listens on port %d, which only root may open on %s yet: run go tool tifa deploy setup", t.app, port, t.host)
+			return s, needSetup(fmt.Sprintf("%s listens on port %d, which only root may open on %s yet", t.app, port, t.host), "")
 		}
-		return s, fmt.Errorf("%s serves visitors on %s itself, which only root may open on %s yet: run go tool tifa deploy setup", t.app, portsText(port), t.host)
+		return s, needSetup(fmt.Sprintf("%s serves visitors on %s itself, which only root may open on %s yet", t.app, portsText(port), t.host), "")
 	}
 	if err := t.ssh(ctx, deployUser, appScript(t.app, port, t.ownFor(port), t.listenIP, t.open, false, false, false, t.healthWait()), nil, io.Discard, stderr); err != nil {
 		return s, err
@@ -692,6 +695,7 @@ func newDeployCmd() *cobra.Command {
 	var dir string
 	var host []string
 	var sf setupFlags
+	var yes bool
 	cmd := &cobra.Command{
 		Use:   "deploy",
 		Short: "Build the app for its server, put it live over ssh and check it",
@@ -702,7 +706,11 @@ asks GET /healthz until it answers 2xx (the program answers 200 unless the app h
 and deploy exits with 1. With deploy.front cloudflare it then clears the CDN cache of the host of site.url,
 with the token setup keeps on the server.
 It never uploads .env. On a server that setup prepared it makes the folder and units of a new
-app by itself. Run tifa deploy setup to prepare the server, Cloudflare and GitHub.
+app by itself. On your machine, a server that is not ready for the app (no user tifa, no port for
+the app, nothing that serves visitors yet) first gets the server part of what tifa deploy setup
+does: deploy prints that plan and asks, or with --yes applies it, and goes on. Cloudflare and
+GitHub are left to tifa deploy setup, and tifa deploy harden never runs by itself. In CI deploy
+changes no server and says to run setup.
 
 With several servers, behind your load balancer (deploy.front external), deploy builds once,
 uploads to each, runs deploy.release_command once on the first, and then switches one server at
@@ -714,7 +722,7 @@ the servers before it, so all of them run one release.`,
 			if err != nil {
 				return err
 			}
-			return deploy(cmd.Context(), ts, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			return deploy(cmd.Context(), ts, cmd.InOrStdin(), yes, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", ".", "application root, the directory holding go.mod and app/")
@@ -809,6 +817,7 @@ moves them one at a time.`,
 			return deployRollbackAll(cmd.Context(), ts, release, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "when the server needs setup, apply the plan of its server part without asking")
 	setup.Flags().BoolVarP(&sf.yes, "yes", "y", false, "apply the plan without asking")
 	setup.Flags().BoolVar(&sf.plan, "plan", false, "print the plan and stop, changing nothing and asking nothing. Exit status 0 when all matches tifa.yaml, 2 when there is something to do, 1 when the plan could not be made")
 	setup.Flags().BoolVar(&sf.asJSON, "json", false, "with --plan, print the plan as one JSON object")
@@ -834,7 +843,7 @@ func maskHost(w io.Writer, t deployTarget) {
 // once on the first, and then the servers switch one at a time, each with its health check. A
 // server that fails its check goes back by itself, and the ones that switched before it are moved
 // back, so all run one release. Then, once: ~/.tifa, the CDN cache and where visitors go.
-func deploy(ctx context.Context, ts []deployTarget, stdout, stderr io.Writer) (err error) {
+func deploy(ctx context.Context, ts []deployTarget, in io.Reader, yes bool, stdout, stderr io.Writer) (err error) {
 	first := ts[0]
 	for _, t := range ts {
 		maskHost(stdout, t)
@@ -844,29 +853,11 @@ func deploy(ctx context.Context, ts []deployTarget, stdout, stderr io.Writer) (e
 	health := &healthCapture{w: stdout}
 	defer func() { finishSummary(&sum, started, health, err, stderr) }()
 
-	// Each server: what runs there, and the app where it has none yet.
-	states := make([]serverState, len(ts))
-	machines := make([]string, len(ts))
-	for i, t := range ts {
-		s, err := t.state(ctx, stderr)
-		if err != nil {
-			return err
-		}
-		machines[i] = s.Machine
-		switch {
-		case s.Port == 0 && t.several():
-			// The app needs one port on every server, which setup picks with all of them in view.
-			return fmt.Errorf("%s is not set up on %s: run go tool tifa deploy setup, which sets up every server of %[1]s", t.app, t.host)
-		case s.Port == 0:
-			if s, err = t.createApp(ctx, s, stdout, stderr); err != nil {
-				return err
-			}
-		case t.fixedPort != 0 && s.Port != t.fixedPort:
-			return fmt.Errorf("%s has port %d on %s, and server.addr says port %d: run go tool tifa deploy setup, which moves it", t.app, s.Port, t.host, t.fixedPort)
-		case i > 0 && s.Port != states[0].Port:
-			return fmt.Errorf("%s has port %d on %s and %d on %s: run go tool tifa deploy setup, which gives it one port on every server", t.app, states[0].Port, first.host, s.Port, t.host)
-		}
-		states[i] = s
+	// Each server: what runs there, and the app where it has none yet. On a developer machine a
+	// server that needs setup gets its server part first.
+	states, machines, err := readTargetsPrepared(ctx, ts, in, yes, stdout, stderr)
+	if err != nil {
+		return err
 	}
 	if err := checkLeftOut(ts, machines); err != nil {
 		return err

@@ -47,6 +47,8 @@ func (g *heldRender) renders() int { return int(g.count.Load()) }
 
 func newHeldServer(t *testing.T, cfg config.Config, app App) (*server, *heldRender) {
 	t.Helper()
+	// The tests of the log look for the lines they are about: the line of each request stays out.
+	cfg.Server.RequestLog = false
 	s := newServer(cfg, app.Hooks)
 	s.register(app.Layouts, app.Routes)
 	g := newHeldRender()

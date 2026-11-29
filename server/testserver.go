@@ -83,6 +83,8 @@ func StartTest(ctx context.Context, app App, srv *http.Server) (stop func(closeS
 		return nil, err
 	}
 	cfg.Server = withoutHTTPS(cfg.Server)
+	// The tests of an app keep their output for what they print.
+	cfg.Server.RequestLog = false
 	cfg.SSR.VMs = min(cfg.SSR.VMs, testVMs)
 	s := newServer(cfg, app.Hooks)
 	s.setI18n(app.I18n)

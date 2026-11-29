@@ -2,17 +2,17 @@
 summary: 'Tifa 应用的日志在哪里，以及怎样写日志：`tifa dev`、`log/slog`、格式、级别'
 audience: app
 order: 11
-translatedFrom: a1c654a73053
+translatedFrom: 408e048c798b
 read_when:
   - '想找应用的日志，在 `tifa dev`、服务器或容器里'
   - '想知道 Tifa 自己记了什么，或者为什么一个请求没留下日志行'
   - '在路由、Load 或任务里记日志，或者选择日志的格式和级别'
-  - '记录每个请求的路由、状态和耗时'
+  - '记录每个请求的路由、状态和耗时，或者关掉请求行、改请求行'
 ---
 
 # 日志 {#logs}
 
-Tifa 用 `log/slog` 写自己的消息，你的代码用同一个 logger。在 `OnStart` 里调用一次 `slog.SetDefault`，就能改变所有日志的去向、格式和起始级别。构建出的程序不记录每个请求，Tifa 自己也没有日志级别的设置。下面的[请求日志](#logging-each-request)是大约二十行你自己的代码。在 `tifa dev` 下，应用不用它也会给每个请求写一行，见[日志](../build-and-deploy/dev-errors.zh-CN.md#log)。
+Tifa 用 `log/slog` 写自己的消息，你的代码用同一个 logger。在 `OnStart` 里调用一次 `slog.SetDefault`，就能改变所有日志的去向、格式和起始级别。构建出的程序给每个请求记一行，见[请求行](#the-request-line)，Tifa 自己没有日志级别的设置。在 `tifa dev` 下，应用会给每个请求写它自己的一行，见[日志](../build-and-deploy/dev-errors.zh-CN.md#log)。
 
 ## Tifa 记了什么 {#what-tifa-logs}
 
@@ -27,6 +27,7 @@ Tifa 用 `log/slog` 写自己的消息，你的代码用同一个 logger。在 `
 - 渲染产生的 `WARN` 和 `ERROR` 行（`tifa: ssr:`）：调用 `Intl` 时没有给 locale（见[`tifa dev` 里的警告](../pages-and-data/server-render.zh-CN.md#warnings-in-tifa-dev)），以及某个 VM 被替换了（带原因），是 `WARN`。某个 VM 的垃圾回收失败，或者 VM 没能替换，是 `ERROR`。
 - 关于 HTTPS 的 `WARN` 和 `INFO` 行：拿到或加载了证书（`domain`、`valid_until`），证书还没有，以及 HTTPS 监听在回环地址上。
 - `INFO` `tifa: listening on <address>`。它在 `OnStart` 返回之后才写，所以在 `OnStart` 里设置的 handler 能收到它。在 `tifa dev` 下，应用不打印这一行。
+- `INFO` `request`，每个路由请求一行，见[请求行](#the-request-line)。
 - 一次性的 `INFO` 提示：会话放在内存里，`sitemap.xml` 只列出没有参数的页面，以及 `content/` 里的某个页面发布了。
 
 关于请求的行使用 `Context` 形式，所以读取请求 context 的 handler 能看到它。
@@ -71,50 +72,35 @@ func OnStart(ctx context.Context) error {
 
 `slog.NewTextHandler` 写 `key=value` 的行，适合在终端里看。不调用 `SetDefault` 时，日志以文本形式写到 stderr，级别是 `INFO` 及以上。想在程序运行时改级别，就保留一个 `slog.LevelVar`，把 `&slog.HandlerOptions{Level: &levelVar}` 传给 handler，再在你自己的代码里调用 `levelVar.Set(...)`。
 
-## 记录每个请求 {#logging-each-request}
+## 请求行 {#the-request-line}
 
-构建出的程序没有请求日志（`tifa dev` 有它自己的行，见[日志](../build-and-deploy/dev-errors.zh-CN.md#log)）。在 `OnStart` 里用 `tifa.SetHTTPHandler` 给应用包一层（见[钩子](../pages-and-data/hooks.zh-CN.md#setting-up-in-onstart)）。这一层给请求计时，并在应用答完之后从 `r.Pattern` 读出路由模板：
+构建出的程序在应用答完之后，给每个路由请求写一行 `INFO` 日志，走默认的 logger，带着请求的 context。它是 `request`，字段如下：
 
-```go
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
-
-func (w *statusWriter) WriteHeader(code int) {
-	w.status = code
-	w.ResponseWriter.WriteHeader(code)
-}
-
-// Unwrap lets http.ResponseController reach Flush, SetWriteDeadline and Hijack below.
-func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-func logRequests(app http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
-			app.ServeHTTP(w, r) // bundle files: no line
-			return
-		}
-		start := time.Now()
-		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-		app.ServeHTTP(sw, r)
-		slog.InfoContext(r.Context(), "request",
-			"method", r.Method, "route", r.Pattern, "status", sw.status, "duration", time.Since(start))
-	})
-}
+```text
+time=2026-11-30T09:14:02.511Z level=INFO msg=request method=GET route=/projects/{projectId} status=200 duration=4.2ms bytes=18344
 ```
 
-然后在 `OnStart` 里写 `tifa.SetHTTPHandler(logRequests)`。
+- `method` 是 HTTP 方法。
+- `route` 是路由模板，比如 `/projects/{projectId}`，不是 URL，所以同一个页面的行会聚在一起，也不带 ID 和查询参数。没有路由匹配时（404），它是 URL 的路径。
+- `status` 是应用写下的状态。连接在应答之前就断了时是 `0`。
+- `duration` 是从请求开始到应答结束的时间。
+- `bytes` 是应用写出的响应体大小，压缩之前的。
 
-- `route` 是模板，比如 `/projects/{projectId}`，不是 URL，所以同一个页面的行会聚在一起，也不带 ID。没有路由匹配时它是空的：匹配不上的 URL（404）和 `public` 文件夹里的文件都是这样。想要路径，就把 `r.URL.Path` 加进这一行。
-- 客户端导航用 `_tifa` 查询参数请求它的数据，`.p` 标记预加载。它们各自是一个请求，各有一行，所以行数不等于页面浏览数（见[钩子](../pages-and-data/hooks.zh-CN.md#setting-up-in-onstart)）。
-- `/assets/` 下的文件是浏览器的 bundle，示例跳过了它们。`public` 文件夹里的文件没有前缀可以区分，所以它们会有一行。
-- 流，比如 server-sent events，在结束时才记一行，耗时是整个流的时间（见[流式输出](streaming.zh-CN.md)）。流式输出通过 `http.ResponseController` 刷新，它靠 `Unwrap` 方法找到 `Flush`。没有 `Unwrap`，这一层就会把流憋住。
-- 状态是应用写下的那个。被拒绝的跨站写请求的 403，这一层也能看到。
+不是路由的请求没有这一行，和 Phoenix、Rails 在生产环境里不记静态文件一样：`/assets/` 下的浏览器包文件、`public` 文件夹里的文件、内置的 `/healthz` 和 `robots.txt`、浏览器自己对会话的检查，以及被 Tifa 用 403 拒绝的跨站写请求（它有自己的 `WARN` 行）。客户端导航用 `_tifa` 查询参数请求它的数据，`.p` 标记预加载。它们各自是一个请求，各有一行，所以行数不等于页面浏览数（见[钩子](../pages-and-data/hooks.zh-CN.md#setting-up-in-onstart)）。流，比如 server-sent events，在结束时才记一行，耗时是整个流的时间（见[流式输出](streaming.zh-CN.md)）。
+
+在 `tifa dev` 下，应用写的是它自己的行，带 URL 和渲染记忆做了什么（见[日志](../build-and-deploy/dev-errors.zh-CN.md#log)）。
+
+### 改这一行 {#changing-the-line}
+
+这一行走 `slog.Default()`，所以在 `OnStart` 里调用 `slog.SetDefault` 就能设它的格式和去向，和 Tifa 的其他消息一样（见[格式和级别](#format-and-level)）。会从请求的 context 里取字段的 handler，比如请求 ID，也会把它加到这一行上。想丢掉或改写这一行，就在你的 handler 里按 `msg == "request"` 过滤。想要别的字段，比如路径或用户，就在 `OnStart` 里用 `tifa.SetHTTPHandler` 给应用包一层（见[钩子](../pages-and-data/hooks.zh-CN.md#setting-up-in-onstart)），在应用答完之后用方法和 `r.Pattern` 自己写一行。
+
+### 关掉它 {#turning-it-off}
+
+请求特别多的应用可能不想给每个请求记一行。在 `tifa.yaml` 里把 `server.request_log` 设为 `false`，或者用 `--server-request-log=false` 或 `SERVER_REQUEST_LOG=false`。这样程序就不记请求行，其他消息照旧。
 
 ## 日志去哪了 {#where-the-logs-go}
 
 - **`tifa dev`**：终端。用 `--background` 时，所有输出进 `.tifa/dev.log`：用 `go tool tifa dev logs` 读，加 `-f` 跟随（见[日志](../build-and-deploy/dev-scripts.zh-CN.md#logs)）。
 - **用 `tifa deploy` 设置的服务器**：stdout 和 stderr 进 systemd 的 journal。`go tool tifa deploy logs` 打印最后 100 行，`-n 500` 看更多，`-f` 看新的行。在服务器上，以用户 `tifa` 身份运行 `journalctl --user -u tifa-<app>` 效果一样（见[日志、状态和移除](../build-and-deploy/deploy-operate.zh-CN.md#logs-status-and-remove)）。
-- **服务器保留多久**：这取决于服务器的 journald 配置，不归 Tifa 管。限制写在 `/etc/systemd/journald.conf` 里，比如 `SystemMaxUse` 管能用多少磁盘，`MaxRetentionSec` 管保留多久。`journalctl --disk-usage` 显示它现在占了多少。只放在内存里的 journal（`Storage=volatile`）在服务器重启后就没了。
+- **服务器保留多久**：这取决于服务器的 journald 配置，不归 Tifa 管。什么都不改时，journald 在 `/var/log/journal` 存在（比如 Ubuntu）时把日志存在磁盘上，不存在时存在内存里（`Storage=auto`），服务器重启后就没了。两种情况它都会自己设限：管磁盘用量的 `SystemMaxUse` 默认是文件系统的 10%，最多 4 GB，`SystemKeepFree` 默认让文件系统留出 15% 空闲，也最多 4 GB。两者取较小的，满了就删最旧的文件。管保留时间的 `MaxRetentionSec` 默认是关的，所以最旧一行有多旧，取决于应用写得多不多。`journalctl --disk-usage` 显示它现在占了多少。想少留一些，或者按时间留，就加一个文件，比如 `/etc/systemd/journald.conf.d/tifa.conf`，写 `[Journal]` 和 `SystemMaxUse=500M` 或 `MaxRetentionSec=2week`，再运行 `sudo systemctl restart systemd-journald`。`sudo journalctl --vacuum-time=2weeks` 会一次性清掉更早的。journal 属于整台服务器，所以 `tifa deploy` 不动它。
 - **容器**：stdout 和 stderr。容器的运行时，比如 Docker 或 Kubernetes，会收集它们。把日志写到 stdout，就像[格式和级别](#format-and-level)的示例那样，不要写进容器里的文件。

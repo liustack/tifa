@@ -289,8 +289,12 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request, pattern string, p
 	tw := &writer{ResponseWriter: w, plain: !s.cfg.Compress, writeTimeout: s.cfg.WriteTimeout}
 	// Deferred first, so it runs last, after a failure was written.
 	defer tw.endStream()
-	if s.devErrors != nil && pattern != sessionPath {
+	switch {
+	case pattern == sessionPath:
+	case s.devErrors != nil:
 		defer s.logDevRequest(tw, r, pattern, time.Now())
+	case s.cfg.RequestLog:
+		defer s.logRequest(tw, r, pattern, time.Now())
 	}
 	// The same template as c.Pattern(), for a middleware of tifa.SetHTTPHandler that reads it from
 	// the request it passed on. ServeMux sets its own spelling, such as /{$} for the home page.
@@ -595,9 +599,11 @@ const defaultCacheControl = "private, no-cache"
 type writer struct {
 	http.ResponseWriter
 	wrote bool
-	// status is the first final status the app wrote, 0 before it wrote one. Only tifa dev reads it.
+	// status is the first final status the app wrote, 0 before it wrote one. The request log reads it.
 	status int
-	plain  bool // server.compress is off: No-Gzip-Compression goes, as gzhttp removes it when it is on
+	// bytes is what the app wrote of the body, before compression.
+	bytes int64
+	plain bool // server.compress is off: No-Gzip-Compression goes, as gzhttp removes it when it is on
 	// noStore reports that the answer sets the session cookie or answers a failed session store: it
 	// goes out as no-store, without validators.
 	noStore func() bool
@@ -675,6 +681,7 @@ func (w *writer) Write(b []byte) (n int, err error) {
 	err = w.timed(func() error {
 		w.commit(true, func() bool {
 			n, err = w.ResponseWriter.Write(b)
+			w.bytes += int64(n)
 			return err == nil || n > 0
 		})
 		return err
@@ -689,6 +696,7 @@ func (w *writer) WriteString(s string) (n int, err error) {
 	err = w.timed(func() error {
 		w.commit(true, func() bool {
 			n, err = io.WriteString(w.ResponseWriter, s)
+			w.bytes += int64(n)
 			return err == nil || n > 0
 		})
 		return err

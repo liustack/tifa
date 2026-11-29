@@ -77,7 +77,10 @@ func testApp() App {
 
 func newAppServer(t *testing.T, app App) *server {
 	t.Helper()
-	s := newServer(config.Default(), app.Hooks)
+	cfg := config.Default()
+	// Tests that read the log look for the lines they are about: the line of each request stays out.
+	cfg.Server.RequestLog = false
+	s := newServer(cfg, app.Hooks)
 	t.Cleanup(s.close)
 	s.setI18n(app.I18n)
 	s.setSite(app.SiteURL)

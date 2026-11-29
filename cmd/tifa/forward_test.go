@@ -143,6 +143,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Setenv(tifaHomeEnv, filepath.Join(home, ".tifa"))
+	// A deploy on a developer machine prepares the server by itself, and in CI it stops. The
+	// tests run as in CI: a test of the machine sets CI empty.
+	os.Setenv("CI", "1")
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)

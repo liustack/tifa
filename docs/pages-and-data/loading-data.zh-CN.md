@@ -2,7 +2,7 @@
 summary: 'route.go 里的 Load、page.tsx 里的数据、route.gen、tifa.HTML、Load 怎样使用 Ctx，以及那里的 c.Request() 含有什么'
 audience: app
 order: 3
-translatedFrom: 796985df41b7
+translatedFrom: 360d00e8000e
 read_when:
   - '编写页面的 `Load`，或者页面的 route.go'
   - '编写 page.tsx，或者使用 `./route.gen` 导出的东西'
@@ -217,4 +217,4 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 }
 ```
 
-要给每个请求记下状态和耗时，见[记录每个请求](../guides/logs.zh-CN.md#logging-each-request)。
+程序会给每个请求记下状态和耗时，见[请求行](../guides/logs.zh-CN.md#the-request-line)。

@@ -109,6 +109,8 @@ type Server struct {
 	// Compress sends text answers with gzip or zstd to clients that accept them, and the
 	// browser bundle as the files tifa build compressed.
 	Compress bool
+	// RequestLog writes one INFO line for each request of a route, through slog.
+	RequestLog bool
 
 	// HTTPS is on when TLSDomains or TLSCert is set, see HTTPS and CheckHTTPS. TLSDomains get
 	// certificates from the ACME server at TLSCA (Let's Encrypt), kept in the folder TLSCache.
@@ -282,7 +284,7 @@ func Default() Config {
 	return Config{
 		Build:   Build{Public: "public", I18nextCache: true},
 		I18n:    I18n{Prefix: "off"},
-		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
+		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, RequestLog: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
 		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize},
 		Cache:   Cache{SMaxage: time.Minute},
 		Session: Session{Cookie: DefaultSessionCookie, MaxAge: 30 * 24 * time.Hour, MemoryLimit: 64 << 20},
@@ -328,6 +330,7 @@ func fields(c *Config) []field {
 		{"server.write_timeout", "Time from the end of a request header to the end of the answer", durationValue{&c.Server.WriteTimeout}},
 		{"server.shutdown_timeout", "Time allowed for in-flight requests, and then for OnShutdown, after a stop signal", durationValue{&c.Server.ShutdownTimeout}},
 		{"server.compress", "Compress text answers and send the compressed browser bundle", boolValue{&c.Server.Compress}},
+		{"server.request_log", "Log one line for each request of a route, with its route, status, time and bytes. Files of the bundle and of public/, the built-in health check and robots.txt get none", boolValue{&c.Server.RequestLog}},
 		{"server.tls_domains", "Serve HTTPS with Let's Encrypt certificates for these comma-separated domains", domainsValue{&c.Server.TLSDomains}},
 		{"server.tls_email", "Contact address given to Let's Encrypt, optional", optionalValue{&c.Server.TLSEmail}},
 		{"server.tls_cache", "Folder that keeps the certificates of tls_domains across restarts", optionalValue{&c.Server.TLSCache}},
