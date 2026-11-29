@@ -188,7 +188,7 @@ deploy:
   release_command: migrate
 ```
 
-`migrate` is the command that `tifa new` writes into `hooks.go`. It runs the same migrations as `OpenDB`, and does nothing when the database file is not there yet, since the service makes it, or restores it with `db.backup`, at its first start. Any [command of the app](../guides/commands.md) works, with its arguments.
+`migrate` is the command that `tifa new` writes into `db.go` and adds in `OnCommand` of `app/hooks.go`. It runs the same migrations as `OpenDB`, and does nothing when the database file is not there yet, since the service makes it, or restores it with `db.backup`, at its first start. Any [command of the app](../guides/commands.md) works, with its arguments.
 
 Once per deploy, after the upload and before `current` points at the new release:
 

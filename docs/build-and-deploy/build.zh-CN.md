@@ -2,7 +2,7 @@
 summary: '用 `tifa build` 构建程序：各个步骤、语言、调试信息、为另一个系统构建、要附上的声明、go.mod'
 audience: app
 order: 8
-translatedFrom: b0cbd3b63ee3
+translatedFrom: dd0842972bf6
 read_when:
   - '修改 internal/codegen、cmd/tifa 里的 build 命令，或者 server.Main'
   - '把构建好的程序交给别人，核对要附上哪些声明'
@@ -19,7 +19,7 @@ read_when:
 tifa build [--dir app-root] [-o output-path]
 ```
 
-1. 对 `app/` 和根目录的 `hooks.go` 做静态分析。如果违反了某条约定，它会为每个问题打印 `file:line: reason`，然后退出。
+1. 对 `app/`（包括 `app/hooks.go`）和根包做静态分析。如果违反了某条约定，它会为每个问题打印 `file:line: reason`，然后退出。
 2. 把生成的代码写进 `.tifa/`。只重写内容有变化的文件，不再生成的文件会被删除。
 3. 用应用自己的 Vite 打包，它在 Node 上运行，输出写进 `.tifa/dist/`。见[前端输出](../reference/build-output.zh-CN.md#frontend-output)。Tifa 在整个构建过程中只运行一个 Node 进程，不管 shell 里怎么设置，都使用 `NODE_ENV=production`，所以构建总是使用 React 的生产版本。它还为第 2 步用 Vite 的解析器读取 `page.tsx` 和 `layout.tsx` 的导出。没有页面的应用不用 Node 就能构建，除非它的内容集合里有条目（见[内容](../pages-and-data/content.zh-CN.md#markdown-to-html)）。可执行文件从不需要 Node。
 4. 运行 `CGO_ENABLED=0 go build -o <output> -trimpath -ldflags=-w ./.tifa`。默认输出是 `bin/<模块路径的最后一段>`，不算 `/v2` 这样的主版本后缀，在为 Windows 构建时（环境里的 `GOOS`，见下文）加上 `.exe`。为任何其他系统构建时写不带后缀的名字，`-o` 按给定的值使用。生成的 main 用 `//go:embed all:dist` 把 `.tifa/dist/` 嵌入可执行文件。`-trimpath` 和 `-w` 省去构建机器上的文件夹路径和调试信息，见下文的「调试信息」。

@@ -2,7 +2,7 @@
 summary: 'Tifa 里的 i18next：`tifa/i18n` 适配器，以及 Vite 插件在 SSR 包里给 i18next 加的缓存'
 audience: app
 order: 15
-translatedFrom: d26498328712
+translatedFrom: af4ebfebaf6b
 read_when:
   - '用 `tifa/i18n` 使用 i18next，或者关掉 `build.i18next_cache`'
 ---
@@ -36,10 +36,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 }
 ```
 
-格式化器放在 [setup.ts](../pages-and-data/hooks.zh-CN.md#setupts) 的顶层，它在服务器和浏览器的第一次渲染之前运行。格式化器会拿到语言作为 `lng`，所以一个就够所有的语言用：
+格式化器放在 [app/setup.ts](../pages-and-data/hooks.zh-CN.md#setupts) 的顶层，它在服务器和浏览器的第一次渲染之前运行。格式化器会拿到语言作为 `lng`，所以一个就够所有的语言用：
 
 ```ts
-// setup.ts
+// app/setup.ts
 import { i18n } from 'tifa/i18n'
 
 i18n.services.formatter?.addCached('currency', (lng, options) => {
@@ -52,7 +52,7 @@ i18n.services.formatter?.addCached('currency', (lng, options) => {
 | --- | --- |
 | `I18nProvider` | 给它的子元素提供这个实例，使用 `useLanguage()` 的语言 |
 | `useTranslation`, `Trans` | react-i18next 的那两个，原样不变 |
-| `i18n` | 这个实例。用于 `setup.ts` 里的格式化器，以及组件之外的代码，比如页面标题：`i18n.getFixedT(language, 'store')('cart.title')` |
+| `i18n` | 这个实例。用于 `app/setup.ts` 里的格式化器，以及组件之外的代码，比如页面标题：`i18n.getFixedT(language, 'store')('cart.title')` |
 
 这个实例有每种语言的字符串，`fallbackLng: false`，`load: 'currentOnly'`（en-US 从不取 en 的字符串），`initAsync: false`（`init` 返回时它就准备好了，所以第一次渲染就有每个字符串）和 `interpolation.escapeValue: false`（React 会转义）。没有字符串的键给出键本身，和 i18next 一样。某个区域在某种语言里没有字符串，就是没有。`I18nProvider` 在服务端渲染之前把实例切换到页面的语言。在浏览器里，一个文档只有一种语言，因为另一种语言的页面是另一个文档，所以它只切换一次。
 
@@ -74,6 +74,6 @@ i18n.services.formatter?.addCached('currency', (lng, options) => {
 
 这样的应用的页面，可能会显示改动之前的文本，或另一个请求得到的文本，直到缓存因为别的原因清空。
 
-在商店上，它使用适配器的那一个实例，并在 `setup.ts` 里给它自己的钱和日期的格式化器，十个店面页面的渲染耗时是原来的 0.778，HTML 相同。用 i18next 的其他方式收益更小，而每个请求用 `cloneInstance` 做一个实例的应用没有收益。测量结果见 [i18next 缓存](../internals/ssr-bundle-rewrites.md#the-i18next-cache)。
+在商店上，它使用适配器的那一个实例，并在 `app/setup.ts` 里给它自己的钱和日期的格式化器，十个店面页面的渲染耗时是原来的 0.778，HTML 相同。用 i18next 的其他方式收益更小，而每个请求用 `cloneInstance` 做一个实例的应用没有收益。测量结果见 [i18next 缓存](../internals/ssr-bundle-rewrites.md#the-i18next-cache)。
 
 插件认识 i18next 25.5 到 27.0 的代码。对于其他版本，或某个版本改动了缓存所需要的代码时，构建会打印警告，包就是没有缓存的那个。用 `build.i18next_cache: false` 构建这样的应用，就没有这条警告。

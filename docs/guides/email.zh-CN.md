@@ -2,7 +2,7 @@
 summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、后台任务、同一个事务'
 audience: app
 order: 5
-translatedFrom: 12788c5ad17b
+translatedFrom: bbaeae985bdf
 read_when:
   - '从 Tifa 应用发欢迎邮件、收据、密码重置或其他任何邮件'
   - '添加 SMTP 设置，或者不让 SMTP 密码出现在代码里'
@@ -62,7 +62,7 @@ MAIL_FROM=notes@example.com
 - **不要把密码放进代码。** `tifa.Secret` 没有默认值，程序也拒绝把它作为命令行参数，因为那会出现在进程列表里。请用环境变量，或工作目录里的 `.env` 文件（[.env](../build-and-deploy/config.zh-CN.md#env)）。`tifa.yaml` 只放 Tifa 自己的设置，所以它不是放密码的地方。`./myapp config` 会说明密码来自哪里，并且不显示它。
 - **`smtp.host` 为空时什么也不发。** 邮件连同它的文字一起写进日志。在 `tifa dev` 下和第一次部署时，这正是你想要的，但不要在生产环境里一直这样，因为重置链接会留在日志里。
 - **用邮件服务商的 SMTP 服务**，并从你拥有的域名下的地址发送，按服务商告诉你的设置 SPF 和 DKIM 记录。从小 VPS 直接发出的邮件常常进垃圾箱，有些主机还会封锁出站的 25 端口。服务商接受 587 端口（`starttls`）或 465 端口（`tls`）。
-- 错误的 `smtp.tls` 应该让应用在启动时就停下，而不是等到第一封邮件。`OnStart` 调用 `clientOptions`（见下文）并返回它的错误。
+- 错误的 `smtp.tls` 应该让应用在启动时就停下，而不是等到第一封邮件。`OnStart` 调用 `ClientOptions`（见下文）并返回它的错误。
 
 ## mail.go {#mailgo}
 
@@ -107,8 +107,8 @@ func QueueMail(ctx context.Context, db jobs.Execer, m Mail) error {
 	return jobs.Enqueue(ctx, db, "mail", m)
 }
 
-// mailJob is the handler of the "mail" job. An error makes the job try again later.
-func mailJob(ctx context.Context, payload []byte) error {
+// MailJob is the handler of the "mail" job. An error makes the job try again later.
+func MailJob(ctx context.Context, payload []byte) error {
 	var m Mail
 	if err := json.Unmarshal(payload, &m); err != nil {
 		return err
@@ -131,7 +131,7 @@ func sendSMTP(ctx context.Context, m Mail) error {
 	msg.Subject(m.Subject)
 	msg.SetBodyString(mail.TypeTextPlain, m.Text)
 
-	opts, err := clientOptions()
+	opts, err := ClientOptions()
 	if err != nil {
 		return err
 	}
@@ -142,9 +142,9 @@ func sendSMTP(ctx context.Context, m Mail) error {
 	return c.DialAndSendWithContext(ctx, msg)
 }
 
-// clientOptions turns the options into the options of the SMTP client. OnStart calls it too, so
+// ClientOptions turns the options into the options of the SMTP client. OnStart calls it too, so
 // a wrong value stops the app at start and not at the first mail.
-func clientOptions() ([]mail.Option, error) {
+func ClientOptions() ([]mail.Option, error) {
 	opts := []mail.Option{mail.WithPort(SMTPPort), mail.WithTimeout(20 * time.Second)}
 	switch SMTPTLS {
 	case "starttls":
@@ -164,15 +164,15 @@ func clientOptions() ([]mail.Option, error) {
 ```
 
 ```go
-// hooks.go, at the start of OnStart
-if _, err := clientOptions(); err != nil {
+// app/hooks.go, at the start of OnStart
+if _, err := notes.ClientOptions(); err != nil {
 	return err
 }
 ```
 
 ```go
-// worker.go, in startBackground
-jobs.Handle("mail", mailJob)
+// app/worker.go, in startBackground
+jobs.Handle("mail", notes.MailJob)
 ```
 
 其中的取舍：

@@ -130,12 +130,29 @@ type user struct {
 	hash  string
 }
 
-// users stands in for the database. OnStart fills it.
+// users stands in for the database. OpenUsers fills it.
 var users []user
 
 // dummyHash is checked when the e-mail is unknown, so that a wrong e-mail takes as long as a wrong
 // password and the answer does not tell which one was wrong.
 var dummyHash string
+
+// A demo account for this example. A real app has a registration page and a database.
+const (
+	DemoEmail    = "ada@example.com"
+	DemoPassword = "correct horse battery"
+)
+
+// OpenUsers fills users with the demo account. OnStart in app/hooks.go calls it.
+func OpenUsers() error {
+	hash, err := HashPassword(DemoPassword)
+	if err != nil {
+		return err
+	}
+	users = []user{{id: 1, email: DemoEmail, name: "Ada", hash: hash}}
+	dummyHash, err = HashPassword("not a password anyone has")
+	return err
+}
 
 var (
 	// ErrWrongLogin is the one answer for an unknown e-mail and a wrong password.
@@ -306,44 +323,32 @@ The `Layout` function of the root Layout runs for every URL, the 404 page and th
 
 ## The hooks
 
-`hooks.go`:
+`app/hooks.go`:
 
 ```go
-package signin
+package app
 
 import (
 	"context"
 	"strings"
 
 	"github.com/liustack/tifa"
+
+	"signin"
 )
 
-// A demo account for this example. A real app has a registration page and a database.
-const (
-	DemoEmail    = "ada@example.com"
-	DemoPassword = "correct horse battery"
-)
-
-func OnStart(context.Context) error {
-	hash, err := HashPassword(DemoPassword)
-	if err != nil {
-		return err
-	}
-	users = []user{{id: 1, email: DemoEmail, name: "Ada", hash: hash}}
-	dummyHash, err = HashPassword("not a password anyone has")
-	return err
-}
+func OnStart(context.Context) error { return signin.OpenUsers() }
 
 // OnRequest keeps visitors who are not signed in out of /account and sends them to the sign-in
 // page, which sends them back afterwards. It runs for page loads and for the data requests of
 // link clicks alike.
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
-	if route := c.Pattern(); (route == "/account" || strings.HasPrefix(route, "/account/")) && tifa.Session[Session](c) == nil {
+	if route := c.Pattern(); (route == "/account" || strings.HasPrefix(route, "/account/")) && tifa.Session[signin.Session](c) == nil {
 		path := c.Path()
 		if query := c.Request().URL.RawQuery; query != "" {
 			path += "?" + query
 		}
-		return SignInRedirect(path)
+		return signin.SignInRedirect(path)
 	}
 	return next(c)
 }
@@ -704,7 +709,6 @@ function Account() {
 package login
 
 import (
-	"context"
 	"errors"
 	"net/http/httptest"
 	"testing"
@@ -716,7 +720,7 @@ import (
 )
 
 func TestSignIn(t *testing.T) {
-	if err := signin.OnStart(context.Background()); err != nil {
+	if err := signin.OpenUsers(); err != nil {
 		t.Fatal(err)
 	}
 	c, rec := tifatest.NewCtx(t, httptest.NewRequest("POST", "/login", nil))

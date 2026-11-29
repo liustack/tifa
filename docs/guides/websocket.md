@@ -97,10 +97,12 @@ func GET(c *tifa.Ctx) error {
 The handshake is a request like any other: `OnRequest` runs for it, and `tifa.Session` reads the cookie. So the guard of [Sign in and sign out](sign-in.md#the-hooks) covers the endpoint, as the one below does. `app/ws` is turned away with a 401 before the handler runs:
 
 ```go
+// app/hooks.go imports the root package example.com/ws.
+
 // OnRequest keeps visitors who are not signed in away from /ws. It runs for the handshake, which
 // is an ordinary GET.
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
-	if c.Pattern() == "/ws" && tifa.Session[Session](c) == nil {
+	if c.Pattern() == "/ws" && tifa.Session[ws.Session](c) == nil {
 		return tifa.Error{Status: 401, Message: "Sign in first."}
 	}
 	return next(c)

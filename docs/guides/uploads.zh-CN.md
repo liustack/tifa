@@ -2,7 +2,7 @@
 summary: '怎样让访客在 Tifa 应用里上传文件：文件输入、请求体上限、类型检查、存放位置、测试'
 audience: app
 order: 4
-translatedFrom: b3b91f476075
+translatedFrom: 4161b95e7ee2
 read_when:
   - '添加文件上传，比如图片、头像或附件'
   - '上传失败，返回 400、408、413、415 或 422，或者处理函数看不到文件'
@@ -28,7 +28,7 @@ POST、PUT 或 PATCH 处理函数的输入里，类型为 `*multipart.FileHeader
 根包里的 `options.go`：
 
 ```go
-// Package uploads is the root package of the app: its options and hooks.
+// Package uploads is the root package of the app: what the whole app shares.
 package uploads
 
 import "github.com/liustack/tifa"
@@ -41,10 +41,11 @@ var (
 )
 ```
 
-它们同时也是命令行参数 `--upload-limit`、环境变量 `UPLOAD_LIMIT` 等等，和每个 [应用的选项](../build-and-deploy/config.zh-CN.md#options-of-the-app) 一样。`4MiB` 和 `4<<20` 是一个意思。`hooks.go` 在应用启动时创建这个文件夹：
+它们同时也是命令行参数 `--upload-limit`、环境变量 `UPLOAD_LIMIT` 等等，和每个 [应用的选项](../build-and-deploy/config.zh-CN.md#options-of-the-app) 一样。`4MiB` 和 `4<<20` 是一个意思。`app/hooks.go` 在应用启动时创建这个文件夹：
 
 ```go
-package uploads
+// app/hooks.go
+package app
 
 import (
 	"context"
@@ -52,21 +53,23 @@ import (
 	"time"
 
 	"github.com/liustack/tifa"
+
+	"uploads"
 )
 
 func OnStart(context.Context) error {
-	return os.MkdirAll(UploadDir, 0o755)
+	return os.MkdirAll(uploads.UploadDir, 0o755)
 }
 ```
 
-每个请求体都限制在 `server.body_limit`，默认 1 MiB，每个请求有 `server.read_timeout` 的 10 秒来送达。只对上传路由把两者调高，让其他路由保持小的值。`hooks.go` 里的 `OnRequest` 来做这件事，只针对这个路由的 POST：
+每个请求体都限制在 `server.body_limit`，默认 1 MiB，每个请求有 `server.read_timeout` 的 10 秒来送达。只对上传路由把两者调高，让其他路由保持小的值。`app/hooks.go` 里的 `OnRequest` 来做这件事，只针对这个路由的 POST：
 
 ```go
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 	if c.Request().Method == "POST" && c.Pattern() == "/photos" {
 		// The requests of this route may be as large as upload.limit. The other routes keep
 		// server.body_limit.
-		if err := c.SetBodyLimit(int64(UploadLimit)); err != nil {
+		if err := c.SetBodyLimit(int64(uploads.UploadLimit)); err != nil {
 			return err
 		}
 		// A phone on a slow line needs time to send a large picture.
@@ -87,7 +90,7 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 
 表单用 Go 的 `mime/multipart` 的预算来解析。最多 32 MiB 的文件内容留在内存里，文本字段以及各部分的名字和头，与它共用约 42 MiB 的一份预算。放不下的文件会进入临时文件，Tifa 在请求结束时把它删掉。请求体上限比这个高也没问题：多出来的部分进磁盘。
 
-这份预算不是峰值。最终落在磁盘上的文件，先要读进一个最多 32 MiB 的缓冲区，它随着填充而增长，所以一个大文件在一瞬间可能占到约 64 MiB，每个同时进行的上传都要占它自己的一份。在内存很少的机器上，只让少数几个上传同时读它们的表单。把下面的内容加到 `hooks.go`，等待的部分加进上面的 `OnRequest`：
+这份预算不是峰值。最终落在磁盘上的文件，先要读进一个最多 32 MiB 的缓冲区，它随着填充而增长，所以一个大文件在一瞬间可能占到约 64 MiB，每个同时进行的上传都要占它自己的一份。在内存很少的机器上，只让少数几个上传同时读它们的表单。把下面的内容加到 `app/hooks.go`，等待的部分加进上面的 `OnRequest`：
 
 ```go
 // parsing lets two uploads read their form at a time. The others wait here, before their body is

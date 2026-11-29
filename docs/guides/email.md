@@ -61,7 +61,7 @@ MAIL_FROM=notes@example.com
 - **Keep the password out of the code.** `tifa.Secret` has no default, and the program refuses it as a flag, which shows in the process list. Use the environment or the `.env` file of the working folder ([.env](../build-and-deploy/config.md#env)). `tifa.yaml` holds only settings of Tifa, so it is not a place for it. `./myapp config` says where the password came from and leaves it out.
 - **An empty `smtp.host` sends nothing.** The mail is written to the log with its text. That is what you want under `tifa dev` and in a first deploy, but do not leave it on in production, since a reset link would sit in the log.
 - **Use the SMTP service of a mail provider** and send from an address on a domain you own, with the SPF and DKIM records the provider tells you to set. Mail sent straight from a small VPS often lands in spam, and some hosts block outgoing port 25. Providers take port 587 (`starttls`) or 465 (`tls`).
-- A wrong `smtp.tls` should stop the app at start, not at the first mail. `OnStart` calls `clientOptions` (below) and returns its error.
+- A wrong `smtp.tls` should stop the app at start, not at the first mail. `OnStart` calls `ClientOptions` (below) and returns its error.
 
 ## mail.go
 
@@ -106,8 +106,8 @@ func QueueMail(ctx context.Context, db jobs.Execer, m Mail) error {
 	return jobs.Enqueue(ctx, db, "mail", m)
 }
 
-// mailJob is the handler of the "mail" job. An error makes the job try again later.
-func mailJob(ctx context.Context, payload []byte) error {
+// MailJob is the handler of the "mail" job. An error makes the job try again later.
+func MailJob(ctx context.Context, payload []byte) error {
 	var m Mail
 	if err := json.Unmarshal(payload, &m); err != nil {
 		return err
@@ -130,7 +130,7 @@ func sendSMTP(ctx context.Context, m Mail) error {
 	msg.Subject(m.Subject)
 	msg.SetBodyString(mail.TypeTextPlain, m.Text)
 
-	opts, err := clientOptions()
+	opts, err := ClientOptions()
 	if err != nil {
 		return err
 	}
@@ -141,9 +141,9 @@ func sendSMTP(ctx context.Context, m Mail) error {
 	return c.DialAndSendWithContext(ctx, msg)
 }
 
-// clientOptions turns the options into the options of the SMTP client. OnStart calls it too, so
+// ClientOptions turns the options into the options of the SMTP client. OnStart calls it too, so
 // a wrong value stops the app at start and not at the first mail.
-func clientOptions() ([]mail.Option, error) {
+func ClientOptions() ([]mail.Option, error) {
 	opts := []mail.Option{mail.WithPort(SMTPPort), mail.WithTimeout(20 * time.Second)}
 	switch SMTPTLS {
 	case "starttls":
@@ -163,15 +163,15 @@ func clientOptions() ([]mail.Option, error) {
 ```
 
 ```go
-// hooks.go, at the start of OnStart
-if _, err := clientOptions(); err != nil {
+// app/hooks.go, at the start of OnStart
+if _, err := notes.ClientOptions(); err != nil {
 	return err
 }
 ```
 
 ```go
-// worker.go, in startBackground
-jobs.Handle("mail", mailJob)
+// app/worker.go, in startBackground
+jobs.Handle("mail", notes.MailJob)
 ```
 
 Decisions in it:

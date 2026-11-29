@@ -1,8 +1,8 @@
 ---
-summary: '用 hooks.go 里的 OnCommand 给应用的程序加命令，比如填入示例数据、把用户设为管理员，并在本机、在测试里用 tifatest.Command、在服务器上用 tifa deploy run 运行它们'
+summary: '用 app/hooks.go 里的 OnCommand 给应用的程序加命令，比如填入示例数据、把用户设为管理员，并在本机、在测试里用 tifatest.Command、在服务器上用 tifa deploy run 运行它们'
 audience: app
 order: 19
-translatedFrom: 0f1097c97642
+translatedFrom: 3cada6f65b28
 read_when:
   - '给应用的程序加一个命令，比如往数据库里填示例数据，或者把一个用户设为管理员'
   - '在服务器上手动或由 agent 改一次数据'
@@ -19,23 +19,27 @@ read_when:
 
 ## 加一个命令 {#add-a-command}
 
-`hooks.go` 里的 `OnCommand` 拿到程序的根命令，把应用的命令加上去。`tifa new` 建的应用已经有一个命令 `migrate`，它和 `OpenDB` 一样运行迁移（见[启动时还是切换前](database.zh-CN.md#at-start-or-before-the-switch)）。把你的命令加在它旁边：
+`app/hooks.go` 里的 `OnCommand` 拿到程序的根命令，把应用的命令加上去。`tifa new` 建的应用已经有一个命令 `migrate`，它和 `OpenDB` 一样运行迁移（见[启动时还是切换前](database.zh-CN.md#at-start-or-before-the-switch)）。把你的命令加在它旁边：
 
 ```go
-// hooks.go
-import "github.com/spf13/cobra"
+// app/hooks.go
+import (
+	"github.com/spf13/cobra"
+
+	"example.com/notes"
+)
 
 // OnCommand adds the commands of the app to its program, next to serve, config and version.
 func OnCommand(root *cobra.Command) {
-	root.AddCommand(migrateCmd(), seedCmd(), promoteCmd())
+	root.AddCommand(notes.MigrateCmd(), seedCmd(), promoteCmd())
 }
 ```
 
 每个命令就是一个普通的 `*cobra.Command`。`seed` 添加示例待办，数量由 `--count` 决定：
 
 ```go
-// seed.go
-package notes
+// app/seed.go
+package app
 
 import (
 	"context"
@@ -43,6 +47,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"example.com/notes"
 )
 
 func seedCmd() *cobra.Command {
@@ -52,7 +58,7 @@ func seedCmd() *cobra.Command {
 		Short: "Add sample todos to the database",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			db, err := OpenDB(DBPath)
+			db, err := notes.OpenDB(notes.DBPath)
 			if err != nil {
 				return err
 			}
@@ -92,14 +98,16 @@ ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
 ```
 
 ```go
-// admin.go
-package notes
+// app/admin.go
+package app
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"example.com/notes"
 )
 
 func promoteCmd() *cobra.Command {
@@ -108,7 +116,7 @@ func promoteCmd() *cobra.Command {
 		Short: "Make a user an admin",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			db, err := OpenDB(DBPath)
+			db, err := notes.OpenDB(notes.DBPath)
 			if err != nil {
 				return err
 			}
@@ -134,7 +142,7 @@ func promoteCmd() *cobra.Command {
 
 - **服务的设置。** 命令运行前，程序会像 `serve` 一样读取 `tifa.yaml`、`-c` 给的文件、运行目录里的 `.env`、环境变量和命令行参数（见[设置从哪里来](../build-and-deploy/config.zh-CN.md#where-settings-come-from)）。`options.go` 里的选项都有值：上面的 `DBPath` 就是 `db.path`，`./bin/notes seed --db-path /tmp/try.db` 会往另一个文件里填数据。设置无效时，程序在命令运行前就停下。
 - **所有设置参数。** 每个命令都接受它们，所以命令自己的参数不能和其中任何一个同名，比如 `--db-path`、`--config` 或 `-c`。同名时程序在启动时就停下，并指出是哪个参数。
-- **没有 `OnStart`，也没有 `OnShutdown`。** 命令不启动服务器，不启动渲染 VM，也不跑服务需要的任何准备工作：没有后台循环，没有 session 存储，没有备份。它自己打开要用的东西，用完自己关，就像上面的 `OpenDB(DBPath)` 和 `defer db.Close()`。`OpenDB` 会跑数据库还没跑过的迁移，和在 `OnStart` 里一样。
+- **没有 `OnStart`，也没有 `OnShutdown`。** 命令不启动服务器，不启动渲染 VM，也不跑服务需要的任何准备工作：没有后台循环，没有 session 存储，没有备份。它自己打开要用的东西，用完自己关，就像上面的 `notes.OpenDB(notes.DBPath)` 和 `defer db.Close()`。`OpenDB` 会跑数据库还没跑过的迁移，和在 `OnStart` 里一样。
 - **按 Ctrl-C 就结束的 context。** 程序收到 SIGINT 或 SIGTERM 时，`cmd.Context()` 就结束了。把它传给每个可能等待的调用，像上面的查询那样，这样 Ctrl-C 能让命令停下。对停不下来的命令，再按一次 Ctrl-C 会立刻结束程序。
 - **错误只打一行。** 命令返回的错误只打印一次，不带用法说明，程序以 1 退出。参数写错或缺参数也是这样打印。`--help` 会打印用法。
 - **自己的名字。** `serve`、`config`、`version`、`help` 和 `completion` 属于程序本身，作为名字和别名都是。应用的命令占用其中一个，或者两个命令同名，程序都会在启动时停下并说明原因。
@@ -160,8 +168,8 @@ go tool tifa build
 `tifatest.Command` 在测试里按程序的方式运行一个命令：`OnCommand`、参数、先加载设置，并把测试的 context 作为 `cmd.Context()`。它返回命令写到 `cmd.OutOrStdout()` 和 `cmd.ErrOrStderr()` 的内容，以及命令返回的错误。它和 `tifatest.Start` 一样接收 `tifaapp.App`（见[测试整个请求](../pages-and-data/testing-apps.zh-CN.md#testing-a-whole-request)），所以测试要放在一个单独的包里：
 
 ```go
-// admin_test.go
-package notes_test
+// app/admin_test.go
+package app_test
 
 import (
 	"path/filepath"

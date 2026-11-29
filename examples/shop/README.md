@@ -41,7 +41,7 @@ The workbench is for the owner, so every page under `/projects` needs a sign-in.
 | --- | --- |
 | `owner@shanhai.example` | `shanhai-demo` |
 
-A visitor who is not signed in is sent to `/login?next=...` by `OnRequest` in `hooks.go`, and goes back to the page they asked for after signing in. The top bar and the sidebar show the name (the Layout data is the same for everyone, and the name comes from the session in the browser) and the top bar has a sign-out button or a link to sign in, with `SignedIn`, `SignedOut` and `useSession` from `tifa/client`. The app never calls `tifa.SetSessionStore`, so sessions live in the memory of the process and a restart signs everyone out. The password is checked against a bcrypt hash in `session.go`, where a real shop would read it from its database.
+A visitor who is not signed in is sent to `/login?next=...` by `OnRequest` in `app/hooks.go`, and goes back to the page they asked for after signing in. The top bar and the sidebar show the name (the Layout data is the same for everyone, and the name comes from the session in the browser) and the top bar has a sign-out button or a link to sign in, with `SignedIn`, `SignedOut` and `useSession` from `tifa/client`. The app never calls `tifa.SetSessionStore`, so sessions live in the memory of the process and a restart signs everyone out. The password is checked against a bcrypt hash in `session.go`, where a real shop would read it from its database.
 
 To look at the workbench without signing in, start the program with `SHOP_OPEN=1`. The comparison with Next.js and TanStack Start and the benchmarks of the pages use it, since they cannot sign in. It lets in the whole workbench, writes such as shipping an order included, so use it only for the comparison and the benchmarks and never set it on a server.
 
@@ -49,13 +49,13 @@ To look at the workbench without signing in, start the program with `SHOP_OPEN=1
 
 ```text
 options.go                     the option shop.open
-setup.ts                       the currency and date formats of the storefront texts, run before the first render in the server and in the browser
-hooks.go                       OnStart sets the sitemap, OnRequest keeps visitors who are not signed in out of the workbench and the metrics, OnError logs unexpected errors
-sitemap.go                     the products, the journal posts and the storefront sections for /sitemap.xml and /llms.txt, without the workbench, the cart and the checkout
 session.go                     the session type, the demo account and the password check
 components/                    shadcn/ui components in ui/ and the hooks they use in hooks/, imported as @/components/...
 public/robots.txt              served at /robots.txt: keeps crawlers out of the search results and the filtered product lists
 app/
+  hooks.go                     OnStart sets the sitemap, OnRequest keeps visitors who are not signed in out of the workbench and the metrics, OnError logs unexpected errors
+  setup.ts                     the currency and date formats of the storefront texts, run before the first render in the server and in the browser
+  sitemap.go                   the products, the journal posts and the storefront sections for /sitemap.xml and /llms.txt, without the workbench, the cart and the checkout
   route.go  layout.tsx         root Layout of the workbench: sidebar, top bar, document shell and site-wide 404, and a GET that redirects / to the first shop
   account.tsx                  who is signed in, in the top bar, and the sign-out button
   login/                       /login: layout_.tsx without the workbench around it, the form, and the POST that signs in

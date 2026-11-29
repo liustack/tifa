@@ -15,7 +15,7 @@ read_when:
 
 You want people to find your site in search results and in the answers of ChatGPT, Claude and the like. By the end, search engines get a sitemap of every public page with its date and its versions in other languages, and language models get a short index of the site and the text of your posts as Markdown.
 
-It all comes from one setting and one function. The code below is from [test/apps/i18n](../../test/apps/i18n) and [examples/shop](../../examples/shop/sitemap.go).
+It all comes from one setting and one function. The code below is from [test/apps/i18n](../../test/apps/i18n) and [examples/shop](../../examples/shop/app/sitemap.go).
 
 ## Turn it on
 
@@ -100,20 +100,20 @@ INFO tifa: sitemap.xml lists the pages without parameters only. List the pages o
 List them with `tifa.SetSitemap` in `OnStart`. It takes a function that returns the pages:
 
 ```go
-// hooks.go
+// app/hooks.go
 func OnStart(ctx context.Context) error {
 	tifa.SetSitemap(sitemap)
 	return nil
 }
 
-// sitemap.go
+// app/sitemap.go
 func sitemap(c *tifa.Ctx) (tifa.Sitemap, error) {
 	sm := tifa.Sitemap{
 		Name:    "Acme Blog",
 		Summary: "Notes on building small web apps in Go.",
 		Exclude: []string{"/account", "/login"},
 	}
-	for _, p := range Blog.All() {
+	for _, p := range myapp.Blog.All() {
 		var versions []tifa.Alternate
 		for _, t := range p.Translations {
 			versions = append(versions, tifa.Alternate{Language: t.Language, Path: "/blog/" + t.Slug})
@@ -134,7 +134,7 @@ func sitemap(c *tifa.Ctx) (tifa.Sitemap, error) {
 
 The function runs on each request for `/sitemap.xml`, `/llms.txt`, `/llms-full.txt` and a `.md` path, so a post that comes out at its date is in the sitemap from that moment. The files are not built again while the list is the same: Tifa keeps each one in the [render memo](../reference/memo.md#site-files) by what the function returned, and sends it with an `ETag` that gets a 304. So `llms-full.txt` does not read the Markdown of every entry again, and a crawler that takes every `.md` does not pay for the whole list on each page. A changed list, such as a new post or a new title, shows on the next request. Keep the function fast, since it still runs every time: read what is in memory, such as a content collection, or run one query. `SetSitemap` panics once the server listens, like `SetHTTPHandler`.
 
-The function lives in the root package, next to `hooks.go`. It can read a collection of `content.go` directly. To read a domain under `app/`, the root package must be able to import it: see [which way imports go](../start/structure.md#which-way-imports-go).
+The function lives in package `app`, next to `app/hooks.go`, so it can read the collections of `content.go` through the root package (here `myapp.Blog`) and any domain under `app/` as well (see [which way imports go](../start/structure.md#which-way-imports-go)).
 
 ### `tifa.Sitemap`
 
@@ -280,7 +280,7 @@ An error the function itself returns, such as a failed query, is an unexpected e
 
 ## Test it
 
-`tifatest.Start` runs the whole app, `OnStart` included, so a test can read the sitemap the way a search engine does (from [examples/shop](../../examples/shop/sitemap_test.go)):
+`tifatest.Start` runs the whole app, `OnStart` included, so a test can read the sitemap the way a search engine does (from [examples/shop](../../examples/shop/app/sitemap_test.go)):
 
 ```go
 func TestSitemapListsTheStorefront(t *testing.T) {

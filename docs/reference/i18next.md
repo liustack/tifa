@@ -35,10 +35,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 }
 ```
 
-Formatters go at the top level of [setup.ts](../pages-and-data/hooks.md#setupts), which runs before the first render on the server and in the browser. A formatter gets the language as `lng`, so one is enough for every language:
+Formatters go at the top level of [app/setup.ts](../pages-and-data/hooks.md#setupts), which runs before the first render on the server and in the browser. A formatter gets the language as `lng`, so one is enough for every language:
 
 ```ts
-// setup.ts
+// app/setup.ts
 import { i18n } from 'tifa/i18n'
 
 i18n.services.formatter?.addCached('currency', (lng, options) => {
@@ -51,7 +51,7 @@ i18n.services.formatter?.addCached('currency', (lng, options) => {
 | --- | --- |
 | `I18nProvider` | Gives its children the instance, in the language of `useLanguage()` |
 | `useTranslation`, `Trans` | The ones of react-i18next, unchanged |
-| `i18n` | The instance. For formatters in `setup.ts`, and for code outside components such as a page title: `i18n.getFixedT(language, 'store')('cart.title')` |
+| `i18n` | The instance. For formatters in `app/setup.ts`, and for code outside components such as a page title: `i18n.getFixedT(language, 'store')('cart.title')` |
 
 The instance has the strings of every language, `fallbackLng: false`, `load: 'currentOnly'` (en-US never takes the strings of en), `initAsync: false` (it is ready when `init` returns, so the first render has every string) and `interpolation.escapeValue: false` (React escapes). A key with no string gives the key, as i18next does. An area with no strings in a language has none in it. `I18nProvider` switches the instance to the language of the page before a server render. In the browser a document has one language, since a page in another language is another document, so it switches once.
 
@@ -73,6 +73,6 @@ What stays with the app is to leave alone, after the first render, what i18next 
 
 Pages of such an app may show the text from before a change, or the text another request got, until the cache empties for another reason.
 
-On the shop, which uses the one instance of the adapter and gives it formatters of its own for money and dates in `setup.ts`, the ten storefront pages take 0.778 of the time to render, with the same HTML. Apps that use i18next in other ways gain less, and one that makes an instance for each request with `cloneInstance` gains nothing. [The i18next cache](../internals/ssr-bundle-rewrites.md#the-i18next-cache) has the measurements.
+On the shop, which uses the one instance of the adapter and gives it formatters of its own for money and dates in `app/setup.ts`, the ten storefront pages take 0.778 of the time to render, with the same HTML. Apps that use i18next in other ways gain less, and one that makes an instance for each request with `cloneInstance` gains nothing. [The i18next cache](../internals/ssr-bundle-rewrites.md#the-i18next-cache) has the measurements.
 
 The plugin knows the code of i18next 25.5 to 27.0. For another version, or when a release changes the code the cache needs, the build prints a warning and the bundle is the one without the cache. `build.i18next_cache: false` builds such an app without the warning.

@@ -2,7 +2,7 @@
 summary: '用 github.com/coder/websocket 给 Tifa 应用加一个 WebSocket 端点：一个接管连接的 GET 处理函数，OnRequest 和会话怎么作用于它，超时，停止，以及每种 deploy.front 怎么对待它'
 audience: app
 order: 18
-translatedFrom: 86b6da115f23
+translatedFrom: b1a04b962cd7
 read_when:
   - '加一个 WebSocket 端点，做聊天、实时更新或多人协作的页面'
   - 'WebSocket 在 `tifa dev` 下能用，放到 nginx 或 Cloudflare 后面就不行，或者连接过一阵就断了'
@@ -98,10 +98,12 @@ func GET(c *tifa.Ctx) error {
 握手和别的请求一样：`OnRequest` 会为它运行，`tifa.Session` 会读 cookie。所以 [登录与退出](sign-in.zh-CN.md#the-hooks) 里的守卫同样管着这个端点，下面这个就是。`app/ws` 在处理函数运行之前就被 401 拒绝：
 
 ```go
+// app/hooks.go imports the root package example.com/ws.
+
 // OnRequest keeps visitors who are not signed in away from /ws. It runs for the handshake, which
 // is an ordinary GET.
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
-	if c.Pattern() == "/ws" && tifa.Session[Session](c) == nil {
+	if c.Pattern() == "/ws" && tifa.Session[ws.Session](c) == nil {
 		return tifa.Error{Status: 401, Message: "Sign in first."}
 	}
 	return next(c)

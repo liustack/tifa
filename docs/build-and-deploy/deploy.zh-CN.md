@@ -2,7 +2,7 @@
 summary: '把 Tifa 应用放到服务器上：`tifa deploy`、tifa.yaml 的 `deploy` 块、指定服务器、部署、回滚、更多开发者'
 audience: app
 order: 10
-translatedFrom: 511edbe86c58
+translatedFrom: 19538b1b7f7c
 read_when:
   - '第一次把 Tifa 应用放到 VPS 或容器里'
   - '运行 tifa deploy、tifa deploy setup 或 tifa deploy rollback，或者某次部署没通过健康检查而回退了'
@@ -189,7 +189,7 @@ deploy:
   release_command: migrate
 ```
 
-`migrate` 是 `tifa new` 写进 `hooks.go` 的命令。它运行的迁移和 `OpenDB` 一样，数据库文件还不存在时什么也不做，因为服务第一次启动时会创建它，或者用 `db.backup` 恢复它。任何[应用的命令](../guides/commands.zh-CN.md)都可以，带上它的参数。
+`migrate` 是 `tifa new` 写在 `db.go` 里、并在 `app/hooks.go` 的 `OnCommand` 里加上的命令。它运行的迁移和 `OpenDB` 一样，数据库文件还不存在时什么也不做，因为服务第一次启动时会创建它，或者用 `db.backup` 恢复它。任何[应用的命令](../guides/commands.zh-CN.md)都可以，带上它的参数。
 
 每次部署运行一次，在上传之后、`current` 指向新发布之前：
 

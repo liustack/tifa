@@ -27,7 +27,7 @@ A field of type `*multipart.FileHeader` in the input of a POST, PUT or PATCH han
 `options.go` in the root package:
 
 ```go
-// Package uploads is the root package of the app: its options and hooks.
+// Package uploads is the root package of the app: what the whole app shares.
 package uploads
 
 import "github.com/liustack/tifa"
@@ -40,10 +40,11 @@ var (
 )
 ```
 
-They are also the flag `--upload-limit`, the variable `UPLOAD_LIMIT` and so on, like every [option of the app](../build-and-deploy/config.md#options-of-the-app). `4MiB` and `4<<20` mean the same. `hooks.go` makes the folder when the app starts:
+They are also the flag `--upload-limit`, the variable `UPLOAD_LIMIT` and so on, like every [option of the app](../build-and-deploy/config.md#options-of-the-app). `4MiB` and `4<<20` mean the same. `app/hooks.go` makes the folder when the app starts:
 
 ```go
-package uploads
+// app/hooks.go
+package app
 
 import (
 	"context"
@@ -51,21 +52,23 @@ import (
 	"time"
 
 	"github.com/liustack/tifa"
+
+	"uploads"
 )
 
 func OnStart(context.Context) error {
-	return os.MkdirAll(UploadDir, 0o755)
+	return os.MkdirAll(uploads.UploadDir, 0o755)
 }
 ```
 
-Every request body is limited to `server.body_limit`, 1 MiB by default, and every request has the 10 seconds of `server.read_timeout` to arrive. Raise both for the upload route only, so the other routes keep the small ones. `OnRequest` in `hooks.go` does it, for the POST of that route:
+Every request body is limited to `server.body_limit`, 1 MiB by default, and every request has the 10 seconds of `server.read_timeout` to arrive. Raise both for the upload route only, so the other routes keep the small ones. `OnRequest` in `app/hooks.go` does it, for the POST of that route:
 
 ```go
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 	if c.Request().Method == "POST" && c.Pattern() == "/photos" {
 		// The requests of this route may be as large as upload.limit. The other routes keep
 		// server.body_limit.
-		if err := c.SetBodyLimit(int64(UploadLimit)); err != nil {
+		if err := c.SetBodyLimit(int64(uploads.UploadLimit)); err != nil {
 			return err
 		}
 		// A phone on a slow line needs time to send a large picture.
@@ -86,7 +89,7 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 
 The form is parsed with the budget of Go's `mime/multipart`. Up to 32 MiB of file content stays in memory, and the text fields and the names and headers of the parts share one budget of about 42 MiB with it. A file that does not fit goes to a temporary file, which Tifa removes when the request ends. A body limit above that is fine: the rest goes to disk.
 
-The budget is not the peak. A file that ends on disk is first read into a buffer of up to 32 MiB, which grows as it fills, so one large file can take about 64 MiB for a moment, and each upload at the same time takes its own. On a machine with little memory, let only a few uploads read their form at once. Add this to `hooks.go`, and the wait to the `OnRequest` above:
+The budget is not the peak. A file that ends on disk is first read into a buffer of up to 32 MiB, which grows as it fills, so one large file can take about 64 MiB for a moment, and each upload at the same time takes its own. On a machine with little memory, let only a few uploads read their form at once. Add this to `app/hooks.go`, and the wait to the `OnRequest` above:
 
 ```go
 // parsing lets two uploads read their form at a time. The others wait here, before their body is

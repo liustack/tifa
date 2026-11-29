@@ -2,7 +2,7 @@
 summary: 'Tifa 应用的日志在哪里，以及怎样写日志：`tifa dev`、`log/slog`、格式、级别'
 audience: app
 order: 11
-translatedFrom: 408e048c798b
+translatedFrom: 9da30f331ad0
 read_when:
   - '想找应用的日志，在 `tifa dev`、服务器或容器里'
   - '想知道 Tifa 自己记了什么，或者为什么一个请求没留下日志行'
@@ -56,12 +56,12 @@ func POST(c *tifa.Ctx) error {
 var LogLevel = tifa.String("log.level", "info", "Log level: debug, info, warn or error")
 ```
 
-`hooks.go`：
+`app/hooks.go` 导入根包，这里叫 `myapp`：
 
 ```go
 func OnStart(ctx context.Context) error {
 	var level slog.Level
-	if err := level.UnmarshalText([]byte(LogLevel)); err != nil {
+	if err := level.UnmarshalText([]byte(myapp.LogLevel)); err != nil {
 		return fmt.Errorf("log.level: %w", err)
 	}
 	opts := &slog.HandlerOptions{Level: level}

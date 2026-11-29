@@ -27,7 +27,7 @@ A terminal that cannot stay open, such as yours as an agent, needs `go tool tifa
 go tool tifa build [--dir app-root] [-o output-path]
 ```
 
-1. Analyzes `app/` and `hooks.go`. A broken convention prints `file:line: reason` and stops.
+1. Analyzes `app/`, `app/hooks.go` included, and the root package. A broken convention prints `file:line: reason` and stops.
 2. Writes generated code into `.tifa/`.
 3. Bundles with the app's own Vite on Node into `.tifa/dist/`. An app without pages builds without Node.
 4. `CGO_ENABLED=0 go build` into `bin/<last segment of the module path>` (not counting a major version suffix such as `/v2`, and with `.exe` added when building for Windows), with `.tifa/dist/` embedded and debug info left out (`-ldflags=-w`).
@@ -98,7 +98,7 @@ The pages without parameters are in the sitemap on their own. Pages with paramet
 func OnStart(ctx context.Context) error {
 	tifa.SetSitemap(func(c *tifa.Ctx) (tifa.Sitemap, error) {
 		sm := tifa.Sitemap{Name: "Acme Blog", Summary: "Notes on Go web apps.", Exclude: []string{"/account", "/login"}}
-		for _, p := range Blog.All() {
+		for _, p := range myapp.Blog.All() { // Blog is a collection of content.go
 			sm.Pages = append(sm.Pages, tifa.SitemapPage{
 				Language: p.Language, Path: "/blog/" + p.Slug, Modified: p.Date,
 				Title: p.Title, Description: p.Description, Content: p,

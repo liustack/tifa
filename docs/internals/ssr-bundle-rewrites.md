@@ -99,7 +99,7 @@ A key whose calls the cache seldom answers, such as one that gets a user's name 
 
 Most of what a call is looked up by is the same from one call to the next: the instance, the language, namespace and key prefix of `t`, `defaultVariables` and `formats`. The cache reads them on every call as before, but builds the part of the lookup they make only when one of them is not what it was on the call before (compared with `Object.is` written out in place), and a call with a key and no options is looked up by its key alone. The shop's storefront pages run 0.43% fewer instructions than when each call built its whole lookup.
 
-On the shop, which uses the one instance of the adapter and gives it formatters of its own for money and dates in `setup.ts`, the ten storefront pages take 0.778 of the time to render (0.774 to 0.783), each page 0.709 to 0.917, with the same HTML. The same pages, with i18next used the other ways apps use it:
+On the shop, which uses the one instance of the adapter and gives it formatters of its own for money and dates in `app/setup.ts`, the ten storefront pages take 0.778 of the time to render (0.774 to 0.783), each page 0.709 to 0.917, with the same HTML. The same pages, with i18next used the other ways apps use it:
 
 | How the app uses i18next | Time of the ten pages |
 | --- | --- |

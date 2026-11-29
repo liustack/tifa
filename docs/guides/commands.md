@@ -1,5 +1,5 @@
 ---
-summary: 'Add commands to the program of an app with OnCommand in hooks.go, such as seeding sample data or making a user an admin, and run them on your machine, in tests with tifatest.Command and on the server with tifa deploy run'
+summary: 'Add commands to the program of an app with OnCommand in app/hooks.go, such as seeding sample data or making a user an admin, and run them on your machine, in tests with tifatest.Command and on the server with tifa deploy run'
 audience: app
 order: 19
 read_when:
@@ -18,23 +18,27 @@ The code is from an app made with `tifa new` (module `example.com/notes`) that k
 
 ## Add a command
 
-`OnCommand` in `hooks.go` gets the root command of the program and adds the commands of the app to it. An app from `tifa new` has one already, `migrate`, which runs the migrations as `OpenDB` does (see [At start or before the switch](database.md#at-start-or-before-the-switch)). Add yours next to it:
+`OnCommand` in `app/hooks.go` gets the root command of the program and adds the commands of the app to it. An app from `tifa new` has one already, `migrate`, which runs the migrations as `OpenDB` does (see [At start or before the switch](database.md#at-start-or-before-the-switch)). Add yours next to it:
 
 ```go
-// hooks.go
-import "github.com/spf13/cobra"
+// app/hooks.go
+import (
+	"github.com/spf13/cobra"
+
+	"example.com/notes"
+)
 
 // OnCommand adds the commands of the app to its program, next to serve, config and version.
 func OnCommand(root *cobra.Command) {
-	root.AddCommand(migrateCmd(), seedCmd(), promoteCmd())
+	root.AddCommand(notes.MigrateCmd(), seedCmd(), promoteCmd())
 }
 ```
 
 Each command is a plain `*cobra.Command`. `seed` adds sample todos, as many as `--count` says:
 
 ```go
-// seed.go
-package notes
+// app/seed.go
+package app
 
 import (
 	"context"
@@ -42,6 +46,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"example.com/notes"
 )
 
 func seedCmd() *cobra.Command {
@@ -51,7 +57,7 @@ func seedCmd() *cobra.Command {
 		Short: "Add sample todos to the database",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			db, err := OpenDB(DBPath)
+			db, err := notes.OpenDB(notes.DBPath)
 			if err != nil {
 				return err
 			}
@@ -91,14 +97,16 @@ ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
 ```
 
 ```go
-// admin.go
-package notes
+// app/admin.go
+package app
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"example.com/notes"
 )
 
 func promoteCmd() *cobra.Command {
@@ -107,7 +115,7 @@ func promoteCmd() *cobra.Command {
 		Short: "Make a user an admin",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			db, err := OpenDB(DBPath)
+			db, err := notes.OpenDB(notes.DBPath)
 			if err != nil {
 				return err
 			}
@@ -133,7 +141,7 @@ Subcommands, aliases, required flags and shell completion are Cobra's, and work 
 
 - **The settings of the service.** The program loads `tifa.yaml`, the file of `-c`, `.env` in the folder it runs in, the environment and the flags before the command runs, as `serve` does (see [Where settings come from](../build-and-deploy/config.md#where-settings-come-from)). The options of `options.go` have their values: `DBPath` above is `db.path`, and `./bin/notes seed --db-path /tmp/try.db` seeds another file. An invalid setting stops the program before the command runs.
 - **Every flag of the settings.** Each command takes them, so a flag of a command may not have the name of one, such as `--db-path`, `--config` or `-c`. The program stops at start and names the flag.
-- **No `OnStart` and no `OnShutdown`.** A command starts no server and no render VMs, and runs none of the setup of serving: no background loops, no session store, no backup. It opens what it needs itself and closes it when it is done, as `OpenDB(DBPath)` and `defer db.Close()` above. `OpenDB` runs the migrations the database has not run yet, as it does in `OnStart`.
+- **No `OnStart` and no `OnShutdown`.** A command starts no server and no render VMs, and runs none of the setup of serving: no background loops, no session store, no backup. It opens what it needs itself and closes it when it is done, as `notes.OpenDB(notes.DBPath)` and `defer db.Close()` above. `OpenDB` runs the migrations the database has not run yet, as it does in `OnStart`.
 - **A context that ends on Ctrl-C.** `cmd.Context()` is done when the program gets SIGINT or SIGTERM. Pass it to every call that can wait, as the queries above do, so Ctrl-C stops the command. A second Ctrl-C ends the program at once, for a command that does not stop.
 - **One line for an error.** A returned error is printed once, without the usage text, and the program exits with 1. A wrong flag or a missing argument is printed the same way. `--help` prints the usage.
 - **A name of its own.** `serve`, `config`, `version`, `help` and `completion` belong to the program, as names and as aliases. A command of the app that takes one of them, or two commands with the same name, stop the program at start with the reason.
@@ -159,8 +167,8 @@ The program reads `.env` from the folder it runs in, so run it from the root of 
 `tifatest.Command` runs a command in the test the way the program does: `OnCommand`, the flags, the settings loaded first, and the context of the test as `cmd.Context()`. It returns what the command wrote to `cmd.OutOrStdout()` and `cmd.ErrOrStderr()`, and the error the command returned. Like `tifatest.Start`, it takes `tifaapp.App` (see [Testing a whole request](../pages-and-data/testing-apps.md#testing-a-whole-request)), so the test goes in a package of its own:
 
 ```go
-// admin_test.go
-package notes_test
+// app/admin_test.go
+package app_test
 
 import (
 	"path/filepath"
