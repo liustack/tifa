@@ -88,6 +88,17 @@ func applyGoRuntime(src *config.Sources) error {
 	return nil
 }
 
+// sizeGoRuntime gives the Go runtime the GOMEMLIMIT and GOMAXPROCS that Load worked out for the
+// machine, where the environment and .env set none.
+func sizeGoRuntime(g config.Go) {
+	if g.MemoryLimit > 0 {
+		debug.SetMemoryLimit(g.MemoryLimit)
+	}
+	if g.MaxProcs > 0 {
+		runtime.GOMAXPROCS(g.MaxProcs)
+	}
+}
+
 // newProgram is the command line of app: serve, config, version and the commands of the app.
 func newProgram(ctx context.Context, app App, src *config.Sources, dev func(*server, fs.FS, config.SSR) http.Handler, release func()) (*cobra.Command, error) {
 	var distDir string
@@ -106,6 +117,7 @@ func newProgram(ctx context.Context, app App, src *config.Sources, dev func(*ser
 		if err != nil {
 			return err
 		}
+		sizeGoRuntime(cfg.Go)
 		if dev != nil {
 			cfg.Server = withoutHTTPS(cfg.Server)
 		}

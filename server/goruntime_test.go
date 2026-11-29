@@ -53,3 +53,24 @@ func TestGoRuntimeSettingsOfDotenvApply(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// serve gives the Go runtime the GOMEMLIMIT and GOMAXPROCS that config worked out for the machine,
+// and leaves Go's own where it worked out none.
+func TestServeSizesTheGoRuntime(t *testing.T) {
+	oldLimit, oldProcs := debug.SetMemoryLimit(-1), runtime.GOMAXPROCS(0)
+	t.Cleanup(func() { debug.SetMemoryLimit(oldLimit); runtime.GOMAXPROCS(oldProcs) })
+	sizeGoRuntime(config.Go{MemoryLimit: 300 << 20, MaxProcs: oldProcs + 1})
+	if got := debug.SetMemoryLimit(-1); got != 300<<20 {
+		t.Errorf("memory limit %d", got)
+	}
+	if got := runtime.GOMAXPROCS(0); got != oldProcs+1 {
+		t.Errorf("GOMAXPROCS %d, want %d", got, oldProcs+1)
+	}
+	sizeGoRuntime(config.Go{})
+	if got := debug.SetMemoryLimit(-1); got != 300<<20 {
+		t.Errorf("memory limit %d after none", got)
+	}
+	if got := runtime.GOMAXPROCS(0); got != oldProcs+1 {
+		t.Errorf("GOMAXPROCS %d after none", got)
+	}
+}

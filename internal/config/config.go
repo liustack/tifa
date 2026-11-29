@@ -13,7 +13,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -30,6 +29,8 @@ type Config struct {
 	Session Session
 	// Deploy is where tifa deploy puts the app.
 	Deploy Deploy
+	// Go is what serve sets in the Go runtime, which Load works out. It is no setting of tifa.
+	Go Go
 }
 
 // I18n is read by the tifa CLI only, from the project tifa.yaml. Default names the default language,
@@ -227,23 +228,76 @@ const MaxVMStackDepth = 10000
 // DefaultAddr is where a built app and tifa dev listen unless told otherwise.
 const DefaultAddr = "127.0.0.1:9527"
 
-// maxDefaultVMs is the most VMs ssr.vms gives by default. Each VM takes memory, and a container
-// with a memory limit and no CPU limit sees every CPU of its host. An app that wants more sets it.
-const maxDefaultVMs = 4
+// The defaults of ssr.vms and GOMEMLIMIT are sized from the machine (Size). See "Sizing the
+// program from the machine" in docs/internals/decisions.md for the measurements behind the numbers.
+const (
+	// limitedShare is the share of a cgroup's memory limit the process sizes itself for: the
+	// cgroup holds only the program, and the rest is room for the files the kernel counts in it.
+	limitedShare = 0.75
+	// machineShare is the share of the RAM of a whole machine, which the system and other
+	// programs share.
+	machineShare = 0.4
+	// vmBudget is the memory one VM may take at its peak, measured as RSS: what the engine
+	// allocates outside the Go heap, its stack, and the Go memory of a render.
+	vmBudget = 40 << 20
+	// goBase is the memory the Go side needs beside the render memo before it collects too often.
+	goBase = 64 << 20
+	// maxVMsUnknownMemory is the most VMs by default where the memory is not read (outside
+	// Linux), as before the memory was read.
+	maxVMsUnknownMemory = 4
+)
 
-// Default holds values sized for small machines. ssr.vms follows GOMAXPROCS, which honours container
-// CPU limits, up to maxDefaultVMs.
+// Size returns the default ssr.vms and GOMEMLIMIT for a machine and the bytes of the render memo:
+// one VM for each CPU, as many as the memory holds, at least one. The process takes limitedShare of
+// a cgroup's limit, or machineShare of the RAM of a machine. Each VM takes vmBudget of it, and the
+// Go memory, which GOMEMLIMIT limits, the rest, at least goBase and the memo. memoryLimit is 0 when
+// the memory is not known.
+func Size(m Machine, memo int64) (vms int, memoryLimit int64) {
+	cpus := max(m.CPUs, 1)
+	if m.Memory <= 0 {
+		return min(cpus, maxVMsUnknownMemory), 0
+	}
+	vms = int(min(int64(cpus), max((budget(m)-goBase-memo)/vmBudget, 1)))
+	return vms, goMemoryLimit(m, vms)
+}
+
+// budget is the memory the process sizes itself for on m.
+func budget(m Machine) int64 {
+	if m.Limited {
+		return int64(float64(m.Memory) * limitedShare)
+	}
+	return int64(float64(m.Memory) * machineShare)
+}
+
+// goMemoryLimit is GOMEMLIMIT for m with vms VMs: the budget less what the VMs take, which is
+// outside the Go heap, and at least goBase.
+func goMemoryLimit(m Machine, vms int) int64 {
+	return max(budget(m)-int64(vms)*vmBudget, goBase)
+}
+
+// Default holds the defaults, with ssr.vms sized for the machine the program runs on (Size). Load
+// sizes it again with the GOMAXPROCS of .env and the memo the sources set.
 func Default() Config {
 	return Config{
 		Build:   Build{Target: "es2020", Public: "public", I18nextCache: true},
 		I18n:    I18n{Prefix: "off"},
 		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
-		SSR:     SSR{VMs: min(runtime.GOMAXPROCS(0), maxDefaultVMs), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: 64 << 20},
+		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize},
 		Cache:   Cache{SMaxage: time.Minute},
 		Session: Session{Cookie: DefaultSessionCookie, MaxAge: 30 * 24 * time.Hour, MemoryLimit: 64 << 20},
 		Deploy:  Deploy{Connect: "direct", StartTimeout: DefaultStartTimeout, Auto: Auto{Needs: DefaultNeeds}},
 	}
 }
+
+// defaultVMs is ssr.vms of Default: Size for the machine and the default memo.
+func defaultVMs() int {
+	memory, limited := hostMemory()
+	vms, _ := Size(Machine{CPUs: startProcs, Memory: memory, Limited: limited}, defaultMemoSize)
+	return vms
+}
+
+// defaultMemoSize is the default ssr.memo_size.
+const defaultMemoSize = 64 << 20
 
 type field struct {
 	key   string // section.name as written in files
@@ -286,7 +340,7 @@ func fields(c *Config) []field {
 		{"server.csp_policy", "The Content-Security-Policy of server.csp, to which pages add the hashes of their inline scripts", policyValue{&c.Server.CSPPolicy}},
 		{"server.trusted_origins", "Comma-separated origins whose pages may send cross-site writes, such as https://admin.example.com", originsValue{&c.Server.TrustedOrigins}},
 		{"server.cross_site_paths", "Comma-separated path patterns, such as POST /auth/callback, that accept cross-site writes", patternsValue{&c.Server.CrossSitePaths}},
-		{"ssr.vms", "Prewarmed JavaScript VMs, defaults to GOMAXPROCS (the CPU limit in containers), at most 4", intValue{p: &c.SSR.VMs, min: 1}},
+		{"ssr.vms", "Prewarmed JavaScript VMs, how many pages render at once. Defaults to one for each CPU, as many as the memory holds", intValue{p: &c.SSR.VMs, min: 1}},
 		{"ssr.vm_memory", "Memory limit of each VM", sizeValue{&c.SSR.VMMemory, 1}},
 		{"ssr.vm_stack_depth", "How deep JavaScript calls may nest in each VM, at most 10000", intValue{p: &c.SSR.VMStackDepth, min: 1, max: MaxVMStackDepth,
 			why: "the engine does not nest calls deeper"}},
@@ -323,9 +377,15 @@ func Keys() []string {
 // Load merges the runtime settings of tifa: settings holds the runtime keys of the project
 // tifa.yaml as text, which tifa build checked and wrote into the generated main, and s the
 // sources the program was started with. from gives the source of the value of each key that
-// is not at its default, such as "env SSR_VMS". Every invalid value is reported, each with its
-// source and key.
+// is not at its default, such as "env SSR_VMS", and of the defaults sized for the machine:
+// ssr.vms and, under their Go names, GOMEMLIMIT and GOMAXPROCS of c.Go. Every invalid value is
+// reported, each with its source and key.
 func Load(s *Sources, settings map[string]string) (c Config, from map[string]string, err error) {
+	return loadOn(s, settings, s.machine())
+}
+
+// loadOn is Load on the machine m.
+func loadOn(s *Sources, settings map[string]string, m Machine) (c Config, from map[string]string, err error) {
 	c = Default()
 	from = map[string]string{}
 	var errs []error
@@ -337,7 +397,41 @@ func Load(s *Sources, settings map[string]string) (c Config, from map[string]str
 		errs = append(errs, ferrs...)
 	}
 	httpsDefaults(&c.Server, from)
+	c.Go = sized(s, &c, from, m)
 	return c, from, errors.Join(errs...)
+}
+
+// Go holds the values serve gives the Go runtime, each 0 where it leaves Go's own: GOMEMLIMIT in
+// bytes and GOMAXPROCS. They are not settings of tifa. Load works them out, as Go names them in the
+// environment and .env, and from says where each comes from under its Go name.
+type Go struct {
+	MemoryLimit int64
+	MaxProcs    int
+}
+
+// sized sizes ssr.vms for m unless a source set it, and returns GOMEMLIMIT and GOMAXPROCS for
+// serve unless the environment or .env sets them. GOMAXPROCS stays above ssr.vms, so that short
+// requests do not wait for the scheduler behind renders that use every P (see "A switch that lets
+// renders yield the CPU" in docs/internals/decisions.md).
+func sized(s *Sources, c *Config, from map[string]string, m Machine) Go {
+	var g Go
+	if from["ssr.vms"] == "" {
+		c.SSR.VMs, _ = Size(m, c.SSR.MemoSize)
+		from["ssr.vms"] = "the default for " + m.String()
+	}
+	if _, set := s.Lookup("GOMEMLIMIT"); set != "" {
+		from["GOMEMLIMIT"] = set
+	} else if m.Memory > 0 {
+		g.MemoryLimit = goMemoryLimit(m, c.SSR.VMs)
+		from["GOMEMLIMIT"] = fmt.Sprintf("the default for %s and %d VMs", gib(m.Memory)+" of memory", c.SSR.VMs)
+	}
+	if _, set := s.Lookup("GOMAXPROCS"); set != "" {
+		from["GOMAXPROCS"] = set
+	} else if c.SSR.VMs >= m.CPUs {
+		g.MaxProcs = c.SSR.VMs + 1
+		from["GOMAXPROCS"] = "the default, ssr.vms + 1"
+	}
+	return g
 }
 
 // httpsDefaults gives a program that serves HTTPS the address browsers and Let's Encrypt connect

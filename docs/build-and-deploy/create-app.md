@@ -34,7 +34,7 @@ Writes a small working app into `dir`, which must be missing or empty: a todo li
 | `app/about/page.tsx` | A page without `route.go` |
 | `app/healthz/route.go` | `GET /healthz`: answers 200 while the database answers and 503 when it does not, so the first `tifa deploy` really checks the release (see [Health check](deploy-by-hand.md#health-check)). It stays when you pass `--empty` |
 | `*_test.go` | Tests next to the code they test: the todos domain, the database and its migrations, the hooks and the session store, the health check, and `tifatest` tests of the route code, each on a fresh database in a temporary folder |
-| `tifa.yaml` | Every setting of [Settings](../reference/settings.md), commented out at its default. `ssr.vms` defaults to GOMAXPROCS, at most 4, so it shows an example value |
+| `tifa.yaml` | Every setting of [Settings](../reference/settings.md), commented out at its default. `ssr.vms` is sized for the machine, so it shows an example value |
 | `AGENTS.md`, `CLAUDE.md` | Notes for coding agents on how a Tifa app works, with an index of the docs of the Tifa version in use, that give `go tool tifa check` as the one check command, with the part Tifa manages between marker lines (see [The managed block of AGENTS.md](upgrade.md#the-managed-block-of-agentsmd), which `tifa agents` refreshes). `CLAUDE.md` only points at `AGENTS.md` |
 | `.claude/skills/tifa/` | The Tifa skill for coding agents, `SKILL.md` and its references, written by the same code as `tifa agents` (see [`tifa agents`](upgrade.md#tifa-agents)) |
 | `package.json`, `tsconfig.json`, `vite.config.ts`, `.gitignore`, `README.md` | The npm packages, the TypeScript and Vite setup, the ignored build output and database files, and the commands |

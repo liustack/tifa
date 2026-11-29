@@ -2,7 +2,7 @@
 summary: 'Tifa 应用的每一项设置：名称、默认值、参数、环境变量和作用'
 audience: app
 order: 7
-translatedFrom: 58b792d1e960
+translatedFrom: 837cfaeb6ccc
 read_when:
   - '修改会话的有效时长、会话 Cookie 名，或者默认会话存储可以用多少内存'
   - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆，或者带 `Cache` 的页面发出的 Cache-Control'
@@ -44,7 +44,7 @@ read_when:
 | `server.csp_policy` | `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'` | `--server-csp-policy`、`SERVER_CSP_POLICY` | `server.csp` 的策略：用分号分隔的指令。它只检查能让它保持为一个头的条件：可打印 ASCII，没有逗号，指令名由字母、数字和连字符组成 |
 | `server.trusted_origins` | 无 | `--server-trusted-origins`、`SERVER_TRUSTED_ORIGINS` | 允许它们的页面从另一个站点发送写入（POST、PUT、PATCH、DELETE）的 origin，用逗号分隔，比如 `https://admin.example.com,http://localhost:3000`。见[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |
 | `server.cross_site_paths` | 无 | `--server-cross-site-paths`、`SERVER_CROSS_SITE_PATHS` | 路径模式，对这些路径的写入不检查它来自哪个站点，用逗号分隔，比如 `POST /auth/apple/callback`。见[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |
-| `ssr.vms` | CPU 数（`GOMAXPROCS`），最多 4 | `--ssr-vms`、`SSR_VMS` | 预热好的 JavaScript VM，也就是同时能渲染多少个页面。在容器里它跟随 CPU 限制。在 1、2、4 和 8 个 CPU 上，默认值分别是 1、2、4 和 4 个 VM：每个 VM 占内存，而一个有内存限制、没有 CPU 限制的容器能看到它宿主机的每个 CPU。在 CPU 更多、内存也够的机器上，请自己设置，比如 `ssr.vms: 8` 或 `SSR_VMS=8`。你设置的值原样使用。什么时候该改它，见[给机器定规格](performance.zh-CN.md#sizing-a-machine)。在每个 P 都在渲染（每个 P 一个 VM，1 个 CPU 上 `GOMAXPROCS=1`）的情况下实测，短请求要在渲染后面等大约 20 毫秒，原因在 Go 的调度器（它 10 毫秒的监控周期，两次，见 beastjs 的 [A long call and the Go scheduler](https://github.com/liustack/beastjs/blob/main/docs/internals/architecture.md#a-long-call-and-the-go-scheduler)）。在同一个 1 CPU 上设 `GOMAXPROCS=2` 时，它们的 P50 是 0.016 毫秒。要让它们保持快速，就让 `GOMAXPROCS` 大于 `ssr.vms`，不过多出来的 P 只有在还有 CPU 给它用时才有帮助。默认值在最多 4 个 CPU 时让两者相等，从 5 个起让 `GOMAXPROCS` 更大 |
+| `ssr.vms` | 每个 CPU 一个，内存装得下多少就多少 | `--ssr-vms`、`SSR_VMS` | 预热好的 JavaScript VM，也就是同时能渲染多少个页面。程序数一数 Go 看到的 CPU（`GOMAXPROCS`，它跟随容器的 CPU 限制）和它能用的内存（在 Linux 上，是它所在 cgroup 的内存限制，比如容器的限制，没有的话就是整台机器的内存），每个 CPU 加载一个 VM，只要每个 VM 还能分到 40 MiB 内存，至少一个。在 512 MB 的服务器上，即使有 2 个 CPU 也是 1 个 VM，2 个 CPU 加 1 GB 时是 2 个。在 Linux 以外的系统上，它不读内存，每个 CPU 加载一个 VM，最多 4 个。`./bin/app config` 会说明它数到了什么，比如 `From the default for 2 CPUs and 1.0 GiB of memory (the limit of the cgroup)`。你设置的值原样使用。什么时候该改它，见[给机器定规格](performance.zh-CN.md#sizing-a-machine)。只要你没设 `GOMAXPROCS`，CPU 数不多于 VM 数时，程序还会把它设成 `ssr.vms` + 1：每个 P 都在渲染时，短请求要在渲染后面等，1 个 CPU 上约 14 毫秒，2 个 CPU 上约 7 毫秒，原因在 Go 的调度器（见 beastjs 的 [A long call and the Go scheduler](https://github.com/liustack/beastjs/blob/main/docs/internals/architecture.md#a-long-call-and-the-go-scheduler)）。多出一个 P 后，它们不到 1 毫秒，渲染也快了 9% 到 11% |
 | `ssr.vm_memory` | `128MiB` | `--ssr-vm-memory`、`SSR_VM_MEMORY` | 每个 VM 的内存上限。内存用光的渲染会失败，VM 会被换成全新的。页面代码捕获不了它。引擎为复用而保留的 shape 也算在这里，最坏每个 VM 约 6 MiB（2048 个 shape，每个 32 个键，每个键约十个字符，键更长则更多），所以调低它时要给它们留出空间（见[内存](performance.zh-CN.md#memory)）。一次回收后占用超过它一半的 VM 会在后台被换掉，所以 VM 稳定在那之上的应用需要更高的上限（见[内存](performance.zh-CN.md#memory)） |
 | `ssr.vm_stack_depth` | `10000` | `--ssr-vm-stack-depth`、`SSR_VM_STACK_DEPTH` | 每个 VM 里 JavaScript 调用最多能嵌套多深，大约每次调用一层。更深的调用会抛出 `RangeError: Maximum call stack size exceeded`，深度和 Node 差不多。取值从 1 到 10000，见[栈深度](../build-and-deploy/tuning.zh-CN.md#stack-depth) |
 | `ssr.timeout` | `3s` | `--ssr-timeout`、`SSR_TIMEOUT` | 一次渲染的时间预算。运行更久的渲染会被停止，并作为意外错误处理，交给 `OnError`。页面代码捕获不了它 |
@@ -63,3 +63,12 @@ read_when:
 | `deploy.auto.needs` | `ci.yml` | 仅项目文件 | 有 `deploy.auto` 块时：`.github/workflows` 里必须先通过才会部署的那个文件，比如 `ci.yml`，写 `none` 就什么也不等 |
 
 `deploy.auto` 这个块只要写上就会开启从 GitHub Actions 的部署：`auto: {}` 用默认值，写了它不认识的键，或者写成后面什么都没有的 `auto:`，都是错误。没有这个块，就没有从 GitHub Actions 的部署。`tifa deploy setup` 会设置好它们。
+
+## Go 运行时的内存和 CPU {#memory-and-cpus-of-the-go-runtime}
+
+`GOMEMLIMIT` 和 `GOMAXPROCS` 是 Go 自己的名字，不是 Tifa 的设置，写在环境变量和 [.env](../build-and-deploy/config.zh-CN.md#env) 里都有效。两者你都没设时，程序在运行服务时自己设上它们，和 `ssr.vms` 一样按机器来定：
+
+- `GOMEMLIMIT` 是程序给自己定的内存，减去每个 VM 的 40 MiB（VM 的内存在 Go 的内存之外）。cgroup 只装着这个程序，所以取它内存限制（比如容器的限制）的四分之三。整台机器的内存由系统和其他程序共用，所以取 0.4。512 MB 内存时约 143 MiB，1 个 VM。限制为 512 MiB 的容器约 304 MiB，2 个 VM。接近这个值时 Go 会更勤地回收，不然它的堆会长到实际占用的大约两倍。在 Linux 以外的系统上，程序不读内存，也不设这个限制。
+- CPU 数不多于 VM 数时，`GOMAXPROCS` 是 `ssr.vms` + 1，这样短请求能找到一个没在渲染的 P（见上面的 `ssr.vms`）。CPU 比 VM 多时，它保持 Go 自己的值。
+
+`./bin/app config` 在最后打印这两个值，以及它们从哪里来。一台机器上的每个程序都按整台机器给自己定值：一台服务器上跑两个应用，每个都以为能用 0.4 的内存。请给每个应用设 `GOMEMLIMIT` 和 `ssr.vms`，让它们加起来装得下，比如 1 GB 上的两个应用各设 `GOMEMLIMIT=150MiB` 和 `SSR_VMS=1`。

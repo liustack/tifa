@@ -2,7 +2,7 @@
 summary: '不用 `tifa deploy` 部署：为服务器构建、运行程序、不丢请求地重启、健康检查和指标'
 audience: app
 order: 16
-translatedFrom: 9b5415d7d2b9
+translatedFrom: 26d2c3621dd6
 read_when:
   - '部署之后页面显示旧内容或缺少脚本'
   - '决定 Tifa 应用的 systemd 单元或 Dockerfile 需要什么'
@@ -38,7 +38,7 @@ SERVER_ADDR=0.0.0.0:9527 ./myapp
 - 从它保存数据的文件夹里运行它。相对路径，比如 `tifa new` 模板的 `app.db`（设置 `db.path`），是相对工作目录解析的。请备份那个文件夹，或者在容器里把它挂载出来。
 - SIGINT 和 SIGTERM 会让它优雅地停止：新连接停止，正在处理的请求有 `server.shutdown_timeout` 的时间来完成，然后 `OnShutdown` 运行。自己没有终点的流，比如 server-sent events，在监视 `tifa.ShuttingDown` 时会立刻返回（见[流式传输](../guides/streaming.zh-CN.md#when-the-program-stops)）。systemd 单元或容器只需要可执行文件、环境和一个可写的数据文件夹。
 - `FROM scratch` 的容器能用。程序里带着它的渲染需要的时区数据。Kubernetes 用的 Dockerfile 和清单见[部署到 Kubernetes](kubernetes.zh-CN.md)。
-- 用[性能](../reference/performance.zh-CN.md#sizing-a-machine)来给机器定规格。`ssr.vms` 跟随容器的 CPU 限制，最多 4 个 VM。CPU 更多时，请自己设置。
+- 用[性能](../reference/performance.zh-CN.md#sizing-a-machine)来给机器定规格。程序按它能用的 CPU 和内存来定 `ssr.vms`、`GOMEMLIMIT` 和 `GOMAXPROCS`，容器或 systemd 单元（`MemoryMax`）的限制也算在内。一台服务器上的两个应用，各自都按整台服务器来定：请给每个应用设 `GOMEMLIMIT` 和 `ssr.vms`（见 [Go 运行时的内存和 CPU](../reference/settings.zh-CN.md#memory-and-cpus-of-the-go-runtime)）。
 
 ## 重启而不丢请求 {#restart-without-dropping-requests}
 
