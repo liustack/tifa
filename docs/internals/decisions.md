@@ -863,9 +863,19 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 ### A line for each request in `tifa dev`
 
-**Settled (2026-11-26).** The app under `tifa dev` logs one line per request of a route: method, URL, status, time, route and what the render memo did (`memo hit`, `memo miss`, `memo shared`, `memo off`) or `data` for navigation data. Files of the bundle and `public/`, and the requests of `tifa dev` and Vite, get none. A built program has no request log, as before: the recipe in [Logs](../guides/logs.md#logging-each-request) stays the way to get one.
+**Settled (2026-11-26).** The app under `tifa dev` logs one line per request of a route: method, URL, status, time, route and what the render memo did (`memo hit`, `memo miss`, `memo shared`, `memo off`) or `data` for navigation data. Files of the bundle and `public/`, and the requests of `tifa dev` and Vite, get none. A built program has its own line, see [A request line in the built program](#a-request-line-in-the-built-program).
 
 **Why.** A developer who asks "was that a hit?" or "what did the click ask for?" had to read response headers. The app writes the line itself, in the `serve` of a route, so `tifa dev` needs no second place to know the route, and no header is added: the memo word comes from `X-Tifa-Render`, which pages carry anyway.
+
+### A request line in the built program
+
+**Settled (2026-11-30).** A built program writes one `INFO` line, `request`, for each request of a route: `method`, `route` (the template, or the path when no route matched), `status`, `duration` and `bytes` (the body the app wrote, before compression). It goes through `slog.Default()` with the context of the request, so `slog.SetDefault` in `OnStart` decides its format and where it goes. It is on by default, and `server.request_log: false` (`--server-request-log=false`, `SERVER_REQUEST_LOG=false`) turns it off for a very busy app. Files of the bundle and of `public/`, the built-in `/healthz`, `robots.txt`, the session poll of the browser and the 403 of a refused cross-site write get no line (that one has its `WARN`), as Phoenix and Rails leave out static files in production. Under `tifa dev` its own line stays, and the built program's line is never written there. `tifatest` turns the line off, so the output of an app's tests stays as it was.
+
+**Why.** The docs taught a wrapper of about 25 lines for it, with a status writer that must pass `Unwrap` on or streams break, and a live app is hard to run without the line. The maintainer's rule is to choose for the user: the best practice is a line per request with the route template, and an app that does not want it has one setting to turn it off. The name follows `server.compress`, a switch of the server with a noun.
+
+**Turned down.** A level or a sampling setting: the handler of `slog` is where a level lives, and sampling would hide the request that failed. The query string and the URL in the line: a query can carry tokens, and the template groups lines of one page. The journald limits of the server, which `tifa deploy` leaves alone: the default already caps the journal at 10% of the disk and 4 GB, the server may run the owner's other programs, and [Logs](../guides/logs.md#where-the-logs-go) says how to change it.
+
+**Reopen when** a busy app measures the line as a cost that the setting does not cure, or apps ask for fields (the user, the request ID) that a handler of `slog` cannot add.
 
 ### More in tifatest
 

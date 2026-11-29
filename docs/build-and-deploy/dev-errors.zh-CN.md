@@ -2,7 +2,7 @@
 summary: '找出 `tifa dev` 报错的原因：日志、失败的构建、浏览器里的错误和渲染失败的页面'
 audience: app
 order: 4
-translatedFrom: 297860b03e5f
+translatedFrom: 54d808d0a549
 read_when:
   - '读 `tifa dev` 的日志，或者找出在它下面某次构建、请求或渲染为什么失败'
 ---
@@ -43,7 +43,7 @@ tifa dev: 07:36:30 ready in 58.3s, open http://127.0.0.1:9527
 2026/11/26 08:00:04 INFO POST /api/orders 201 4ms /api/orders
 ```
 
-`memo miss` 是在 VM 里渲染的页面，`memo hit` 是记忆里已有的页面，`memo shared` 是等了另一个请求已经开始的渲染的页面，`memo off` 是记忆不保存的页面（`Memo = false`、404 或错误页）。`data` 是客户端跳转请求的导航数据，它不渲染任何东西。路由是页面或处理函数的模板，没有路由匹配时就没有这一项。浏览器包的文件、`public/` 里的文件、`tifa dev` 自己的请求和 Vite 的模块都没有这一行。构建出的程序不写这些行，`tifa dev` 也不给响应加任何头：memo 那个词读自页面本来就带着的 `X-Tifa-Render`。想在构建出的程序里记请求，见[记录每个请求](../guides/logs.zh-CN.md#logging-each-request)。
+`memo miss` 是在 VM 里渲染的页面，`memo hit` 是记忆里已有的页面，`memo shared` 是等了另一个请求已经开始的渲染的页面，`memo off` 是记忆不保存的页面（`Memo = false`、404 或错误页）。`data` 是客户端跳转请求的导航数据，它不渲染任何东西。路由是页面或处理函数的模板，没有路由匹配时就没有这一项。浏览器包的文件、`public/` 里的文件、`tifa dev` 自己的请求和 Vite 的模块都没有这一行。构建出的程序写它自己的一行，没有 URL 和 memo 那个词（见[请求行](../guides/logs.zh-CN.md#the-request-line)），`tifa dev` 也不给响应加任何头：memo 那个词读自页面本来就带着的 `X-Tifa-Render`。
 
 当一次渲染不带 locale 调用 Intl 或 `toLocale*` 方法，或者对日期不带 `timeZone` 时，应用会记一条 `tifa: ssr:` 警告，写出你源码里的位置，每个位置一次。页面照常渲染。见 [`tifa dev` 里的警告](../pages-and-data/server-render.zh-CN.md#warnings-in-tifa-dev)。
 

@@ -30,7 +30,7 @@ func requestLines(logs string) []string {
 // Under DevMain the app writes a line for each request of a route: the method, the URL, the status,
 // the time, the route and what the render memo did. A navigation data request says data. Files of
 // the bundle and of the public folder, and the requests of tifa dev, get no line, and a built app
-// writes none at all.
+// writes its own line (see requestlog_test.go), never this one.
 func TestDevLogsEachRequest(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 	app := frontApp()
@@ -65,6 +65,6 @@ func TestDevLogsEachRequest(t *testing.T) {
 		t.Errorf("dev lines\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	if got := run(false); len(got) != 0 {
-		t.Errorf("a built app wrote %q", got)
+		t.Errorf("a built app wrote a line of tifa dev: %q", got)
 	}
 }

@@ -27,6 +27,7 @@
 #   write_timeout: 10s      # time from the end of a request header to the end of the answer
 #   shutdown_timeout: 10s   # after a stop signal, time for requests in flight, then for OnShutdown
 #   compress: true          # gzip or zstd for text answers
+#   request_log: true       # one log line for each request of a route, false for a very busy app
 #   tls_domains: ""         # HTTPS with Let's Encrypt certificates for these domains, such as example.com,www.example.com
 #   tls_email: ""           # contact address given to Let's Encrypt, optional
 #   tls_cache: ""           # folder that keeps those certificates across restarts, certs when empty

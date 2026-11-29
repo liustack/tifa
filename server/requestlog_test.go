@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -50,42 +51,14 @@ func (l *logRecords) requests() []map[string]any {
 	return lines
 }
 
-// The code of the request log below is the recipe of docs/guides/logs.md, kept the same by hand:
-// change one, change the other.
-
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
-
-func (w *statusWriter) WriteHeader(code int) {
-	w.status = code
-	w.ResponseWriter.WriteHeader(code)
-}
-
-// Unwrap lets http.ResponseController reach Flush, SetWriteDeadline and Hijack below.
-func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-func logRequests(app http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
-			app.ServeHTTP(w, r) // bundle files: no line
-			return
-		}
-		start := time.Now()
-		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-		app.ServeHTTP(sw, r)
-		slog.InfoContext(r.Context(), "request",
-			"method", r.Method, "route", r.Pattern, "status", sw.status, "duration", time.Since(start))
-	})
-}
-
-func TestRequestLogRecipe(t *testing.T) {
+// The line of the built program: the template of the route (the path when none matched), the
+// status, the time and the bytes. A stream is logged when it ends. Files of the bundle and of
+// public/ get none.
+func TestRequestLine(t *testing.T) {
 	logs := &logRecords{}
 	before := slog.Default()
 	slog.SetDefault(slog.New(logs))
 	t.Cleanup(func() { slog.SetDefault(before) })
-	t.Cleanup(func() { tifa.SetHTTPHandler(nil) })
 
 	release := make(chan struct{})
 	var once sync.Once
@@ -103,10 +76,6 @@ func TestRequestLogRecipe(t *testing.T) {
 			return nil
 		}},
 	)
-	app.Hooks.OnStart = func(context.Context) error {
-		tifa.SetHTTPHandler(logRequests)
-		return nil
-	}
 	base := serveApp(t, app, false, "--dist", bundleWithFiles(t))
 
 	// The line comes after the handler returns, so wait for the request to be logged.
@@ -140,7 +109,7 @@ func TestRequestLogRecipe(t *testing.T) {
 	if code, _ := fetch(t, "GET", base+"/nowhere"); code != 404 {
 		t.Fatalf("unmatched URL %d", code)
 	}
-	check(last(2), "GET", "", 404)
+	check(last(2), "GET", "/nowhere", 404)
 
 	if code, _ := fetch(t, "GET", base+"/boom"); code != 500 {
 		t.Fatalf("handler error %d", code)
@@ -149,12 +118,11 @@ func TestRequestLogRecipe(t *testing.T) {
 
 	fetch(t, "GET", base+"/assets/app.js")
 	fetch(t, "GET", base+"/robots.txt")
-	check(last(4), "GET", "", 200) // a public file has no route, and the /assets/ file above has no line
-	if n := len(logs.requests()); n != 4 {
-		t.Errorf("%d lines, want 4: %v", n, logs.requests())
+	if n := len(logs.requests()); n != 3 {
+		t.Errorf("%d lines, want 3, a file of the bundle and a public file get none: %v", n, logs.requests())
 	}
 
-	// A stream flushes through the wrapper while its handler is still running.
+	// A stream flushes while its handler is still running.
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get(base + "/stream")
 	if err != nil {
@@ -165,9 +133,104 @@ func TestRequestLogRecipe(t *testing.T) {
 	if err != nil || line != "data: first\n" {
 		t.Fatalf("first event %q, %v", line, err)
 	}
-	if n := len(logs.requests()); n != 4 {
+	if n := len(logs.requests()); n != 3 {
 		t.Errorf("the stream was logged before it ended: %d lines", n)
 	}
 	once.Do(func() { close(release) })
-	check(last(5), "GET", "/stream", 200)
+	check(last(4), "GET", "/stream", 200)
+	if b, ok := last(4)["bytes"].(int64); !ok || b != int64(len("data: first\n\n")) {
+		t.Errorf("bytes %v", last(4)["bytes"])
+	}
 }
+
+// requestAttrs returns the "request" lines of logs with the duration replaced.
+func requestAttrs(logs string) []string {
+	duration := regexp.MustCompile(`duration=\S+`)
+	var lines []string
+	for _, line := range strings.Split(logs, "\n") {
+		if i := strings.Index(line, `msg=request `); i >= 0 {
+			lines = append(lines, duration.ReplaceAllString(line[i:], "duration=<t>"))
+		}
+	}
+	return lines
+}
+
+// A built program logs one INFO line for each request of a route, through the default logger: the
+// method, the route template (the path when no route matched), the status, the time and the
+// bytes of the body. Files of the bundle, the health check and the session poll get none.
+func TestBuiltProgramLogsEachRequest(t *testing.T) {
+	var logs syncBuffer
+	defer logDefault(&logs)()
+	app := frontApp()
+	app.Routes = append(app.Routes, Route{ID: "app/api/echo", Path: "/api/echo", SSR: true,
+		POST: func(c *tifa.Ctx) error { return c.NoContent(http.StatusNoContent) }})
+	dir := t.TempDir()
+	writeBundle(t, dir, "same")
+	base := serveApp(t, app, false, "--dist", dir)
+	for _, req := range [][2]string{
+		{"GET", "/api/health"}, {"POST", "/api/echo"}, {"GET", "/nowhere"}, {"GET", "/assets/gone.js"}, {"GET", "/healthz"},
+	} {
+		fetch(t, req[0], base+req[1])
+	}
+	got := requestAttrs(logs.String())
+	if len(got) != 3 {
+		t.Fatalf("lines:\n%s", strings.Join(got, "\n"))
+	}
+	for i, want := range []string{
+		`msg=request method=GET route=/api/health status=200 duration=<t> bytes=`,
+		`msg=request method=POST route=/api/echo status=204 duration=<t> bytes=0`,
+		`msg=request method=GET route=/nowhere status=404 duration=<t> bytes=`,
+	} {
+		if !strings.HasPrefix(got[i], want) {
+			t.Errorf("line %d: %s\nwant it to start with %s", i, got[i], want)
+		}
+	}
+	if !strings.Contains(logs.String(), "level=INFO msg=request") {
+		t.Errorf("not INFO:\n%s", logs.String())
+	}
+}
+
+// server.request_log false turns the line off.
+func TestRequestLogOff(t *testing.T) {
+	var logs syncBuffer
+	defer logDefault(&logs)()
+	dir := t.TempDir()
+	writeBundle(t, dir, "same")
+	base := serveApp(t, frontApp(), false, "--dist", dir, "--server-request-log=false")
+	fetch(t, "GET", base+"/api/health")
+	if got := requestAttrs(logs.String()); len(got) != 0 {
+		t.Errorf("lines with the setting off: %v", got)
+	}
+}
+
+// The handler the app sets with slog.SetDefault in OnStart gets the line, with the context of the
+// request.
+func TestRequestLogHasTheRequestContext(t *testing.T) {
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	var seen bool
+	slog.SetDefault(slog.New(contextProbe{inner: slog.NewTextHandler(&syncBuffer{}, nil), seen: &seen}))
+	dir := t.TempDir()
+	writeBundle(t, dir, "same")
+	base := serveApp(t, frontApp(), false, "--dist", dir)
+	fetch(t, "GET", base+"/api/health")
+	if !seen {
+		t.Error("the request line had no request context")
+	}
+}
+
+// contextProbe notes a record whose context holds the request: net/http sets the server on it.
+type contextProbe struct {
+	inner slog.Handler
+	seen  *bool
+}
+
+func (p contextProbe) Enabled(c context.Context, l slog.Level) bool { return true }
+func (p contextProbe) Handle(c context.Context, r slog.Record) error {
+	if r.Message == "request" && c.Value(http.ServerContextKey) != nil {
+		*p.seen = true
+	}
+	return nil
+}
+func (p contextProbe) WithAttrs(a []slog.Attr) slog.Handler { return p }
+func (p contextProbe) WithGroup(string) slog.Handler        { return p }

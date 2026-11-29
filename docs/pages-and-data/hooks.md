@@ -35,7 +35,7 @@ func OnCommand(root *cobra.Command)             // add commands to the program, 
 
 ### Changing the log handler
 
-Tifa logs with `log/slog` and looks up `slog.Default()` for each message, so `slog.SetDefault` in `OnStart` changes where its lines go and in what format. See [Logs](../guides/logs.md) for what Tifa logs, the format and the level, and logging each request.
+Tifa logs with `log/slog` and looks up `slog.Default()` for each message, so `slog.SetDefault` in `OnStart` changes where its lines go and in what format. See [Logs](../guides/logs.md) for what Tifa logs, the format and the level, and the line for each request.
 
 ### Setting up in OnStart
 

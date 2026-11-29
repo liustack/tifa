@@ -2,7 +2,7 @@
 summary: '怎样在 hooks.go 和 setup.ts 里设置整个应用：OnStart、OnShutdown、OnRequest、OnError、OnCommand、中间件'
 audience: app
 order: 11
-translatedFrom: e4e630e9715b
+translatedFrom: aeed78eb95d3
 read_when:
   - '在程序启动时打开数据库、开始工作或设置日志，或者让程序干净地停下'
   - '编写 `OnRequest` 或 `OnError`，或者用 `tifa.SetHTTPHandler` 给应用包一层 `net/http` 中间件'
@@ -36,7 +36,7 @@ func OnCommand(root *cobra.Command)             // add commands to the program, 
 
 ### 更换日志 handler {#changing-the-log-handler}
 
-Tifa 用 `log/slog` 记日志，每条消息都会去查 `slog.Default()`，所以在 `OnStart` 里调用 `slog.SetDefault` 就能改变它的日志去向和格式。Tifa 记哪些日志、格式和级别怎么设、怎样记录每个请求，见[日志](../guides/logs.md)。
+Tifa 用 `log/slog` 记日志，每条消息都会去查 `slog.Default()`，所以在 `OnStart` 里调用 `slog.SetDefault` 就能改变它的日志去向和格式。Tifa 记哪些日志、格式和级别怎么设、每个请求那一行，见[日志](../guides/logs.md)。
 
 ### 在 OnStart 里设置 {#setting-up-in-onstart}
 
