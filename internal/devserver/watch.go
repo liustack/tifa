@@ -629,8 +629,6 @@ func (w *watcher) look(rel string, h how) error {
 	link := li.Mode()&os.ModeSymlink != 0
 	info, err := stat(w.abs(rel)) // follows links, like the build does
 	switch {
-	case denied(err):
-		w.holdOff(rel)
 	case vanished(err) || link && errors.Is(err, syscall.EINVAL):
 		// A link that leads nowhere, until its target comes back. macOS may fail with EINVAL
 		// while the link is being replaced.
@@ -638,6 +636,8 @@ func (w *watcher) look(rel string, h how) error {
 	case err != nil && link:
 		w.warnOnce(fmt.Sprintf("skipping %s: %v", rel, err)) // such as a loop
 		w.setLink(rel, link)
+	case denied(err):
+		w.holdOff(rel)
 	case err != nil:
 		return err
 	case info.IsDir():
