@@ -540,7 +540,8 @@ func TestStdRootsListTheStandardLibrary(t *testing.T) {
 	}
 }
 
-// tifa.yaml lists every setting commented out, so as written it loads the defaults. Turned on, it
+// tifa.yaml lists every setting commented out, so as written it loads the defaults, and its header
+// points to the settings doc and to the config command of the program. Turned on, it
 // loads them too, except ssr.vms, whose default depends on the machine, and deploy.release_command,
 // which both show an example, and the block deploy.auto, which is on once it is there.
 func TestNewTifaYAMLListsEverySetting(t *testing.T) {
@@ -551,6 +552,11 @@ func TestNewTifaYAMLListsEverySetting(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, "tifa.yaml"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, want := range []string{"docs/reference/settings.md", "./bin/app config"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("tifa.yaml does not name %s", want)
+		}
 	}
 	// deploy.front has no default, and tifa new writes cloudflare, the recommended one.
 	written := config.Default()

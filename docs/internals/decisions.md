@@ -900,6 +900,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** a measured app needs more than 40 MiB a VM, or a machine where the shares make the kernel kill the program.
 
+### The tifa.yaml of a new app
+
+**Settled (2026-11-30).** The `tifa.yaml` that `tifa new` writes lists every setting, commented out at its default with a one-line note on what it does, and `deploy.front: cloudflare` turned on. The comment at the top points to the settings doc and to `./bin/<app> config`, which prints every setting with its value and where it comes from. The notes say what a setting does and give no advice on when to change it, such as turning `server.compress` off behind a proxy. A test keeps the list in step with the settings of `internal/config`.
+
+**Why.** People read this file, not the docs, to learn what they can set. A file with only `deploy.front` and `site.url` was tried and turned down for that reason.
+
+**Reopen when** the list grows so long that people stop reading it.
+
 ### A prefix for environment variables
 
 **Turned down (2026-11-03, again 2026-11-18).** `TIFA_SERVER_ADDR`, or a prefix an app may turn on.
