@@ -23,7 +23,7 @@ import (
 var defaultHeaders = map[string]string{
 	"X-Content-Type-Options":  "nosniff",
 	"Referrer-Policy":         "strict-origin-when-cross-origin",
-	"Content-Security-Policy": "frame-ancestors 'self'",
+	"Content-Security-Policy": "object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
 }
 
 func hasDefaultHeaders(t *testing.T, what string, h http.Header) {
@@ -181,7 +181,7 @@ func TestPageNotModifiedCarriesNoPolicy(t *testing.T) {
 			hasHeader(t, "304", again.Header(), name, "")
 			hasHeader(t, "304", again.Header(), "X-Content-Type-Options", "nosniff")
 			if mode == "report-only" {
-				hasHeader(t, "304", again.Header(), cspHeader, frameAncestors)
+				hasHeader(t, "304", again.Header(), cspHeader, config.BaseCSPPolicy)
 			}
 		})
 	}
@@ -201,21 +201,22 @@ func TestPageNotModifiedCarriesNoPolicy(t *testing.T) {
 func TestCSPReportOnly(t *testing.T) {
 	s, _ := cspServer(t, "report-only", "", frontApp())
 	h := get(s, "/projects/p1").Header()
-	hasHeader(t, "page", h, cspHeader, frameAncestors)
+	hasHeader(t, "page", h, cspHeader, config.BaseCSPPolicy)
 	hasHeader(t, "page", h, cspReportHeader, "script-src 'self' "+hashOf(`import "/@react-refresh"`)+" 'sha256-page'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
 	h = get(s, "/api/health").Header()
-	hasHeader(t, "JSON", h, cspHeader, frameAncestors)
+	hasHeader(t, "JSON", h, cspHeader, config.BaseCSPPolicy)
 	hasHeader(t, "JSON", h, cspReportHeader, config.DefaultCSPPolicy)
 }
 
-// With server.csp off the render marks nothing and pages carry frame-ancestors 'self' alone, and
-// turning it on changes the ETag of a page, so a browser does not keep the copy it got without the
+// With server.csp off the render marks nothing and Tifa sends no Content-Security-Policy at all,
+// and turning it on changes the ETag of a page, so a browser does not keep the copy it got without the
 // policy.
 func TestCSPOffLeavesPagesAlone(t *testing.T) {
 	s, inputs := cspServer(t, "off", "", frontApp())
 	off := get(s, "/projects/p1")
-	hasHeader(t, "page", off.Header(), cspHeader, frameAncestors)
+	hasHeader(t, "page", off.Header(), cspHeader, "")
 	hasHeader(t, "page", off.Header(), cspReportHeader, "")
+	hasHeader(t, "JSON", get(s, "/api/health").Header(), cspHeader, "")
 	if (*inputs)[0].CSP {
 		t.Error("the render marks its scripts")
 	}
@@ -315,5 +316,23 @@ func TestWithHashes(t *testing.T) {
 	}
 	if got := withHashes("script-src 'self'", nil, nil); got != "script-src 'self'" {
 		t.Errorf("no hashes: %s", got)
+	}
+}
+
+// With the default, server.csp base, every answer carries the base policy and the render marks
+// nothing: pages are the bytes they are without a policy.
+func TestCSPBaseIsTheDefault(t *testing.T) {
+	if config.Default().Server.CSP != "base" {
+		t.Fatalf("default server.csp is %q", config.Default().Server.CSP)
+	}
+	if config.BaseCSPPolicy != "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" {
+		t.Fatalf("base policy %q", config.BaseCSPPolicy)
+	}
+	s, inputs := cspServer(t, "base", "", frontApp())
+	h := get(s, "/projects/p1").Header()
+	hasHeader(t, "page", h, cspHeader, config.BaseCSPPolicy)
+	hasHeader(t, "page", h, cspReportHeader, "")
+	if (*inputs)[0].CSP {
+		t.Error("the render marks its scripts")
 	}
 }

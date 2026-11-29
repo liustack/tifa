@@ -314,3 +314,17 @@ func TestErrorsListsTheWarningsOfTheBuild(t *testing.T) {
 		t.Errorf("a warning made the report non-empty: %+v", r)
 	}
 }
+
+// A page reports what its Content-Security-Policy blocked as kind csp, and `tifa errors` lists it.
+func TestErrorsTakesCSPViolations(t *testing.T) {
+	d := startDev(t, "")
+	d.waitVersionAfter(t, "")
+	body := `{"kind":"csp","title":"Blocked by Content-Security-Policy","message":"Refused https://evil.example/x.js","stack":"","text":"Refused https://evil.example/x.js, which the directive script-src-elem does not allow","url":"http://127.0.0.1/orders"}`
+	if code := sendBrowserError(t, d.url, d.url, "", body); code != http.StatusNoContent {
+		t.Fatalf("report from the page: %d", code)
+	}
+	r := report(t, d.url)
+	if len(r.Browser) != 1 || r.Browser[0].Kind != "csp" || r.Browser[0].Title != "Blocked by Content-Security-Policy" {
+		t.Errorf("browser = %+v", r.Browser)
+	}
+}

@@ -126,9 +126,11 @@ type Server struct {
 	// HTTPAddr is the plain HTTP address that answers the http-01 challenges of the ACME server
 	// and redirects everything else to HTTPS, "off" for none. It is only used with HTTPS on.
 	HTTPAddr string
-	// CSP is off, on or report-only: with on, every answer carries CSPPolicy as its
-	// Content-Security-Policy, and the documents tifa writes carry it with the hashes of their inline
-	// scripts and styles. report-only sends it as Content-Security-Policy-Report-Only instead.
+	// CSP is base, on, report-only or off. base (the default) sends BaseCSPPolicy as the
+	// Content-Security-Policy of every answer. With on, every answer carries CSPPolicy instead, and
+	// the documents tifa writes carry it with the hashes of their inline scripts and styles.
+	// report-only keeps the base policy and sends CSPPolicy as Content-Security-Policy-Report-Only
+	// too. off sends no Content-Security-Policy.
 	CSP       string
 	CSPPolicy string
 
@@ -174,6 +176,11 @@ func (s Server) CheckHTTPSAddr() error {
 
 // LetsEncrypt is the ACME directory of Let's Encrypt, the default server.tls_ca.
 const LetsEncrypt = "https://acme-v02.api.letsencrypt.org/directory"
+
+// BaseCSPPolicy is the Content-Security-Policy of every answer with server.csp base, the default.
+// It limits nothing a page loads or runs: no plug-in content, no <base> that points elsewhere, and
+// no other site showing the pages in a frame (clickjacking).
+const BaseCSPPolicy = "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
 
 // DefaultCSPPolicy is the policy of server.csp unless server.csp_policy says another. It limits
 // scripts to the files of the site and the inline scripts tifa writes, whose hashes each page adds,
@@ -230,7 +237,7 @@ func Default() Config {
 	return Config{
 		Build:   Build{Target: "es2020", Public: "public", I18nextCache: true},
 		I18n:    I18n{Prefix: "off"},
-		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "off", CSPPolicy: DefaultCSPPolicy},
+		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
 		SSR:     SSR{VMs: min(runtime.GOMAXPROCS(0), maxDefaultVMs), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: 64 << 20},
 		Cache:   Cache{SMaxage: time.Minute},
 		Session: Session{Cookie: DefaultSessionCookie, MaxAge: 30 * 24 * time.Hour, MemoryLimit: 64 << 20},
@@ -275,7 +282,7 @@ func fields(c *Config) []field {
 		{"server.tls_cert", "Serve HTTPS with this certificate file (PEM), reloaded when it changes", optionalValue{&c.Server.TLSCert}},
 		{"server.tls_key", "Private key file (PEM) of tls_cert", optionalValue{&c.Server.TLSKey}},
 		{"server.http_addr", "With HTTPS, plain HTTP address that answers Let's Encrypt and redirects to HTTPS, off for none", httpAddrValue{&c.Server.HTTPAddr}},
-		{"server.csp", "Send server.csp_policy as the Content-Security-Policy: off, on or report-only", cspValue{&c.Server.CSP}},
+		{"server.csp", "The Content-Security-Policy: base (object-src, base-uri and frame-ancestors only), on (server.csp_policy), report-only (base, plus server.csp_policy as a report) or off (none)", cspValue{&c.Server.CSP}},
 		{"server.csp_policy", "The Content-Security-Policy of server.csp, to which pages add the hashes of their inline scripts", policyValue{&c.Server.CSPPolicy}},
 		{"server.trusted_origins", "Comma-separated origins whose pages may send cross-site writes, such as https://admin.example.com", originsValue{&c.Server.TrustedOrigins}},
 		{"server.cross_site_paths", "Comma-separated path patterns, such as POST /auth/callback, that accept cross-site writes", patternsValue{&c.Server.CrossSitePaths}},

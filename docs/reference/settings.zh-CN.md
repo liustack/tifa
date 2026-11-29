@@ -2,7 +2,7 @@
 summary: 'Tifa 应用的每一项设置：名称、默认值、参数、环境变量和作用'
 audience: app
 order: 7
-translatedFrom: 12d2356bb20a
+translatedFrom: 58b792d1e960
 read_when:
   - '修改会话的有效时长、会话 Cookie 名，或者默认会话存储可以用多少内存'
   - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆，或者带 `Cache` 的页面发出的 Cache-Control'
@@ -40,7 +40,7 @@ read_when:
 | `server.tls_cert` | 无 | `--server-tls-cert`、`SERVER_TLS_CERT` | 改用你自己的证书文件开启 [HTTPS](../build-and-deploy/https.zh-CN.md#https)，PEM 格式，变化时会重新加载 |
 | `server.tls_key` | 无 | `--server-tls-key`、`SERVER_TLS_KEY` | `tls_cert` 的私钥文件，PEM 格式 |
 | `server.http_addr` | `:80` | `--server-http-addr`、`SERVER_HTTP_ADDR` | 开启 HTTPS 时，普通 HTTP 的地址，它回答 Let's Encrypt 的检查，并把其他一切重定向到 HTTPS。`off` 表示不要。没有 HTTPS 时不用 |
-| `server.csp` | `off` | `--server-csp`、`SERVER_CSP` | `on` 把 `server.csp_policy` 作为每个响应的 `Content-Security-Policy` 发送，每个页面还带上 Tifa 写进页面的内联脚本的哈希。`report-only` 把它作为 `Content-Security-Policy-Report-Only` 发送，只报告。见 [Content-Security-Policy](../build-and-deploy/headers-and-origins.zh-CN.md#content-security-policy) |
+| `server.csp` | `base` | `--server-csp`、`SERVER_CSP` | `base` 把 `object-src 'none'; base-uri 'self'; frame-ancestors 'self'` 作为每个响应的 `Content-Security-Policy` 发送，不限制任何脚本。`on` 改发 `server.csp_policy`，每个页面还带上 Tifa 写进页面的内联脚本的哈希。`report-only` 保留 `base` 策略，并把 `server.csp_policy` 作为 `Content-Security-Policy-Report-Only` 发送，只报告。`off` 不发策略。见 [Content-Security-Policy](../build-and-deploy/headers-and-origins.zh-CN.md#content-security-policy) |
 | `server.csp_policy` | `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'` | `--server-csp-policy`、`SERVER_CSP_POLICY` | `server.csp` 的策略：用分号分隔的指令。它只检查能让它保持为一个头的条件：可打印 ASCII，没有逗号，指令名由字母、数字和连字符组成 |
 | `server.trusted_origins` | 无 | `--server-trusted-origins`、`SERVER_TRUSTED_ORIGINS` | 允许它们的页面从另一个站点发送写入（POST、PUT、PATCH、DELETE）的 origin，用逗号分隔，比如 `https://admin.example.com,http://localhost:3000`。见[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |
 | `server.cross_site_paths` | 无 | `--server-cross-site-paths`、`SERVER_CROSS_SITE_PATHS` | 路径模式，对这些路径的写入不检查它来自哪个站点，用逗号分隔，比如 `POST /auth/apple/callback`。见[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |

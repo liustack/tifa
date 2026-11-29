@@ -2,7 +2,7 @@
 summary: '设置安全头和 Content-Security-Policy，并允许跨站写入：`server.csp`、嵌入框架、`cross-origin request detected`'
 audience: app
 order: 20
-translatedFrom: d80c68b9b827
+translatedFrom: a6e2a010ac9e
 read_when:
   - 'POST、PUT、PATCH 或 DELETE 得到 403，信息是 `cross-origin request detected`，或者必须允许另一个站点的页面或服务商的回调发出这样的请求'
   - '页面必须显示在另一个站点的框架里，或者 Referrer-Policy、Content-Security-Policy 之类的头需要另一个值'
@@ -21,14 +21,14 @@ Tifa 会发出安全头，并拒绝来自另一个站点的写入。这一篇讲
 | --- | --- | --- |
 | `X-Content-Type-Options` | `nosniff` | 浏览器按 `Content-Type` 原样处理，所以不是脚本的文件永远不会当脚本运行 |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | 指向其他站点的链接只告诉它 origin，不告诉路径和查询，后者里可能有令牌。现在的浏览器本来就是这样做的 |
-| `Content-Security-Policy` | `frame-ancestors 'self'` | 只有同一 origin 的页面才能把页面放进 frame 里显示，所以别的站点没法把它显示在自己的按钮下面 |
+| `Content-Security-Policy` | `object-src 'none'; base-uri 'self'; frame-ancestors 'self'` | 没有插件内容，没有会把相对 URL 指到别的站点的 `<base>`，只有同一 origin 的页面才能把页面放进 frame 里显示，所以别的站点没法把它显示在自己的按钮下面。它不限制任何脚本、样式、图片或连接 |
 
 它们在 `OnRequest` 之前设置，所以对需要别的做法的路径（比如合作方放在 frame 里显示的页面），可以在那里改掉或去掉。静态文件不经过 `OnRequest`，始终带着它们。
 
 ```go
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 	if strings.HasPrefix(c.Request().URL.Path, "/embed/") {
-		c.SetHeader("Content-Security-Policy", "frame-ancestors https://partner.example")
+		c.SetHeader("Content-Security-Policy", "object-src 'none'; base-uri 'self'; frame-ancestors https://partner.example")
 	}
 	return next(c)
 }
@@ -38,9 +38,20 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 
 ### Content-Security-Policy {#content-security-policy}
 
-Content-Security-Policy 告诉浏览器哪些脚本可以运行。有了只允许站点自己文件的策略，通过数据混进页面的脚本（比如带着 `<script>` 的评论）就不会运行。用 `server.csp: on` 开启它，也可以先用 `server.csp: report-only` 试一试，它只在浏览器控制台里报告它本来会拦住什么（策略里有 `report-uri` 或 `report-to` 时，也报告到那个地址）。
+Content-Security-Policy 告诉浏览器页面可以做什么。`server.csp` 有四个值：
 
-默认策略 `server.csp_policy` 是 `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`：
+| 值 | 每个响应带什么 |
+| --- | --- |
+| `base`（默认） | `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`。它不限制任何脚本、样式、图片或连接，所以不会弄坏页面 |
+| `on` | `server.csp_policy`，页面上还加上 Tifa 内联脚本的哈希（见下） |
+| `report-only` | `base` 策略，外加作为 `Content-Security-Policy-Report-Only` 发送的 `server.csp_policy`，它只报告本来会拦住什么 |
+| `off` | Tifa 不发 Content-Security-Policy。代理或你自己的 `OnRequest` 要设这个头时用它 |
+
+有了只允许站点自己文件的策略（`on`），通过数据混进页面的脚本（比如带着 `<script>` 的评论）就不会运行。可以先用 `report-only` 试一试：浏览器控制台会显示它本来会拦住什么（策略里有 `report-uri` 或 `report-to` 时，也报告到那个地址）。在 `tifa dev` 下，页面还会把策略拦住的东西报告给 `tifa errors`。
+
+要被别的站点放进 frame 的页面需要自己的 `frame-ancestors`：像上面那样在 `OnRequest` 里设这个头，或者设 `server.csp: off` 再发你自己的。
+
+`server.csp_policy` 的默认值是 `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`：
 
 - 脚本只从站点自己加载，内联脚本只有在策略列出它的哈希时才运行
 - 没有插件（`<object>`、`<embed>`），也没有会把相对 URL 指到别处的 `<base>`

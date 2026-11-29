@@ -37,7 +37,7 @@ A request body may be 1 MiB (`server.body_limit`), and a bigger one gets 413. A 
 | --- | --- |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
-| `Content-Security-Policy` | `frame-ancestors 'self'`, so other sites cannot show a page in a frame |
+| `Content-Security-Policy` | `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`, so other sites cannot show a page in a frame |
 
 Pages, JSON, errors and static files all carry them. They are set before `OnRequest`, so `OnRequest` can change them for a path, such as pages a partner shows in a frame. See [Security headers](../build-and-deploy/headers-and-origins.md#security-headers).
 
@@ -75,7 +75,7 @@ The program serves HTTPS itself with a certificate from Let's Encrypt: set `serv
 
 ### Turn on a Content-Security-Policy
 
-With `server.csp: on`, scripts load only from your site, and a script that gets into a page through data does not run. It is off by default. Try it first with `server.csp: report-only`. Tifa adds the hashes of its own inline scripts to the policy of each page. Leave `'strict-dynamic'` out of it, or pages stop hydrating. See [Content-Security-Policy](../build-and-deploy/headers-and-origins.md#content-security-policy).
+Every answer already carries a base policy that stops framing by other sites, and limits no script. With `server.csp: on`, scripts load only from your site, and a script that gets into a page through data does not run. Try it first with `server.csp: report-only`. Tifa adds the hashes of its own inline scripts to the policy of each page. Leave `'strict-dynamic'` out of it, or pages stop hydrating. See [Content-Security-Policy](../build-and-deploy/headers-and-origins.md#content-security-policy).
 
 ### Keep secrets out of what `Load` returns
 
