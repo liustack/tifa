@@ -36,4 +36,4 @@ Tifa is released as Git tags on `main`, starting at `v0.0.1`. The Go module prox
    cd myapp && go mod tidy && pnpm install && go tool tifa build && ./bin/myapp
    ```
 
-   `go.mod` must require `github.com/liustack/tifa v0.0.N`, and the page must answer. The module zip that `go mod download -json github.com/liustack/tifa@v0.0.N` reports should be about the size of the last one (4.4 MB at v0.1.1). If anything fails, fix it on `main` and release the next patch. A tag is never moved or deleted once pushed.
+   `go.mod` must require `github.com/liustack/tifa v0.0.N`, and the page must answer. The module zip that `go mod download -json github.com/liustack/tifa@v0.0.N` reports should be about the size of the last one (5.8 MB at v0.8.3). If anything fails, fix it on `main` and release the next patch. A tag is never moved or deleted once pushed.
