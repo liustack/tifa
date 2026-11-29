@@ -64,7 +64,7 @@ func TestStringifySearchLeavesPlainTextAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTree(t, root, files)
-	code, printed := i18nextApp(t, root, searchTextPage, `{ target: ["es2022"] }`)
+	code, printed := i18nextApp(t, root, searchTextPage, `{}`)
 	var result struct {
 		Wrong        []string `json:"wrong"`
 		Plain        int      `json:"plain"`

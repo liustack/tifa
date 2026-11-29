@@ -22,7 +22,7 @@ func buildWarnings(t *testing.T, files map[string]string, query string) string {
 		"router.ts": "export const useSearch = (o?: any): any => o\nexport const useLocation = (o?: any): any => o\n" +
 			"export const useRouterState = (o?: any): any => o\nexport const Link = 1\n",
 		".tifa/vite/plugin.js": js.VitePlugin,
-		".tifa/vite.js":        "import { tifa } from './vite/plugin.js'\nconst query = " + query + "\nexport default () => tifa({ target: ['es2022'], query })\n",
+		".tifa/vite.js":        "import { tifa } from './vite/plugin.js'\nconst query = " + query + "\nexport default () => tifa({ query })\n",
 		".tifa/client.ts":      "export const client = 1\n",
 	}
 	for name, text := range files {

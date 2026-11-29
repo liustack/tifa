@@ -10,7 +10,7 @@ func i18nextCompare(t *testing.T, ver i18nextVersion, page string) (plain, cache
 		code, _ := i18nextApp(t, i18nextRoot(t, ver), page, settings)
 		return evalWithIntl(t, code)
 	}
-	return build(`{ target: ["es2022"] }`), build(`{ target: ["es2022"], i18nextCache: true }`)
+	return build(`{}`), build(`{ i18nextCache: true }`)
 }
 
 // i18nextHydratePage has two instances that share one ns array, as instances made from one

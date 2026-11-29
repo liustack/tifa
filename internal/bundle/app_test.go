@@ -20,8 +20,8 @@ import (
 )
 
 // fakeApp is an application root with the files tifa build generates written by hand, its Vite
-// config and the npm packages of testdata. target is the browser target of the tifa plugin.
-func fakeApp(t *testing.T, target string) string {
+// config and the npm packages of testdata.
+func fakeApp(t *testing.T) string {
 	t.Helper()
 	modules := testModules(t)
 	root := t.TempDir()
@@ -35,7 +35,7 @@ func fakeApp(t *testing.T, target string) string {
 		".tifa/server.ts": "declare const __TIFA_ASSETS__: string\n" +
 			"import route from '../app/page/page'\n(globalThis as any).result = route + ' ' + __TIFA_ASSETS__\n",
 		".tifa/vite/plugin.js": js.VitePlugin,
-		".tifa/vite.js":        "import { tifa } from './vite/plugin.js'\nexport default () => tifa({ target: " + target + " })\n",
+		".tifa/vite.js":        "import { tifa } from './vite/plugin.js'\nexport default () => tifa({})\n",
 		"public/robots.txt":    "User-agent: *\n",
 		".tifa/dist/stale.js":  "old\n",
 	})
@@ -77,7 +77,7 @@ func buildApp(t *testing.T, root string) string {
 var headURL = regexp.MustCompile(`(?:href|src)="(/assets/[^"]+)"`)
 
 func TestAppWritesDist(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	id := buildApp(t, root)
 	dist := filepath.Join(root, ".tifa", "dist")
 	b := readBuild(t, root)
@@ -224,15 +224,19 @@ func TestDistIDTellsFileTreesApart(t *testing.T) {
 	}
 }
 
-// The target of the tifa plugin lowers the browser bundle. The SSR bundle keeps the syntax
-// QuickJS runs.
-func TestAppHonoursTheTarget(t *testing.T) {
+// build.target of vite.config.ts lowers the browser bundle, and without one it has Vite's default
+// target, which keeps ||=. The SSR bundle keeps the syntax QuickJS runs either way.
+func TestAppTakesTheTargetOfTheViteConfig(t *testing.T) {
 	assignment := regexp.MustCompile(`\|\|=`)
 	build := func(target string) (string, string) {
-		root := fakeApp(t, target)
-		writeTree(t, root, map[string]string{
+		root := fakeApp(t)
+		files := map[string]string{
 			"app/page/page.tsx": "import { page } from './route.gen'\nlet n = (globalThis as any).n\nn ||= page\nexport default n\n",
-		})
+		}
+		if target != "" {
+			files["vite.config.ts"] = "import tifa from './.tifa/vite.js'\nexport default { plugins: [tifa()], build: { target: " + target + " } }\n"
+		}
+		writeTree(t, root, files)
 		buildApp(t, root)
 		var browser strings.Builder
 		matches, err := filepath.Glob(filepath.Join(root, ".tifa", "dist", "assets", "*.js"))
@@ -252,12 +256,12 @@ func TestAppHonoursTheTarget(t *testing.T) {
 		}
 		return browser.String(), string(ssr)
 	}
-	old, ssr := build(`["es2020"]`)
+	if browser, ssr := build(""); !assignment.MatchString(browser) || !assignment.MatchString(ssr) {
+		t.Errorf("Vite's default: browser keeps ||= %t, SSR keeps ||= %t", assignment.MatchString(browser), assignment.MatchString(ssr))
+	}
+	old, ssr := build(`"es2020"`)
 	if assignment.MatchString(old) || !assignment.MatchString(ssr) {
 		t.Errorf("es2020: browser keeps ||= %t, SSR keeps ||= %t", assignment.MatchString(old), assignment.MatchString(ssr))
-	}
-	if modern, _ := build(`["es2022"]`); !assignment.MatchString(modern) {
-		t.Error("es2022: browser lowers ||=")
 	}
 	if engines, _ := build(`["es2019", "chrome90", "safari14"]`); assignment.MatchString(engines) {
 		t.Error("es2019 with browsers: browser keeps ||=")
@@ -268,7 +272,7 @@ func TestAppHonoursTheTarget(t *testing.T) {
 // hash, or into the stylesheet when they are small, whatever the case of their extension, and a
 // URL may encode the file name.
 func TestAppCopiesFilesThatStylesheetsReference(t *testing.T) {
-	root := fakeApp(t, "undefined")
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"app/page/page.css": ".page { background: url(\"./img/bg.png\") }\n" +
 			".icon { background: url(\"./img/icon.SVG\") }\n" +
@@ -316,7 +320,7 @@ func TestAppCopiesFilesThatStylesheetsReference(t *testing.T) {
 // the SSR build, while the browser build compiles it. A stylesheet imported with ?inline still
 // reaches the SSR bundle with its text, and a CSS module with its class names.
 func TestSSRBuildLeavesPlainStylesheetsUnread(t *testing.T) {
-	root := fakeApp(t, "undefined")
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"vite.config.ts": "import tifa from './.tifa/vite.js'\n" +
 			"const seen = { name: 'seen', transform(code, id) { if (this.environment.name === 'ssr' && /page\\.css$/.test(id) && code !== '') throw new Error('the SSR build read ' + id) } }\n" +
@@ -344,7 +348,7 @@ func TestSSRBuildLeavesPlainStylesheetsUnread(t *testing.T) {
 }
 
 func TestAppReportsAConfigWithoutTheTifaPlugin(t *testing.T) {
-	root := fakeApp(t, "undefined")
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{"vite.config.ts": "export default {}\n"})
 	n := NewNode(root, io.Discard)
 	defer n.Close()
@@ -355,7 +359,7 @@ func TestAppReportsAConfigWithoutTheTifaPlugin(t *testing.T) {
 }
 
 func TestAppReportsAMissingConfig(t *testing.T) {
-	root := fakeApp(t, "undefined")
+	root := fakeApp(t)
 	if err := os.Remove(filepath.Join(root, "vite.config.ts")); err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +428,7 @@ func TestRoutePreloadsLeaveOutTheHead(t *testing.T) {
 // An application that turns off the source map of the SSR bundle in its Vite config gets none.
 // Its program is smaller, and render errors give places in ssr.js.
 func TestAppKeepsTheSourceMapSettingOfTheConfig(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{"vite.config.ts": "import tifa from './.tifa/vite.js'\n" +
 		"export default { plugins: [tifa()], environments: { ssr: { build: { sourcemap: false } } } }\n"})
 	buildApp(t, root)
@@ -529,7 +533,7 @@ func TestAppWithoutPublicFilesHasNoHashes(t *testing.T) {
 // Vite reads no .env: the values of .env are for the program when it starts, and a page gets
 // what it needs from its Load.
 func TestAppReadsNoDotenv(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		".env":              "VITE_SECRET=from-dotenv\n",
 		".env.production":   "VITE_SECRET=from-dotenv\n",
@@ -548,7 +552,7 @@ func TestAppReadsNoDotenv(t *testing.T) {
 // An app whose package.json says "sideEffects": false still runs its setup.ts: the entries import
 // it for its top level, and the bundler would drop such an import of a module marked pure.
 func TestSetupSurvivesSideEffectsFalse(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"package.json": `{"name":"app","sideEffects":false}` + "\n",
 		"setup.ts":     "(globalThis as any).setupRan = 'yes-ran'\n",

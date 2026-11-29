@@ -84,7 +84,6 @@ type Auto struct {
 
 // Build is read by the tifa CLI only. It may appear in the project tifa.yaml and nowhere else.
 type Build struct {
-	Target string
 	Public string
 	// PublicDotfiles are paths of Public, relative to it and written with /, whose last name starts
 	// with a dot and that tifa build copies although it leaves such names out otherwise.
@@ -279,7 +278,7 @@ func goMemoryLimit(m Machine, vms int) int64 {
 // sizes it again with the GOMAXPROCS of .env and the memo the sources set.
 func Default() Config {
 	return Config{
-		Build:   Build{Target: "es2020", Public: "public", I18nextCache: true},
+		Build:   Build{Public: "public", I18nextCache: true},
 		I18n:    I18n{Prefix: "off"},
 		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
 		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize},
@@ -314,7 +313,6 @@ func (f field) projectOnly() bool {
 
 func fields(c *Config) []field {
 	return []field{
-		{"build.target", "JavaScript target of the browser bundle", stringValue{&c.Build.Target}},
 		{"build.public", "Directory of static files copied as is", stringValue{&c.Build.Public}},
 		{"build.public_dotfiles", "Comma-separated paths of public/ whose names start with a dot, which are copied although dot files are left out otherwise", dotfilesValue{&c.Build.PublicDotfiles}},
 		{"build.skip_tanstack_check", "Build with a TanStack Router version tifa is not tested with", boolValue{&c.Build.SkipTanStackCheck}},

@@ -106,7 +106,7 @@ func prefixLinksRoot(t *testing.T) string {
 // and the link is the one it makes with the URL. Every path the check cannot be sure of keeps the
 // URL.
 func TestSSRPathOnlyRewriteBuildsTheSameLinksWithoutURL(t *testing.T) {
-	code, printed := i18nextApp(t, prefixLinksRoot(t), prefixLinksPage, `{ target: ["es2022"] }`)
+	code, printed := i18nextApp(t, prefixLinksRoot(t), prefixLinksPage, `{}`)
 	if strings.Contains(printed, notRecognized) {
 		t.Errorf("the build prints:\n%s", printed)
 	}
@@ -168,7 +168,7 @@ func TestSSRRouterCoreInAnotherFormPrintsTheText(t *testing.T) {
 		"node_modules/@tanstack/router-core/package.json":       `{ "name": "@tanstack/router-core", "version": "9.9.9", "type": "module", "main": "dist/esm/router.js" }`,
 		"node_modules/@tanstack/router-core/dist/esm/router.js": "export const x = 1\nif (this.rewrite) {\n  const url = new URL(path, this.origin);\n}\n",
 	})
-	code, printed := i18nextApp(t, root, "import { x } from '@tanstack/router-core'\n;(globalThis as any).result = x\n", `{ target: ["es2022"] }`)
+	code, printed := i18nextApp(t, root, "import { x } from '@tanstack/router-core'\n;(globalThis as any).result = x\n", `{}`)
 	if !strings.Contains(printed, notRecognized+"@tanstack/router-core 9.9.9") {
 		t.Errorf("the build prints:\n%s", printed)
 	}

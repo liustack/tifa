@@ -749,6 +749,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when.** A tool an app needs reads the full paths of a built program.
 
+### A browser target in tifa.yaml
+
+**Turned down (2026-11-30).** `build.target` in `tifa.yaml`, which gave the browser bundle a syntax target of `es2020` by default, in place of Vite's.
+
+**Why not.** It was a second place for a setting Vite already has, with a default older than Vite's, and every app paid for it in bundle size and speed for browsers few visitors still use. Vite's default follows what Baseline calls widely available and moves with each Vite release, which is the best practice an app gets without reading anything.
+
+**Instead.** The browser bundle has Vite's default target. An app that must reach older browsers writes `build.target` in its `vite.config.ts`, and the Tifa plugin moves it to the browser bundle only, so the SSR bundle stays ES2022 for the engine.
+
+**Reopen when** apps keep needing older browsers and setting the target in `vite.config.ts` proves hard to find.
+
 ### A build without Node
 
 **Put off (2026-11-19).** Bundling with esbuild inside `tifa`, or growing the JavaScript engine into a runtime that runs npm and build tools.

@@ -526,33 +526,23 @@ func TestProjectSettingsReadsTheServerSection(t *testing.T) {
 	}
 }
 
-// build.target becomes the target of the tifa plugin in .tifa/vite.js. A wrong one fails early.
-func TestBuildTargetReachesVite(t *testing.T) {
+// The browser target is Vite's: vite.js passes none to the tifa plugin, so build.target in the
+// vite.config.ts of the app decides, and tifa.yaml has no build.target, which fails as any key
+// Tifa does not know.
+func TestBuildTargetIsVites(t *testing.T) {
 	m := &analyze.Manifest{Module: "example.com/x", Routes: []analyze.Route{{ID: "app/page/route", Dir: "app/page", Path: "/page", Page: true, SSR: true}}}
-	for target, want := range map[string]string{
-		"":                           `const settings = { target: ["es2020"], i18nextCache: true }`, // the default
-		"es2020":                     `const settings = { target: ["es2020"], i18nextCache: true }`,
-		" ES2019, chrome90,safari14": `const settings = { target: ["es2019","chrome90","safari14"], i18nextCache: true }`,
-	} {
-		root := t.TempDir()
-		writeFile(t, filepath.Join(root, "app/page/page.tsx"), "export default function P() { return null }\n")
-		if target != "" {
-			writeFile(t, filepath.Join(root, "tifa.yaml"), "build:\n  target: \""+target+"\"\n")
-		}
-		files, err := Generate(root, m, false, fakeExports)
-		if err != nil {
-			t.Fatalf("%q: %v", target, err)
-		}
-		if !strings.Contains(string(files["vite.js"]), want) {
-			t.Errorf("%q: vite.js lacks %s:\n%s", target, want, files["vite.js"])
-		}
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "app/page/page.tsx"), "export default function P() { return null }\n")
+	files, err := Generate(root, m, false, fakeExports)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, target := range []string{"es2020,es2022", "chrome", "node18", "es2020;chrome90"} {
-		root := t.TempDir()
-		writeFile(t, filepath.Join(root, "tifa.yaml"), "build:\n  target: \""+target+"\"\n")
-		if _, err := Generate(root, m, false, fakeExports); err == nil || !strings.Contains(err.Error(), "build.target") {
-			t.Errorf("%q: err = %v, want a build.target error", target, err)
-		}
+	if vite := string(files["vite.js"]); strings.Contains(vite, "target") {
+		t.Errorf("vite.js names a target:\n%s", vite)
+	}
+	writeFile(t, filepath.Join(root, "tifa.yaml"), "build:\n  target: es2020\n")
+	if _, err := Generate(root, m, false, fakeExports); err == nil || !strings.Contains(err.Error(), "build.target") {
+		t.Errorf("tifa.yaml with build.target: err = %v, want an error that names it", err)
 	}
 }
 
@@ -561,9 +551,9 @@ func TestBuildTargetReachesVite(t *testing.T) {
 func TestBuildI18nextCacheReachesVite(t *testing.T) {
 	m := &analyze.Manifest{Module: "example.com/x", Routes: []analyze.Route{{ID: "app/page/route", Dir: "app/page", Path: "/page", Page: true, SSR: true}}}
 	for config, want := range map[string]string{
-		"":                                 `const settings = { target: ["es2020"], i18nextCache: true }`,
-		"build:\n  i18next_cache: true\n":  `const settings = { target: ["es2020"], i18nextCache: true }`,
-		"build:\n  i18next_cache: false\n": `const settings = { target: ["es2020"] }`,
+		"":                                 `const settings = { i18nextCache: true }`,
+		"build:\n  i18next_cache: true\n":  `const settings = { i18nextCache: true }`,
+		"build:\n  i18next_cache: false\n": `const settings = {}`,
 	} {
 		root := t.TempDir()
 		writeFile(t, filepath.Join(root, "app/page/page.tsx"), "export default function P() { return null }\n")

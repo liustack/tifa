@@ -5,7 +5,7 @@ order: 7
 read_when:
   - Changing how long a session lasts, the session cookie name, or how much memory the default session store may use
   - Deploying a Tifa app, or changing its port, body limit, read and write timeouts, compression, VM count, VM stack depth, render timeout, render queue, render memo, or the Cache-Control a page with `Cache` sends
-  - Setting the browser target, or the static files folder of a build
+  - Setting the static files folder of a build
   - Setting the default language of an app, the language prefix in its URLs, or the address of the site
   - Setting the server or the domain of `tifa deploy`
   - 'Looking up the name, default, flag or environment variable of a setting'
@@ -17,7 +17,6 @@ Settings that hold a size (`server.body_limit`, `ssr.vm_memory`, `ssr.memo_size`
 
 | Key | Default | Flag and environment variable | What it does |
 | --- | --- | --- | --- |
-| `build.target` | `es2020` | project file only | JavaScript target of the browser bundle that Vite builds, a comma-separated list: one ECMAScript version (`es2015` to `es2029`, `esnext`) plus browsers with versions, from chrome, edge, firefox, ios, opera and safari, such as `es2019,chrome90,safari14`. The SSR bundle always targets ES2022 |
 | `build.public` | `public` | project file only | Folder of static files copied into the program as they are and served from `/` |
 | `build.public_dotfiles` | none | project file only | Comma-separated paths in the public folder whose last name starts with a dot, such as `.nojekyll,docs/.assets`, that are copied although files and folders that start with a dot are left out otherwise. A path is relative to the folder and written with `/`. A folder named here is copied with what is in it, and a dot name deeper inside still needs its own entry. `.well-known` needs none. A path that is not there, leaves the folder, or does not end in a name that starts with a dot fails `tifa build` and `tifa check`. `tifa build` lists what it leaves out, apart from `.DS_Store` |
 | `build.skip_tanstack_check` | `false` | project file only | `true` builds an app whose TanStack Router is not the version Tifa is tested with, which may leave pages blank in the browser. See [Generated files and app setup](generated-files.md#the-apps-tsconfig-and-vite-config) |

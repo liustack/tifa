@@ -42,10 +42,6 @@ func Generate(root string, m *analyze.Manifest, dev bool, exports Exports) (map[
 	if err := checkPublic(root, settings.Build.Public); err != nil {
 		return nil, err
 	}
-	target, err := viteTarget(settings.Build.Target)
-	if err != nil {
-		return nil, err
-	}
 	goFiles, err := generateGo(m, runtimeSettings, dev)
 	if err != nil {
 		return nil, err
@@ -55,7 +51,7 @@ func Generate(root string, m *analyze.Manifest, dev bool, exports Exports) (map[
 	if err != nil {
 		return nil, err
 	}
-	tsFiles, err := generateTS(root, m, dev, exports, viteSettings{target: target, i18nextCache: settings.Build.I18nextCache}, public)
+	tsFiles, err := generateTS(root, m, dev, exports, viteSettings{i18nextCache: settings.Build.I18nextCache}, public)
 	if err != nil {
 		return nil, err
 	}

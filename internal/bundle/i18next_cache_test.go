@@ -291,8 +291,8 @@ func i18nextCacheRender(t *testing.T, ver i18nextVersion, settings string) (i18n
 // the app runs only for the calls the cache does not have.
 func TestSSRCachesI18nextTranslationsTheSameWay(t *testing.T) {
 	forI18nextVersions(t, func(t *testing.T, ver i18nextVersion) {
-		plain, _ := i18nextCacheRender(t, ver, `{ target: ["es2022"] }`)
-		cached, printed := i18nextCacheRender(t, ver, `{ target: ["es2022"], i18nextCache: true }`)
+		plain, _ := i18nextCacheRender(t, ver, `{}`)
+		cached, printed := i18nextCacheRender(t, ver, `{ i18nextCache: true }`)
 		if strings.Contains(printed, ver.name(t)) {
 			t.Errorf("the build prints:\n%s", printed)
 		}
@@ -324,7 +324,7 @@ func TestSSRCachesI18nextTranslationsTheSameWay(t *testing.T) {
 // starts over when the next one would not fit.
 func TestSSRBoundsTheI18nextCache(t *testing.T) {
 	forI18nextVersions(t, func(t *testing.T, ver i18nextVersion) {
-		code, _ := i18nextApp(t, i18nextRoot(t, ver), i18nextCacheFill, `{ target: ["es2022"], i18nextCache: true }`)
+		code, _ := i18nextApp(t, i18nextRoot(t, ver), i18nextCacheFill, `{ i18nextCache: true }`)
 		bytecode, err := ssr.Compile(code, 256<<20, 5*time.Second)
 		if err != nil {
 			t.Fatal(err)
@@ -373,8 +373,8 @@ func TestSSRLeavesAnUnknownI18nextUncached(t *testing.T) {
 				return strings.Replace(source, c.old, c.new, 1)
 			}
 			root := withI18next(t, ver.alias, change)
-			off, _ := i18nextApp(t, root, page, `{ target: ["es2022"] }`)
-			on, printed := i18nextApp(t, root, page, `{ target: ["es2022"], i18nextCache: true }`)
+			off, _ := i18nextApp(t, root, page, `{}`)
+			on, printed := i18nextApp(t, root, page, `{ i18nextCache: true }`)
 			if strings.Count(printed, ver.name(t)+": ") != strings.Count(printed, "[plugin tifa:ssr] ") || strings.Count(printed, "does not cache its translations") != 1 || !strings.Contains(printed, "i18next 25.5 to 27.0 is cached") {
 				t.Errorf("%s changed: the build prints:\n%s", c.name, printed)
 			}
@@ -457,8 +457,8 @@ func TestSSRI18nextCacheKeepsAcrossRequests(t *testing.T) {
 			}
 			return r
 		}
-		plain := run(`{ target: ["es2022"] }`)
-		cached := run(`{ target: ["es2022"], i18nextCache: true }`)
+		plain := run(`{}`)
+		cached := run(`{ i18nextCache: true }`)
 		if string(mustJSON(t, cached.Requests)) != string(mustJSON(t, plain.Requests)) {
 			t.Errorf("translations differ:\n%s\nwant\n%s", mustJSON(t, cached.Requests), mustJSON(t, plain.Requests))
 		}
@@ -559,7 +559,7 @@ func TestSSRI18nextCacheKeepsAppFormatters(t *testing.T) {
 			}
 			return r
 		}
-		plain, cached := run(`{ target: ["es2022"] }`), run(`{ target: ["es2022"], i18nextCache: true }`)
+		plain, cached := run(`{}`), run(`{ i18nextCache: true }`)
 		if got, want := mustJSON(t, cached.Runs), mustJSON(t, plain.Runs); string(got) != string(want) {
 			t.Errorf("translations differ:\n%s\nwant\n%s", got, want)
 		}
@@ -605,7 +605,7 @@ globalThis.result = JSON.stringify({ off, title, back })
 // cost without the cache, and other keys stay cached. Once its calls repeat, it is cached again.
 func TestSSRI18nextCacheStopsForKeysThatMiss(t *testing.T) {
 	forI18nextVersions(t, func(t *testing.T, ver i18nextVersion) {
-		code, _ := i18nextApp(t, i18nextRoot(t, ver), i18nextMissPage, `{ target: ["es2022"], i18nextCache: true }`)
+		code, _ := i18nextApp(t, i18nextRoot(t, ver), i18nextMissPage, `{ i18nextCache: true }`)
 		var r struct{ Off, Title, Back int }
 		if err := json.Unmarshal([]byte(evalWithIntl(t, code)), &r); err != nil {
 			t.Fatal(err)
@@ -666,7 +666,7 @@ func TestSSRI18nextCacheAddsNothingToTheFormattersOfI18next(t *testing.T) {
 			vm.RunGC()
 			return vm.MemoryUsage().MemoryUsedSize - before
 		}
-		plain, cached := grown(`{ target: ["es2022"] }`), grown(`{ target: ["es2022"], i18nextCache: true }`)
+		plain, cached := grown(`{}`), grown(`{ i18nextCache: true }`)
 		if cached-plain > 100<<10 {
 			t.Errorf("5000 formats grew the VM by %d bytes with the cache and %d without", cached, plain)
 		}
@@ -716,7 +716,7 @@ func TestSSRI18nextCacheForgetsInstancesThatAreGone(t *testing.T) {
 			vm.RunGC()
 			return int64(vm.MemorySize()) - int64(before)
 		}
-		plain, cached := grown(`{ target: ["es2022"] }`), grown(`{ target: ["es2022"], i18nextCache: true }`)
+		plain, cached := grown(`{}`), grown(`{ i18nextCache: true }`)
 		if cached-plain > 100<<10 {
 			t.Errorf("2000 instances grew the VM by %d bytes with the cache and %d without", cached, plain)
 		}

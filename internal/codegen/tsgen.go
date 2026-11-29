@@ -76,11 +76,9 @@ func (n *tsNode) tsxFile() string {
 
 func (n *tsNode) exported(name string) bool { return slices.Contains(n.exports, name) }
 
-// viteSettings is what .tifa/vite.js passes to the tifa plugin: build.target as Vite's target
-// and build.i18next_cache, and query, the query parameters the server renders each page and
+// viteSettings is what .tifa/vite.js passes to the tifa plugin: build.i18next_cache, and query, the query parameters the server renders each page and
 // Layout with (see queryTable).
 type viteSettings struct {
-	target       []string
 	i18nextCache bool
 	query        map[string]map[string][]string
 }
@@ -158,14 +156,10 @@ func publicPaths(root, public string) ([]string, error) {
 // js returns the settings as the object literal vite.js passes. It names i18nextCache only when
 // it is on, which it is by default. Without it the plugin leaves i18next without the cache.
 func (s viteSettings) js() (string, error) {
-	target, err := json.Marshal(s.target)
-	if err != nil {
-		return "", err
-	}
 	if s.i18nextCache {
-		return "{ target: " + string(target) + ", i18nextCache: true }", nil
+		return "{ i18nextCache: true }", nil
 	}
-	return "{ target: " + string(target) + " }", nil
+	return "{}", nil
 }
 
 // generateTS writes the route tree, a route.gen module for every directory with a page, a Layout

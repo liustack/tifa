@@ -2,7 +2,7 @@
 summary: '应用的设置从哪里来：tifa.yaml、参数、环境变量、.env、PORT、应用的选项、值的格式、配置错误'
 audience: app
 order: 17
-translatedFrom: 8082df144b16
+translatedFrom: 72b5dfc4b32e
 read_when:
   - '用 tifa.String 之类的函数定义应用的选项，或者在 OnStart 里读取它'
   - '浏览器需要一个只有程序运行时才知道的值（比如公钥或 API 基础地址），而 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -34,8 +34,8 @@ Tifa 应用的默认值是为小机器定的，开箱即用。只有需要时才
 
 ```yaml
 # tifa.yaml
-build:
-  target: es2020,safari14
+site:
+  url: https://shop.example.com
 server:
   addr: 0.0.0.0:9527
   body_limit: 4MiB

@@ -33,8 +33,8 @@ A source sets only the keys it names, so a deployment file holds just what it ch
 
 ```yaml
 # tifa.yaml
-build:
-  target: es2020,safari14
+site:
+  url: https://shop.example.com
 server:
   addr: 0.0.0.0:9527
   body_limit: 4MiB
