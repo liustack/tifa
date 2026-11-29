@@ -777,6 +777,22 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Instead.** A test names every internal member Tifa uses, and another keeps a fingerprint of each piece of TanStack source Tifa copied. When an upgrade breaks one, it names the function to look at.
 
+### A setting to build with another TanStack Router
+
+**Turned down (2026-11-30).** `build.skip_tanstack_check`, which let `tifa build` and `tifa dev` take a TanStack Router version Tifa is not tested with.
+
+**Why not.** The way out of the check was a way to ship pages that stay blank in the browser, and the user who reached for it could not know that. With the pins brought along by `tifa dev` and `tifa check` (below), the version in `package.json` is the tested one without anybody writing it.
+
+**Instead.** The check has no way around it. To use a newer TanStack Router, upgrade Tifa.
+
+### What tifa dev and tifa check bring along
+
+**Settled (2026-11-30).** Each time they start, `tifa dev` and `tifa check` do steps 3 and 4 of `tifa upgrade`: pinned versions of `package.json` that are behind the Tifa in `go.mod` are set and installed, and the skill and the managed block of `AGENTS.md` are written again when the app has either and they are out of date. Each change gets a line. When `CI` is set (GitHub Actions and most other services set it), they change no file and install nothing: they fail with what is behind and the command to run. `tifa build` does neither.
+
+**Why.** After a `go get` by hand or a bot's pull request, the app was left with old pins and old notes until someone knew to run `tifa upgrade` or `tifa agents`. CI checks what was committed, so a file changed there is lost when the job ends and hides that the commit is behind. `tifa build` runs where the program is made, such as a deploy job, and must not change what it builds from.
+
+**Reopen when** bringing files along surprises people more than the old pins and notes did, or a CI service that does not set `CI` is common.
+
 ### Telling Windows users to use WSL
 
 **Turned down (2026-11-22).** Docs or commands that need WSL on a developer's machine.

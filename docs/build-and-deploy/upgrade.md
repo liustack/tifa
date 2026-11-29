@@ -57,6 +57,8 @@ When a step after `go get` fails (a failing `pnpm install`, or `tifa check`), th
 
 If a step fails, the error says which, and you can do the steps by hand: `go get -tool github.com/liustack/tifa/cmd/tifa@<version>`, `go mod tidy`, change the pinned versions in `package.json` to those of `tifa new` for that version, install, `go tool tifa agents`, read the `Upgrading:` lines of the changelog, `go tool tifa check`. `go tool tifa upgrade --after <old version>` runs everything after `go mod tidy` again.
 
+`go tool tifa dev` and `go tool tifa check` do steps 3 and 4 as well, each time they start, so an app whose `go.mod` moved another way, such as a `go get` by hand or a pull request of a bot, catches up on the next run. A pinned version that is behind is set in `package.json` and installed, and agent files that are out of date are written again, each with a line that names what changed. Nothing happens when all of it is current. In CI, when the environment variable `CI` is set (GitHub Actions and most other services set it), they change no file: they stop with an error that names what is behind, since CI checks what was committed. Run either command on your machine and commit what it changed.
+
 ## `tifa agents`
 
 ```sh
@@ -69,7 +71,7 @@ Writes what a coding agent reads in the app, from the Tifa version the app uses 
 - The part of `AGENTS.md` between the marker lines (see [The managed block of AGENTS.md](#the-managed-block-of-agentsmd)).
 - `.github/workflows/ci.yml`, the workflow `tifa new` writes, but only when the app has no `.github/workflows/ci.yml` and no other workflow file. It is written once, never replaced, and `--check` does not ask for it. An app with yarn or bun gets a note instead, since the workflow has steps for pnpm and npm only.
 
-`tifa new` runs the same code, so a new app has both. `go tool tifa upgrade` runs it after it moves the app. To bring both to the version you have without an upgrade, run `go tool tifa agents`. Nothing else runs it: not `tifa build`, not `tifa dev`. `tifa check` prints one line, after `check passed`, when the skill or the block is out of date and the app has either, and says nothing for an app that has neither.
+`tifa new` runs the same code, so a new app has both. `go tool tifa upgrade` runs it after it moves the app. To bring both to the version you have without an upgrade, run `go tool tifa agents`. `tifa dev` and `tifa check` write them again by themselves when they are out of date and the app has either (in CI they fail instead, see [Upgrading Tifa](#upgrading-tifa)), and leave an app that has neither alone. `tifa build` does not touch them.
 
 ```text
 $ go tool tifa agents

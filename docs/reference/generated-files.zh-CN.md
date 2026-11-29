@@ -2,7 +2,7 @@
 summary: '`tifa build` 写到 .tifa/ 里的文件，以及应用需要的 tsconfig.json 和 vite.config.ts'
 audience: app
 order: 8
-translatedFrom: 4ed4b6f25883
+translatedFrom: 4555590b02a3
 read_when:
   - '说不清 .tifa/ 下某个文件是从哪里来的'
   - '设置 `vite.config.ts` 或 `tsconfig.json` 的 `paths`，或者想知道 Tifa 为什么用 Vite 打包'
@@ -71,7 +71,7 @@ export default defineConfig({
 
 应用的 `package.json` 需要 React、React DOM 和 TanStack Router，并且开发依赖里要有 `vite` 和 `@vitejs/plugin-react`。类型检查还需要 `typescript`、`@types/react` 和 `@types/react-dom`。`tifa new` 写出的 `package.json` 里就有这些。Tailwind CSS 见[样式](../pages-and-data/styles.zh-CN.md)。
 
-TanStack Router 必须是这个 Tifa 测试过的版本：`tifa new` 写进 `package.json` 的 `@tanstack/react-router`，以及它装上的 `@tanstack/router-core`。Tifa 通过 TanStack Router 的一个在 TanStack Start 之外没有文档的选项把页面数据交给浏览器（见[数据协议](data-protocol.zh-CN.md#data-protocol)），别的版本可能不再在浏览器里读它。那样，每个带对象数据的页面都会保持空白。所以 `tifa build` 和 `tifa dev` 会按 Node 解析它们的方式读取这两个包的已安装版本，并以一个点出已安装版本和测试过的版本的错误停止。要换到更新的 TanStack Router，请升级 Tifa。想要无论如何都用另一个版本来构建，风险自负，请在 `tifa.yaml` 里设置 `build.skip_tanstack_check: true`（见[设置](settings.zh-CN.md)）。没有页面的应用不检查。
+TanStack Router 必须是这个 Tifa 测试过的版本：`tifa new` 写进 `package.json` 的 `@tanstack/react-router`，以及它装上的 `@tanstack/router-core`。Tifa 通过 TanStack Router 的一个在 TanStack Start 之外没有文档的选项把页面数据交给浏览器（见[数据协议](data-protocol.zh-CN.md#data-protocol)），别的版本可能不再在浏览器里读它。那样，每个带对象数据的页面都会保持空白。所以 `tifa build` 和 `tifa dev` 会按 Node 解析它们的方式读取这两个包的已安装版本，并以一个点出已安装版本和测试过的版本的错误停止。要换到更新的 TanStack Router，请升级 Tifa。没有办法用别的版本来构建。在你的机器上，`tifa dev` 和 `tifa check` 会把 `package.json` 里的版本设成测试过的那个并安装，见[升级 Tifa](../build-and-deploy/upgrade.zh-CN.md#upgrading-tifa)。没有页面的应用不检查。
 
 React 和 React DOM 必须是 19.3.0 或更高。Vite 插件按 19.3 写出的样子改写 React DOM 的字符串渲染器（见[前端输出](build-output.zh-CN.md#frontend-output)），所以 `tifa build` 和 `tifa dev` 用同样的方式读取 `react` 和 `react-dom` 的已安装版本，并以一个点出要安装哪个版本的错误停止。19.3.0 的预发布版本，比如 canary，算作更旧。没有页面的应用不检查。
 

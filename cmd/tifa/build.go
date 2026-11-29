@@ -79,7 +79,7 @@ Vite and compiles the executable, which embeds .tifa/dist, with CGO_ENABLED=0.`,
 			if err := warnPublicImports(root, settings.Public, pages, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
-			if err := checkTanStack(root, settings, pages); err != nil {
+			if err := checkTanStack(root, pages); err != nil {
 				return err
 			}
 			if err := checkReact(root, pages); err != nil {
@@ -154,10 +154,9 @@ func leftAlone(holder *busyError) string {
 	return strings.TrimSpace(holder.who()+" in this app "+holder.Detail()) + ". It keeps .tifa up to date, so .tifa is left as it is"
 }
 
-// checkTanStack checks the TanStack Router of an app with pages, see bundle.CheckTanStack, unless
-// the project file sets build.skip_tanstack_check.
-func checkTanStack(root string, settings config.Build, pages bool) error {
-	if !pages || settings.SkipTanStackCheck {
+// checkTanStack checks the TanStack Router of an app with pages, see bundle.CheckTanStack.
+func checkTanStack(root string, pages bool) error {
+	if !pages {
 		return nil
 	}
 	return bundle.CheckTanStack(root)

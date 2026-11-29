@@ -51,7 +51,7 @@ func CheckTanStack(root string) error {
 	}
 	return fmt.Errorf(`the app installs @tanstack/react-router %s with @tanstack/router-core %s, and tifa is tested with @tanstack/react-router %s and @tanstack/router-core %s.
 tifa hands page data to the browser through an option of TanStack Router that is not documented (router.options.serializationAdapters). Another version may stop reading it, and then every page with object data stays blank in the browser.
-Write "@tanstack/react-router": "%s" in package.json and install again, or to build with this version anyway, set build.skip_tanstack_check: true in tifa.yaml`,
+Write "@tanstack/react-router": "%s" in package.json and install again. On your machine go tool tifa dev and go tool tifa check set it in package.json and install by themselves`,
 		router, core, TestedReactRouter, TestedRouterCore, TestedReactRouter)
 }
 

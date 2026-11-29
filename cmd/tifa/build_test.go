@@ -42,17 +42,14 @@ func TestExecutablesGoToBin(t *testing.T) {
 	}
 }
 
-// An app with pages bundles TanStack Router, so its version is checked unless the project file
-// says to skip it. An app without pages bundles nothing.
+// An app with pages bundles TanStack Router, so its version is checked. An app without pages
+// bundles nothing.
 func TestBuildChecksTanStackOfAppsWithPages(t *testing.T) {
 	root := t.TempDir() // no node_modules: the check fails on the missing router
-	if err := checkTanStack(root, config.Build{}, true); err == nil || !strings.Contains(err.Error(), "@tanstack/react-router is not installed") {
+	if err := checkTanStack(root, true); err == nil || !strings.Contains(err.Error(), "@tanstack/react-router is not installed") {
 		t.Errorf("pages: %v", err)
 	}
-	if err := checkTanStack(root, config.Build{SkipTanStackCheck: true}, true); err != nil {
-		t.Errorf("build.skip_tanstack_check: %v", err)
-	}
-	if err := checkTanStack(root, config.Build{}, false); err != nil {
+	if err := checkTanStack(root, false); err != nil {
 		t.Errorf("no pages: %v", err)
 	}
 }

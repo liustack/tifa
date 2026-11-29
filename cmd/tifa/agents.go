@@ -49,7 +49,9 @@ printed.
 
 Run it again after you upgrade tifa. A file in the skill folder that tifa wrote is overwritten,
 edits included, and one that an older tifa wrote and this one no longer has is removed. A file
-there that tifa did not write is left alone. Nothing runs this by itself but tifa new.
+there that tifa did not write is left alone. tifa new and tifa upgrade run this, and tifa dev and
+tifa check do when the app has the skill or the block and they are out of date (in CI they fail
+instead).
 
 With --check nothing is written. It names the files that are out of date and exits with status 1,
 for a CI job.`,
@@ -430,21 +432,4 @@ func hasWrittenLine(data []byte) bool {
 		}
 	}
 	return false
-}
-
-// agentsHint is the one line tifa check prints when the app has the skill or the managed block and
-// they are out of date, and "" when they are up to date, the app has neither, or something is wrong
-// (tifa agents says what).
-func agentsHint(root string) string {
-	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(defaultSkillsDir))); err != nil {
-		text, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
-		if err != nil || !strings.Contains(string(text), beginMarker) {
-			return ""
-		}
-	}
-	plan, err := planAgents(root, defaultSkillsDir)
-	if err != nil || len(plan.files) == 0 {
-		return ""
-	}
-	return "note: AGENTS.md or " + defaultSkillsDir + " is out of date for this Tifa. Run: go tool tifa agents"
 }

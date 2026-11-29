@@ -379,25 +379,6 @@ func TestNewWritesTheSkillAndAgentsHasNothingToDo(t *testing.T) {
 	}
 }
 
-// tifa check mentions the files when the app has opted in and they are out of date, and says
-// nothing for an app that has neither.
-func TestAgentsHintOfCheck(t *testing.T) {
-	dir := existingApp(t, nil)
-	if hint := agentsHint(dir); hint != "" {
-		t.Errorf("an app with neither got a hint: %q", hint)
-	}
-	if _, _, err := run(t, "agents", "--dir", dir); err != nil {
-		t.Fatal(err)
-	}
-	if hint := agentsHint(dir); hint != "" {
-		t.Errorf("an app that is up to date got a hint: %q", hint)
-	}
-	writeFile(t, filepath.Join(dir, skillPath, "SKILL.md"), "old")
-	if hint := agentsHint(dir); !strings.Contains(hint, "go tool tifa agents") || strings.Contains(hint, "\n") {
-		t.Errorf("hint for a stale skill: %q", hint)
-	}
-}
-
 // With no lock file the install command stays what AGENTS.md says, so a machine with another PATH,
 // such as a CI job, sees no change.
 func TestAgentsKeepsTheInstallCommandWithoutALockFile(t *testing.T) {

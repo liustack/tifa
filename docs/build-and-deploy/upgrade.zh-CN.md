@@ -2,7 +2,7 @@
 summary: '升级 Tifa，并让 agent 读的文件保持最新：`tifa upgrade`、`tifa agents`、AGENTS.md 里由 Tifa 管理的那一块、`tifa docs`'
 audience: app
 order: 9
-translatedFrom: 328d7271af04
+translatedFrom: 33f4fb744117
 read_when:
   - '修改 `tifa upgrade`，或者把应用升级到更新的 Tifa'
   - '修改 `tifa docs` 或 `tifa new` 写出的 `AGENTS.md`，或者其中由 Tifa 管理的那一块'
@@ -58,6 +58,8 @@ check passed
 
 如果某一步失败，错误会说明是哪一步，你可以手动做这些步骤：`go get -tool github.com/liustack/tifa/cmd/tifa@<version>`，`go mod tidy`，把 `package.json` 里固定的版本改成 `tifa new` 在那个版本里写的版本，安装，`go tool tifa agents`，读更新日志里的 `Upgrading:` 行，`go tool tifa check`。`go tool tifa upgrade --after <old version>` 会把 `go mod tidy` 之后的所有步骤再运行一遍。
 
+`go tool tifa dev` 和 `go tool tifa check` 每次启动时也会做第 3 步和第 4 步，所以 `go.mod` 用别的办法变了的应用（比如手动 `go get`，或者机器人发的拉取请求），下次运行时就会跟上。落后的固定版本会写进 `package.json` 并安装，过期的 agent 文件会重新写入，每一项都有一行说明改了什么。全都是最新的时候什么也不做。在 CI 里，也就是设置了环境变量 `CI` 的时候（GitHub Actions 和大多数其他服务都会设置），它们不改任何文件：它们以一个错误停止，错误里写出落后的内容，因为 CI 检查的是已经提交的东西。请在你的机器上运行其中一个命令，并提交它改动的文件。
+
 ## `tifa agents` {#tifa-agents}
 
 ```sh
@@ -70,7 +72,7 @@ tifa agents [--dir app-root] [--check] [--skills-dir .claude/skills/tifa]
 - `AGENTS.md` 里标记行之间的部分（见 [AGENTS.md 里由 Tifa 管理的部分](#the-managed-block-of-agentsmd)）。
 - `.github/workflows/ci.yml`，即 `tifa new` 写出的工作流，但只在应用没有 `.github/workflows/ci.yml` 也没有其他工作流文件时才写。它只写一次，从不替换，`--check` 也不要求它。用 yarn 或 bun 的应用会得到一条提示，因为这个工作流只有 pnpm 和 npm 的步骤。
 
-`tifa new` 运行的是同一份代码，所以新应用两者都有。`go tool tifa upgrade` 在移动应用之后会运行它。要在不升级的情况下把两者都更新到你手头的版本，请运行 `go tool tifa agents`。没有别的东西会运行它：`tifa build` 不会，`tifa dev` 也不会。当 skill 或那一部分已经过期，并且应用里有其中之一时，`tifa check` 会在 `check passed` 之后打印一行，对两者都没有的应用则什么也不说。
+`tifa new` 运行的是同一份代码，所以新应用两者都有。`go tool tifa upgrade` 在移动应用之后会运行它。要在不升级的情况下把两者都更新到你手头的版本，请运行 `go tool tifa agents`。当它们过期，并且应用里有其中之一时，`tifa dev` 和 `tifa check` 会自己重新写入它们（在 CI 里则会失败，见[升级 Tifa](#upgrading-tifa)），对两者都没有的应用则不去动它。`tifa build` 不碰它们。
 
 ```text
 $ go tool tifa agents

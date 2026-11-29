@@ -59,6 +59,9 @@ it and stop it.`,
 			if err != nil {
 				return err
 			}
+			if err := bringAlong(root, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
+				return err
+			}
 			if err := checkInstalled(root); err != nil {
 				return err
 			}
@@ -442,7 +445,7 @@ func (p *devPipeline) Bundle(ctx context.Context) (string, error) {
 	}
 	p.files = files
 	_, pages := files["client.ts"]
-	if err := checkTanStack(p.root, settings, pages); err != nil {
+	if err := checkTanStack(p.root, pages); err != nil {
 		return "", err
 	}
 	if err := checkReact(p.root, pages); err != nil {

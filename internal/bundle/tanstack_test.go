@@ -107,7 +107,7 @@ func TestCheckTanStackRefusesOtherVersions(t *testing.T) {
 			// the risk and the way out
 			"serializationAdapters", "blank",
 			`"@tanstack/react-router": "` + TestedReactRouter + `"`,
-			"build.skip_tanstack_check: true",
+			"go tool tifa check set it",
 		} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("%s: the error lacks %q:\n%s", name, want, msg)
