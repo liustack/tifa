@@ -162,7 +162,8 @@ func readTree(t *testing.T, dir string) map[string]string {
 // The versions are far above the releases there are, so that no module cache holds them.
 // TestUpgrade moves an app from Tifa v0.0.901 to v0.0.902, both served by a proxy folder on disk: the
 // old tifa (the one built in this checkout) runs go get, the new one, built by go tool from v0.0.902,
-// does the rest. A pnpm that only writes down how it was called stands in for the network.
+// does the rest. A pnpm that only writes down how it was called stands in for the network. It
+// answers --version, so tifa new makes a pnpm app.
 func TestUpgrade(t *testing.T) {
 	skipUnlessEnabled(t)
 	modules := filepath.Join(repoRoot(t), "test", "apps", "pages", "node_modules")
@@ -172,7 +173,7 @@ func TestUpgrade(t *testing.T) {
 	bin := t.TempDir()
 	called := filepath.Join(bin, "pnpm-called")
 	fail := filepath.Join(bin, "pnpm-fails") // while this file exists, pnpm exits with 1
-	if err := os.WriteFile(filepath.Join(bin, "pnpm"), []byte("#!/bin/sh\necho \"$@\" >> '"+called+"'\n[ -e '"+fail+"' ] && exit 1\nexit 0\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "pnpm"), []byte("#!/bin/sh\n[ \"$1\" = --version ] && echo 10.33.0 && exit 0\necho \"$@\" >> '"+called+"'\n[ -e '"+fail+"' ] && exit 1\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	proxy, newV := writeTifaProxy(t, upgradeChangelog)

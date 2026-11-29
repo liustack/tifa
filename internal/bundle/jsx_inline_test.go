@@ -421,7 +421,7 @@ func TestSSRWritesTheElementsOfAJSXRuntimeWithOtherChanges(t *testing.T) {
 
 // The browser bundle keeps the calls of jsx: the SSR bundle is the only one the plugin changes.
 func TestBrowserBundleKeepsTheCallsOfJSX(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"tsconfig.json":   `{"compilerOptions":{"jsx":"react-jsx","module":"ESNext","moduleResolution":"bundler","target":"ES2022","strict":true}}`,
 		".tifa/client.ts": "import { View } from '../app/view'\nconsole.log(View())\n",

@@ -109,7 +109,7 @@ func TestStringifySearchWritesTheSameQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTree(t, root, files)
-	code, printed := i18nextApp(t, root, searchWritePage, `{ target: ["es2022"] }`)
+	code, printed := i18nextApp(t, root, searchWritePage, `{}`)
 	var result struct {
 		Wrong  []string `json:"wrong"`
 		N      int      `json:"n"`

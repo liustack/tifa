@@ -63,7 +63,7 @@ func TestTypeScriptCompilerIsTheOneTheAppInstalls(t *testing.T) {
 
 func TestTypeScriptCompilerNeedsTheInstall(t *testing.T) {
 	_, err := TypeScriptCompiler(t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "typescript is not installed, run the install of your package manager in the app root") {
+	if err == nil || !strings.Contains(err.Error(), "typescript is not installed, run pnpm install in the app root") {
 		t.Errorf("no node_modules: %v", err)
 	}
 	root := t.TempDir()

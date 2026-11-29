@@ -749,6 +749,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when.** A tool an app needs reads the full paths of a built program.
 
+### A browser target in tifa.yaml
+
+**Turned down (2026-11-30).** `build.target` in `tifa.yaml`, which gave the browser bundle a syntax target of `es2020` by default, in place of Vite's.
+
+**Why not.** It was a second place for a setting Vite already has, with a default older than Vite's, and every app paid for it in bundle size and speed for browsers few visitors still use. Vite's default follows what Baseline calls widely available and moves with each Vite release, which is the best practice an app gets without reading anything.
+
+**Instead.** The browser bundle has Vite's default target. An app that must reach older browsers writes `build.target` in its `vite.config.ts`, and the Tifa plugin moves it to the browser bundle only, so the SSR bundle stays ES2022 for the engine.
+
+**Reopen when** apps keep needing older browsers and setting the target in `vite.config.ts` proves hard to find.
+
 ### A build without Node
 
 **Put off (2026-11-19).** Bundling with esbuild inside `tifa`, or growing the JavaScript engine into a runtime that runs npm and build tools.
@@ -766,6 +776,40 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 **Why not.** Server rendering stands on parts of TanStack Router that are marked for frameworks only. With one exact version, what was tested is what runs.
 
 **Instead.** A test names every internal member Tifa uses, and another keeps a fingerprint of each piece of TanStack source Tifa copied. When an upgrade breaks one, it names the function to look at.
+
+### A setting to build with another TanStack Router
+
+**Turned down (2026-11-30).** `build.skip_tanstack_check`, which let `tifa build` and `tifa dev` take a TanStack Router version Tifa is not tested with.
+
+**Why not.** The way out of the check was a way to ship pages that stay blank in the browser, and the user who reached for it could not know that. With the pins brought along by `tifa dev` and `tifa check` (below), the version in `package.json` is the tested one without anybody writing it.
+
+**Instead.** The check has no way around it. To use a newer TanStack Router, upgrade Tifa.
+
+### What tifa dev and tifa check bring along
+
+**Settled (2026-11-30).** Each time they start, `tifa dev` and `tifa check` do steps 3 and 4 of `tifa upgrade`: pinned versions of `package.json` that are behind the Tifa in `go.mod` are set and installed, and the skill and the managed block of `AGENTS.md` are written again when the app has either and they are out of date. Each change gets a line. When `CI` is set (GitHub Actions and most other services set it), they change no file and install nothing: they fail with what is behind and the command to run. `tifa build` does neither.
+
+**Why.** After a `go get` by hand or a bot's pull request, the app was left with old pins and old notes until someone knew to run `tifa upgrade` or `tifa agents`. CI checks what was committed, so a file changed there is lost when the job ends and hides that the commit is behind. `tifa build` runs where the program is made, such as a deploy job, and must not change what it builds from.
+
+**Reopen when** bringing files along surprises people more than the old pins and notes did, or a CI service that does not set `CI` is common.
+
+### pnpm recommended, npm accepted
+
+**Settled (2026-11-30).** Tifa recommends pnpm and accepts npm. `tifa new` uses the pnpm on PATH when it is 10.16 or later, and otherwise npm, with one line that says why and how to get pnpm: no error and no question. An npm app gets a `.npmrc` with `min-release-age=3` in place of `pnpm-workspace.yaml`, and its `package.json`, `README.md`, `AGENTS.md` and CI workflow name npm, so the files of each app show one way. An existing app uses the package manager of its lock file: `pnpm-lock.yaml` means pnpm, and a missing pnpm stops with `npm install -g pnpm`, since npm would write another lock file. `package-lock.json` means npm, installed with `npm ci`. With neither, `packageManager` of `package.json` decides, then what is on PATH. The docs, the skill and the templates of Tifa show pnpm only, and one note in Create an app says npm works too.
+
+**Why.** npm 11.10 has `min-release-age`, so holding back new versions no longer needs pnpm, and a machine with only Node should just work. Two ways in every doc confused beginners, so the docs keep one.
+
+**Turned down.** yarn and bun, which Tifa does not run. Stopping `tifa new` without pnpm (a first version on 2026-11-30), and asking to install pnpm on a terminal.
+
+**Reopen when** apps made with npm keep running into problems that pnpm apps do not have, or yarn or bun is what many apps use.
+
+### Installing for the user
+
+**Settled (2026-11-30).** `tifa new` runs `go mod tidy` and `pnpm install` in the new app, and `tifa dev`, `tifa build` and `tifa check` run `pnpm install --frozen-lockfile` (`pnpm install` without a lock file, and `npm ci` or `npm install` in an npm app) when the app has a `package.json` and no Vite in `node_modules`. When a step of `tifa new` fails, as it does offline, the app stays written, and it names the step, prints the steps left and exits with 0. In CI (`CI` set) none of them installs: `tifa new` prints every step, and the others stop with the install command, which CI runs in a step of its own. A `tifa new` built in a checkout prints every step too, since its `go.mod` needs a replace first.
+
+**Why.** The steps after `tifa new`, and `pnpm install` after a clone, were commands a beginner had to read and type, with nothing to decide. The frozen install takes the versions of the lock file, so it changes nothing that is committed. A failed download is not a failed `tifa new`: the files are right, and the steps left are what the user runs once the network works.
+
+**Reopen when** running the installs surprises people, or a step needs a choice that only the user can make.
 
 ### Telling Windows users to use WSL
 
@@ -863,6 +907,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 **Several apps on one machine.** Each program sizes itself for the whole machine, since it cannot see the others. The share stays at 0.4: `GOMEMLIMIT` is a ceiling a program reaches only when it holds that much, and two apps at 0.4 each still fit in the RAM. The docs tell people with several apps on one server to set `GOMEMLIMIT` and `ssr.vms` for each.
 
 **Reopen when** a measured app needs more than 40 MiB a VM, or a machine where the shares make the kernel kill the program.
+
+### The tifa.yaml of a new app
+
+**Settled (2026-11-30).** The `tifa.yaml` that `tifa new` writes lists every setting, commented out at its default with a one-line note on what it does, and `deploy.front: cloudflare` turned on. The comment at the top points to the settings doc and to `./bin/<app> config`, which prints every setting with its value and where it comes from. The notes say what a setting does and give no advice on when to change it, such as turning `server.compress` off behind a proxy. A test keeps the list in step with the settings of `internal/config`.
+
+**Why.** People read this file, not the docs, to learn what they can set. A file with only `deploy.front` and `site.url` was tried and turned down for that reason.
+
+**Reopen when** the list grows so long that people stop reading it.
 
 ### A prefix for environment variables
 

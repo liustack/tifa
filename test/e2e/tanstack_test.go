@@ -14,17 +14,20 @@ import (
 )
 
 // A copy of test/apps/pages whose @tanstack/react-router says it is 1.171.0 fails to build with
-// the versions in the error, before Vite runs. With build.skip_tanstack_check it builds.
+// the versions in the error, before Vite runs. Once the tested version is installed it builds.
 func TestBuildChecksTheTanStackVersion(t *testing.T) {
 	skipUnlessEnabled(t)
 	dir := copyApp(t, "pages")
+	original, err := realpath.Resolve(filepath.Join(dir, "node_modules"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	fakeReactRouter(t, dir, "1.171.0")
 	cmd := exec.Command(cli(t), "build", "--dir", dir, "-o", filepath.Join(t.TempDir(), "pages"))
 	out, err := cmd.CombinedOutput()
 	for _, want := range []string{
 		"@tanstack/react-router 1.171.0 with @tanstack/router-core " + bundle.TestedRouterCore,
 		"tested with @tanstack/react-router " + bundle.TestedReactRouter,
-		"build.skip_tanstack_check: true",
 	} {
 		if err == nil || !strings.Contains(string(out), want) {
 			t.Errorf("tifa build: %v, the output lacks %q:\n%s", err, want, out)
@@ -33,14 +36,16 @@ func TestBuildChecksTheTanStackVersion(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".tifa", "dist", "ssr.js")); err == nil {
 		t.Error("Vite ran although the check failed")
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tifa.yaml"), []byte("build:\n  skip_tanstack_check: true\n"), 0o644); err != nil {
+	if err := os.RemoveAll(filepath.Join(dir, "node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(original, filepath.Join(dir, "node_modules")); err != nil {
 		t.Fatal(err)
 	}
 	buildAt(t, dir)
 }
 
-// tifa dev checks the version too: the first build fails with the error in the page, and adding
-// build.skip_tanstack_check to tifa.yaml while it runs rebuilds and serves the page.
+// tifa dev checks the version too: the first build fails with the error in the page.
 func TestDevChecksTheTanStackVersion(t *testing.T) {
 	skipUnlessEnabled(t)
 	dir := copyApp(t, "pages")
@@ -49,19 +54,12 @@ func TestDevChecksTheTanStackVersion(t *testing.T) {
 	d.waitLog(t, 0, buildFailed)
 	want := "@tanstack/react-router 1.171.0 with @tanstack/router-core " + bundle.TestedRouterCore
 	failed := d.waitStatus(t, func(st devStatus) bool { return st.Error != "" })
-	if failed.Title != "Build failed" || !strings.Contains(failed.Error, want) || !strings.Contains(failed.Error, "build.skip_tanstack_check: true") {
+	if failed.Title != "Build failed" || !strings.Contains(failed.Error, want) || strings.Contains(failed.Error, "skip_tanstack_check") {
 		t.Fatalf("status %+v", failed)
 	}
 	if status, _, body := get(t, d.base+"/"); status != 502 || !strings.Contains(body, want) {
 		t.Fatalf("GET /: %d, want 502 with %q:\n%.2000s", status, want, body)
 	}
-	mark := len(d.log.String())
-	if err := os.WriteFile(filepath.Join(dir, "tifa.yaml"), []byte("build:\n  skip_tanstack_check: true\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	d.waitLog(t, mark, ready)
-	d.waitStatus(t, func(st devStatus) bool { return st.Version != "" && st.Error == "" })
-	expectBody(t, d.base+"/", "North shop")
 }
 
 // fakeReactRouter replaces the node_modules link of the app copy at dir with a folder of links

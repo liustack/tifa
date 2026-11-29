@@ -21,7 +21,7 @@ Run them in the app root (the folder with `go.mod` and `app/`). They need Go 1.2
 
 | Command | What it does |
 | --- | --- |
-| `go run github.com/liustack/tifa/cmd/tifa@latest new myapp` | Write a small working app (a todo list on SQLite) into `myapp/`. Then `cd myapp`, `go mod tidy`, `pnpm install`. Add `--module example.com/myapp` to set the module path |
+| `go run github.com/liustack/tifa/cmd/tifa@latest new myapp` | Write a small working app (a todo list on SQLite) into `myapp/`. It runs `go mod tidy` and `pnpm install` itself, then `cd myapp`. Add `--module example.com/myapp` to set the module path |
 | `go tool tifa dev --background` | Start the dev server detached and return once it answers, at http://127.0.0.1:9527 (`--addr` changes it). A plain `tifa dev` holds your terminal, so do not run it. Then `go tool tifa dev status` (`--json`, exit 1 when none runs), `go tool tifa dev logs` (`-n 100`, `-f`) and `go tool tifa dev stop`. Stop it when you finish. TSX and CSS edits update the open page in place, Go edits rebuild and reload |
 | `go tool tifa errors` | While `tifa dev` runs, print the errors since the last build: a failed build, unexpected request errors with their stack in your sources, browser errors of open pages (hydration mismatches, uncaught errors) and pages that render differently each time. Run it after you change code and after you open or reload the pages you changed. Exit status 1 means errors, 2 no `tifa dev`. `--json` prints JSON |
 | `go tool tifa build` | Analyze, generate `.tifa/`, bundle with Vite, build `bin/<app>` with the front end embedded |

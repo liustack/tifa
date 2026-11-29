@@ -19,11 +19,7 @@ func createNewApp(t *testing.T, args ...string) string {
 	}
 	// Follow the printed steps in their order. The CLI is built in this checkout, so the steps
 	// point go.mod at it. The install step is replaced by the link below, and tifa dev by the build.
-	// tifa new says pnpm install when it finds pnpm on PATH, and npm install otherwise.
-	install := "npm install"
-	if _, err := exec.LookPath("pnpm"); err == nil {
-		install = "pnpm install"
-	}
+	const install = "pnpm install"
 	_, next, found := strings.Cut(string(out), "\nNext:\n")
 	if !found {
 		t.Fatalf("tifa new printed no next steps:\n%s", out)

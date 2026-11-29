@@ -50,7 +50,7 @@ func writeFile(t *testing.T, name, content string) string {
 func TestLayersApplyInPrecedenceOrder(t *testing.T) {
 	embedded := `
 build:
-  target: es2022
+  public: static
 server:
   addr: 0.0.0.0:9000
   body_limit: 2MiB
@@ -78,7 +78,7 @@ ssr:
 		{"default", c.Server.ShutdownTimeout, d.Server.ShutdownTimeout},
 		{"default", c.SSR.MemoSize, d.SSR.MemoSize},
 		{"embedded", c.Server.Addr, "0.0.0.0:9000"},
-		{"embedded", c.Build.Target, "es2022"},
+		{"embedded", c.Build.Public, "static"},
 		{"file", c.Server.BodyLimit, int64(3 << 20)},
 		{"env", c.SSR.VMs, 7},
 		{"flag", c.SSR.Timeout, 7 * time.Second},
@@ -87,35 +87,6 @@ ssr:
 		if check.got != check.want {
 			t.Errorf("%s layer: got %v, want %v", check.name, check.got, check.want)
 		}
-	}
-}
-
-// build.skip_tanstack_check is a true or false of the project file, off by default.
-func TestSkipTanStackCheckIsABoolOfTheProjectFile(t *testing.T) {
-	if Default().Build.SkipTanStackCheck {
-		t.Fatal("the check is skipped by default")
-	}
-	for name, content := range map[string]string{
-		"tifa.yaml": "build:\n  skip_tanstack_check: true\n",
-	} {
-		c, err := load(t, nil, nil, name, content)
-		if err != nil || !c.Build.SkipTanStackCheck {
-			t.Errorf("%s: %+v, %v", name, c.Build, err)
-		}
-	}
-	if c, err := load(t, nil, nil, "tifa.yaml", "build:\n  skip_tanstack_check: false\n"); err != nil || c.Build.SkipTanStackCheck {
-		t.Errorf("false: %+v, %v", c.Build, err)
-	}
-	for name, content := range map[string]string{
-		"tifa.yaml": "build:\n  skip_tanstack_check: \"yes\"\n",
-	} {
-		if _, err := load(t, nil, nil, name, content); err == nil || !strings.Contains(err.Error(), "build.skip_tanstack_check") || !strings.Contains(err.Error(), "expected a bool value") {
-			t.Errorf("%s: got %v", name, err)
-		}
-	}
-	// A deployment file has no build settings: they are left alone like any other key.
-	if _, err := load(t, []string{"--config", writeFile(t, "prod.yaml", "build:\n  skip_tanstack_check: true\n")}, nil, "", ""); err != nil {
-		t.Errorf("in a deployment file: %v", err)
 	}
 }
 
@@ -280,7 +251,7 @@ func TestFileMustHoldOneDocument(t *testing.T) {
 }
 
 func TestKeysListEverySetting(t *testing.T) {
-	want := "build.target build.public build.public_dotfiles build.skip_tanstack_check build.debug_info build.i18next_cache i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs"
+	want := "build.public build.public_dotfiles build.debug_info build.i18next_cache i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs"
 	if got := strings.Join(Keys(), " "); got != want {
 		t.Fatalf("Keys: %s, want %s", got, want)
 	}

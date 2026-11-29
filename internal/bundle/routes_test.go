@@ -14,7 +14,7 @@ import (
 // testdata. Each component returns a text of its own, so the tests can tell which file holds it.
 func routeApp(t *testing.T) string {
 	t.Helper()
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	if err := os.Remove(filepath.Join(root, "node_modules")); err != nil {
 		t.Fatal(err)
 	}

@@ -55,7 +55,7 @@ node_modules
 .env
 ```
 
-- `pnpm install --ignore-scripts` skips the `prepare` script, as the CI that `tifa new` writes does: `tifa build` writes `.tifa/` itself. An app that uses npm runs `npm ci --ignore-scripts` and copies `package-lock.json` instead.
+- `pnpm install --ignore-scripts` skips the `prepare` script, as the CI that `tifa new` writes does: `tifa build` writes `.tifa/` itself.
 - `go tool tifa build` runs the Go and Node steps of [Build the program](build.md#tifa-build) and writes one file. Build the image on the system it runs on, or with `docker buildx --platform`. A build on an ARM Mac for an x86 platform without `--platform` makes an image that does not start.
 - The program is static (`CGO_ENABLED=0`), so a distroless image is enough. `distroless/static` has the CA certificates the program needs for outgoing HTTPS, and a user `nonroot` with the number 65532. `FROM scratch` works if you copy `/etc/ssl/certs/ca-certificates.crt` from the build stage yourself.
 - `HOST=0.0.0.0` makes the program listen on every interface, as the default of `127.0.0.1` cannot be reached from outside the container. See [The port](#the-port) for why this is not `SERVER_ADDR`.

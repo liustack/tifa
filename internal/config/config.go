@@ -84,14 +84,10 @@ type Auto struct {
 
 // Build is read by the tifa CLI only. It may appear in the project tifa.yaml and nowhere else.
 type Build struct {
-	Target string
 	Public string
 	// PublicDotfiles are paths of Public, relative to it and written with /, whose last name starts
 	// with a dot and that tifa build copies although it leaves such names out otherwise.
 	PublicDotfiles []string
-	// SkipTanStackCheck builds an app whose TanStack Router is not the version tifa is tested
-	// with, see bundle.CheckTanStack.
-	SkipTanStackCheck bool
 	// DebugInfo keeps the DWARF debug info and the full source paths in the program tifa build
 	// makes, for debuggers such as Delve. Without it the program is built with -trimpath and
 	// -ldflags=-w.
@@ -279,7 +275,7 @@ func goMemoryLimit(m Machine, vms int) int64 {
 // sizes it again with the GOMAXPROCS of .env and the memo the sources set.
 func Default() Config {
 	return Config{
-		Build:   Build{Target: "es2020", Public: "public", I18nextCache: true},
+		Build:   Build{Public: "public", I18nextCache: true},
 		I18n:    I18n{Prefix: "off"},
 		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
 		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize},
@@ -314,10 +310,8 @@ func (f field) projectOnly() bool {
 
 func fields(c *Config) []field {
 	return []field{
-		{"build.target", "JavaScript target of the browser bundle", stringValue{&c.Build.Target}},
 		{"build.public", "Directory of static files copied as is", stringValue{&c.Build.Public}},
 		{"build.public_dotfiles", "Comma-separated paths of public/ whose names start with a dot, which are copied although dot files are left out otherwise", dotfilesValue{&c.Build.PublicDotfiles}},
-		{"build.skip_tanstack_check", "Build with a TanStack Router version tifa is not tested with", boolValue{&c.Build.SkipTanStackCheck}},
 		{"build.debug_info", "Keep the DWARF debug info and the full source paths in the program, for debuggers such as Delve", boolValue{&c.Build.DebugInfo}},
 		{"build.i18next_cache", "Keep the strings i18next translates in the SSR bundle and give them again for the same call", boolValue{&c.Build.I18nextCache}},
 		{"i18n.default", "Default language of the app, a BCP 47 tag such as zh-CN, needed when the app has several", languageValue{&c.I18n.Default}},

@@ -33,8 +33,8 @@ A source sets only the keys it names, so a deployment file holds just what it ch
 
 ```yaml
 # tifa.yaml
-build:
-  target: es2020,safari14
+site:
+  url: https://shop.example.com
 server:
   addr: 0.0.0.0:9527
   body_limit: 4MiB
@@ -140,7 +140,7 @@ var (
 - `ssr.vms` is a whole number of at least 1.
 - `ssr.queue_limit` is a whole number of at least 0. `ssr.wait_timeout` must be positive even with a queue limit of 0.
 - `ssr.vm_stack_depth` is a whole number from 1 to 10000, the deepest the engine lets calls nest.
-- `build.skip_tanstack_check`, `build.debug_info`, `build.i18next_cache` and `server.compress` are `true` or `false`, without quotes in a file. The flag alone is `true` and takes another value only after `=`: `--server-compress=false`. It never takes the next word.
+- `build.debug_info`, `build.i18next_cache` and `server.compress` are `true` or `false`, without quotes in a file. The flag alone is `true` and takes another value only after `=`: `--server-compress=false`. It never takes the next word.
 - `server.trusted_origins` and `server.cross_site_paths` are comma-separated lists, without brackets or quotes inside, and may be empty. A higher source can empty what a lower one set: `SERVER_TRUSTED_ORIGINS=` clears the origins of the project file. An origin needs `http` or `https`, a host and no path, query or user name, and a bad one fails with what is wrong. A pattern that `http.ServeMux` rejects, or that conflicts with another of the list, fails too.
 - `server.tls_domains` is a comma-separated list of host names, without scheme, port or path. Each needs a dot. `server.tls_ca` is an `https` URL. `server.http_addr` is an address with a port, such as `:80` or `0.0.0.0:80`, or `off` in lower case. Words that read as a switch, such as `OFF`, `false` or `none`, fail with what to write.
 - `server.csp` is `base`, `on`, `report-only` or `off`, in lower case. `true`, `false`, `yes` and the like fail with what to write. `server.csp_policy` may not be empty: to send no policy, set `server.csp` to `off`.

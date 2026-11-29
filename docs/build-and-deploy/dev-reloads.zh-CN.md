@@ -2,7 +2,7 @@
 summary: '`tifa dev` 在每一种文件改动之后做什么：运行哪些步骤，已打开的页面怎么变'
 audience: app
 order: 3
-translatedFrom: d51a4006594f
+translatedFrom: b89b734adee9
 read_when:
   - '`tifa dev` 在文件改动后没有更新页面，或者报出你看不懂的错误'
 ---
@@ -47,4 +47,4 @@ read_when:
 - 页面的 head 里链接着服务端渲染导入的样式表，来自 Vite 的开发服务器，所以页面在脚本运行之前就有样式，和构建出来的页面一样。样式表变化时，Vite 会更新这些链接。只有 `.client` 模块导入的样式表会随它们的脚本一起到达。
 - 页面的 head 里带有 Vite 客户端和 React refresh 运行时，没有 Vite 插件用 `transformIndexHtml` 添加的任何其他标签（统计代码、manifest 链接、favicon 之类）。`tifa build` 没有 `index.html`，也从不运行这个 hook，所以这些标签在 `tifa dev` 下会出现在页面里，在生产环境里却没有。请把这样的标签放进根 `layout.tsx` 的 `head` 导出里。`tifa dev` 每省略一个，启动时都会打印一次警告，写出这个标签。
 - 模块按 URL 导入的图片或其他文件，在服务端渲染里也拿到 Vite 开发服务器的 URL，和浏览器模块用的是同一个，所以 hydration 能对上。`tifa build` 会给它 `/assets/` 下一个带哈希的文件。
-- `build.target` 只对 `tifa build` 生效。Vite 的开发服务器发送的是现代 JavaScript。
+- `vite.config.ts` 里的 `build.target` 只对 `tifa build` 生效。Vite 的开发服务器发送的是现代 JavaScript。

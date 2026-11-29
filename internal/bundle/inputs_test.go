@@ -98,7 +98,7 @@ func TestInputsNameTheFilesAddedSince(t *testing.T) {
 // inputs.json lists the modules of both bundles: a module only the browser loads, such as a
 // component that renders only there, is an input of the build too.
 func TestInputsListTheModulesOfTheBrowserBundle(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"app/page/browser.ts": "export const browser = 'only in the browser'\n",
 		".tifa/client.ts": "import { browser } from '../app/page/browser'\n" +
@@ -117,7 +117,7 @@ func TestInputsListTheModulesOfTheBrowserBundle(t *testing.T) {
 // A file the build read without making it a module is an input too, such as a stylesheet that
 // another one imports, which Vite inlines.
 func TestInputsListTheFilesThatStylesheetsImport(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"app/page/page.css":  "@import './theme.css';\n.page { color: red }\n",
 		"app/page/theme.css": ".theme { color: blue }\n",
@@ -148,7 +148,7 @@ func TestInputsListTheWatchFilesOfEveryPlugin(t *testing.T) {
 		"helper": "{ name: 'helper', buildStart() { this.watch = function (id) { this.addWatchFile(id) }; this.watch(" + file + ") } }",
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := fakeApp(t, `["es2022"]`)
+			root := fakeApp(t)
 			writeTree(t, root, map[string]string{
 				"extra/watched.txt": "read by a plugin\n",
 				"vite.config.ts": "import path from 'node:path'\nimport tifa from './.tifa/vite.js'\n" +
@@ -220,7 +220,7 @@ func TestInputsMarkTheFilesIncompleteWithoutWatchFiles(t *testing.T) {
 		"watchFiles fails": {"Object.defineProperty(bundles, 'watchFiles', { get: () => Promise.reject(new Error('probe')) })", " cannot read the watchFiles of a bundle: probe"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := fakeApp(t, `["es2022"]`)
+			root := fakeApp(t)
 			writeTree(t, root, map[string]string{"vite.config.ts": probeConfig(c.change)})
 			var output strings.Builder
 			n := NewNode(root, &output)
@@ -246,7 +246,7 @@ func TestInputsMarkTheFilesIncompleteWithoutWatchFiles(t *testing.T) {
 
 // A file the Vite config imports is an input: Vite bundles the config with Rolldown too.
 func TestInputsListTheFilesTheViteConfigImports(t *testing.T) {
-	root := fakeApp(t, `["es2022"]`)
+	root := fakeApp(t)
 	writeTree(t, root, map[string]string{
 		"config/plugins.ts": "export const plugins = []\n",
 		"vite.config.ts": "import tifa from './.tifa/vite.js'\nimport { plugins } from './config/plugins'\n" +

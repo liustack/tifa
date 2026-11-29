@@ -2,7 +2,7 @@
 summary: '用 `tifa new` 创建应用：它写出哪些文件，模块路径和包名的规则，以及怎样安装 `tifa` 命令'
 audience: app
 order: 1
-translatedFrom: cae3df7bcdb4
+translatedFrom: 189ad31ea3bd
 read_when:
   - '新建 Tifa 应用，或者往 test/apps 里加一个应用'
   - '安装 `tifa` 命令，这样可以直接写 `tifa dev`，不用写 `go tool tifa dev`'
@@ -35,13 +35,13 @@ tifa new <dir> [--module module-path] [--empty]
 | `app/about/page.tsx` | 一个没有 `route.go` 的页面 |
 | `app/healthz/route.go` | `GET /healthz`：数据库有回应就回答 200，没有就回答 503，所以第一次 `tifa deploy` 就能真正检查这个发布（见[健康检查](deploy-by-hand.zh-CN.md#health-check)）。加了 `--empty` 也会保留 |
 | `*_test.go` | 放在被测代码旁边的测试：待办领域、数据库和它的迁移、hook 和会话存储、健康检查，以及路由代码的 `tifatest` 测试，每个测试都在临时目录里的全新数据库上运行 |
-| `tifa.yaml` | [设置](../reference/settings.zh-CN.md)里的每个设置，都注释掉并保持默认值。`ssr.vms` 按机器来定，所以这里写了一个示例值 |
+| `tifa.yaml` | [设置](../reference/settings.zh-CN.md)里的每个设置，都注释掉并保持默认值，附一句说明它做什么，还有 `deploy.front: cloudflare`。`ssr.vms` 按机器来定，所以这里写了一个示例值。文件顶部的注释还指向 `./bin/<app> config`，它会打印每一项设置和它的值 |
 | `AGENTS.md`, `CLAUDE.md` | 写给编码 agent 的说明，讲 Tifa 应用如何工作，附有所用 Tifa 版本的文档索引，并把 `go tool tifa check` 作为唯一的检查命令，其中由 Tifa 管理的部分放在标记行之间（见 [AGENTS.md 里由 Tifa 管理的部分](upgrade.zh-CN.md#the-managed-block-of-agentsmd)，`tifa agents` 会刷新它）。`CLAUDE.md` 只是指向 `AGENTS.md` |
 | `.claude/skills/tifa/` | 给编码 agent 用的 Tifa skill，包括 `SKILL.md` 和它的参考文件，由和 `tifa agents` 相同的代码写出（见 [`tifa agents`](upgrade.zh-CN.md#tifa-agents)） |
 | `package.json`, `tsconfig.json`, `vite.config.ts`, `.gitignore`, `README.md` | npm 包，TypeScript 和 Vite 的设置，被忽略的构建产物和数据库文件，以及相关命令 |
 | `pnpm-workspace.yaml` | `minimumReleaseAge: 4320`，这样 pnpm 不会安装发布不满 3 天的包版本（见下文） |
 | `.gitattributes` | `* text=auto eol=lf`：git 在所有系统上都让文件保持 LF 换行。Windows 上的 git 会用 CRLF 检出文件，而程序会嵌入其中一些文件，比如 `migrations/` 里的文件，所以在那里构建出的程序会和别处用同一个提交构建出的不一样 |
-| `.github/workflows/ci.yml` | 一个 GitHub Actions 工作流，在拉取请求和推送到 `main` 时运行 `go tool tifa check`：它的令牌只能读仓库。它按 `go.mod` 安装 Go，安装 Node 24，并用 `pnpm install --frozen-lockfile --ignore-scripts` 安装包（没有用 pnpm 创建的应用用 `npm ci`），所以请提交锁文件。`package.json` 里没有 `packageManager`，所以工作流给 pnpm 指定版本 10。这个文件归你编辑：Tifa 只写一次，之后不会再改。在 GitHub Actions 里，`tifa check`、`tifa build` 和 `tifa gen` 会把发现的问题打印成工作流命令，于是运行记录和拉取请求会标出每个问题所在的文件和行，并区分错误和警告。`--ignore-scripts` 把检查留给 `tifa check`：pnpm 会给 `prepare` 脚本的输出加前缀，而 GitHub 读不了带前缀的命令。setup-go 和 setup-node 会标记 `go` 和 `tsc` 的输出 |
+| `.github/workflows/ci.yml` | 一个 GitHub Actions 工作流，在拉取请求和推送到 `main` 时运行 `go tool tifa check`：它的令牌只能读仓库。它按 `go.mod` 安装 Go，安装 Node 24，并用 `pnpm install --frozen-lockfile --ignore-scripts` 安装包，所以请提交锁文件。工作流用的 pnpm 是 `package.json` 的 `packageManager` 写的那个版本。这个文件归你编辑：Tifa 只写一次，之后不会再改。在 GitHub Actions 里，`tifa check`、`tifa build` 和 `tifa gen` 会把发现的问题打印成工作流命令，于是运行记录和拉取请求会标出每个问题所在的文件和行，并区分错误和警告。`--ignore-scripts` 把检查留给 `tifa check`：pnpm 会给 `prepare` 脚本的输出加前缀，而 GitHub 读不了带前缀的命令。setup-go 和 setup-node 会标记 `go` 和 `tsc` 的输出 |
 | `.vscode/settings.json` | 通过 `workbench.editor.customLabels.patterns`，让 VS Code 的编辑器标签页用文件夹名来区分每个文件夹里都重复出现的文件名，比如 `orders/page.tsx` 和 `orders/route.go`（`app/` 下的 `page.tsx`、`layout.tsx`、`route.go`、`route_test.go` 和 `route.gen.ts`）。其他编辑器会忽略它 |
 
 - `--empty` 写出一个骨架，代替待办清单：同样的根目录文件（`go.mod`、`tifa.yaml`、`package.json`、Vite 和 TypeScript 配置、`.gitignore`、`.gitattributes`、`.github/workflows/ci.yml`、`AGENTS.md`、`CLAUDE.md`、`hooks.go`、`db.go`、`migrate_test.go`、`sessions.go`、`options.go`），只有会话表的 `migrations/001_init.sql` 和 `schema.sql`，一个带错误组件的根 `layout.tsx`，一行的 `page.tsx` 和 `styles.css`。它没有 `app/todos/`、关于页、首页路由和它的测试。它保留 `app/healthz/`。它能构建，能通过 `go test` 和 `go vet`，也能启动。不带这个参数就得到待办清单。
@@ -49,8 +49,8 @@ tifa new <dir> [--module module-path] [--empty]
 - 根包以模块路径的最后一个元素命名（不算 `/v2` 这样的主版本后缀），转成小写，只保留字母和数字。它必须是一个 Go 标识符，且不能是关键字、`main` 或 `init`（Go 不接受把 `init` 作为被导入包的名字）。`app/` 下的 Go 文件用这个名字导入它，所以这个名字不能在它们使用的地方另有含义：不能是它们导入的某个包（比如领域包 `todos` 或 `tifa`），不能是它们用到的预声明名字（比如 `error`），也不能是它们在使用根包的作用域里的某个参数或变量（比如 `db` 或 `ctx`）。`tifa new` 保存了一份这类名字的清单并拒绝它们，所以 `tifa new todos` 会失败，并要求换一个文件夹名或用 `--module`，`--module example.com/todos` 也会失败，并要求为 `--module` 换一个最后的元素。它们用到的其他名字，比如 `c` 或 `rows`，没有问题。`package.json` 里的名字与此相同，只是截到 214 个字符，这是 npm 的上限。
 - `go.mod` 要求的 Tifa 版本，就是 go 命令下载时运行的那个 Tifa 命令的版本：`go run github.com/liustack/tifa/cmd/tifa@<version> new myapp`，或在应用里运行 `go tool tifa new`。在 Tifa 检出目录里构建的命令，或被替换成这样的命令，会写下 `v0.0.0`，并多加一步，用 `go mod edit -replace` 把 `go.mod` 指向这个检出目录。
 - `go.mod` 固定了一个 `github.com/liustack/sqlite` 版本。这个 SQLite 驱动是纯 Go 的，不需要 C 编译器。
-- `tifa new` 只写文件。它不运行任何 go 或 npm 命令，也不需要网络。它会打印接下来的步骤：`cd` 进文件夹，`go mod tidy`，`pnpm install` 和 `go tool tifa dev`，后者会在 http://127.0.0.1:9527 提供应用。它还会说明要在安装之后再打开编辑器，因为安装会运行 `go tool tifa gen`，写出编辑器要读的 `.tifa/` 里的类型。
-- 它会在 PATH 里查找 `pnpm`，但不运行它。找到 pnpm 时，安装步骤以及 `README.md` 和 `AGENTS.md` 里的命令都用 pnpm（`pnpm install`，`README.md` 里还有 `pnpm typecheck`）。否则用 npm（`npm install`，`README.md` 里还有 `npm run typecheck`）。`package.json` 里没有 `packageManager` 字段，所以同一个应用两种都能用。
+- 写完文件后，`tifa new` 会在文件夹里运行 `go mod tidy` 和 `pnpm install`，它们会下载 Go 和 npm 包。安装会运行 `go tool tifa gen`（`prepare` 脚本），写出编辑器要读的 `.tifa/` 里的类型。然后它打印剩下的一步：`cd` 进文件夹，再运行 `go tool tifa dev`，后者会在 http://127.0.0.1:9527 提供应用。某一步失败时（比如没有网络），应用保持已写好的样子，它会说出是哪一步，打印从那一步开始的步骤，并以 0 退出。请在 `pnpm install` 之后再打开编辑器：之前，对 `./route.gen` 的 import 会报错。在 CI 里（设置了 `CI` 时），以及用在 Tifa 检出目录里构建的命令时，它两步都不运行，而是打印每一步。
+- 它用 PATH 里 10.16 或更新的 pnpm 安装，`package.json` 在 `packageManager` 里写下这个 pnpm，所以 CI 和其他每台机器都用同一个版本安装。npm 也能用：没有 pnpm，或者版本更旧时，`tifa new` 用一行说明，然后建一个用 npm 的应用。这时它的 `README.md`、`AGENTS.md` 和 CI 工作流写的都是 npm 的命令（`npm install`、`npm run typecheck`、`npm ci`），并用一个写着 `min-release-age=3` 的 `.npmrc` 代替 `pnpm-workspace.yaml`，在 npm 11.10 或更新版本上同样挡住发布不满 3 天的新版本（更旧的 npm 会警告并忽略它）。`go tool tifa dev`、`build`、`check` 和 `upgrade` 用应用的锁文件对应的包管理器，`pnpm-lock.yaml` 或 `package-lock.json`。推荐用 pnpm：`npm install -g pnpm`。
 - `pnpm-workspace.yaml` 为 pnpm 10.16 或更高版本设置了 `minimumReleaseAge: 4320`（单位是分钟，即 3 天），pnpm 11 默认就有一天。被入侵的 npm 包通常在几天内就会被发现并撤下，这个时间限制会让新版本一直进不了你的安装，你用的包所依赖的包也一样。`package.json` 固定了精确的版本，`pnpm install` 会写出 `pnpm-lock.yaml`，你把它提交，并用 `pnpm install --frozen-lockfile` 来安装。如果安装因为你需要的版本太新而失败，就等一等，或把这个包列进 `minimumReleaseAgeExclude`。更旧的 pnpm 和 npm 会忽略这个文件。npm 在 `.npmrc` 里有 `min-release-age`（单位是天），作用相同。
 
 ## 全局安装命令 {#installing-the-command-globally}

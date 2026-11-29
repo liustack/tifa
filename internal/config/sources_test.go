@@ -184,11 +184,11 @@ func TestEveryErrorIsReported(t *testing.T) {
 }
 
 func TestProjectGivesTheRuntimeKeysAsText(t *testing.T) {
-	c, settings, err := Project([]byte("build:\n  target: es2022\nserver:\n  addr: 0.0.0.0:1\n  compress: false\n"))
+	c, settings, err := Project([]byte("build:\n  public: static\nserver:\n  addr: 0.0.0.0:1\n  compress: false\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Build.Target != "es2022" || c.Server.Addr != "0.0.0.0:1" || c.Server.Compress {
+	if c.Build.Public != "static" || c.Server.Addr != "0.0.0.0:1" || c.Server.Compress {
 		t.Fatalf("%+v", c)
 	}
 	if len(settings) != 2 || settings["server.addr"] != "0.0.0.0:1" || settings["server.compress"] != "false" {
@@ -213,7 +213,7 @@ func TestNamesOfAKey(t *testing.T) {
 	for key, want := range map[string]string{
 		"server.addr":   "defined twice",
 		"server_addr.x": "",
-		"build.target":  "defined twice",
+		"build.public":  "defined twice",
 		"ssr.vm.memory": "ssr.vm_memory",
 		"lifeline.fd":   "--lifeline-fd",
 	} {

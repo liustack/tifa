@@ -2,7 +2,7 @@
 import { tifa } from "./vite/plugin.js"
 
 // The settings of tifa.yaml the plugins use.
-const settings = { target: ["es2020"], i18nextCache: true }
+const settings = { i18nextCache: true }
 
 // The query parameters the server renders the page and the Layout of each folder with.
 const query = {"app":{"layout":[],"page":[]},"app/auth":{"layout":[]},"app/auth/login":{"page":[]},"app/auth/register":{"page":[]},"app/projects/projectId+":{"layout":[],"page":["sort","tag"]},"app/projects/projectId+/orders/orderId+":{"page":[]}}

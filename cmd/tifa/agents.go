@@ -43,13 +43,15 @@ its references) and refreshes the part of AGENTS.md between the lines <!-- tifa:
 the markers is left alone. With no AGENTS.md it writes one. With an AGENTS.md that has no markers
 it appends the block at the end and says so.
 
-The module path, the name of the root package and the install command that the notes name are read
-from the app: go.mod, the Go files of the root and the lock file. Anything it had to guess is
+The module path, the name of the root package and the package manager that the notes name are
+read from the app: go.mod, the Go files of the root and the lock file. Anything it had to guess is
 printed.
 
 Run it again after you upgrade tifa. A file in the skill folder that tifa wrote is overwritten,
 edits included, and one that an older tifa wrote and this one no longer has is removed. A file
-there that tifa did not write is left alone. Nothing runs this by itself but tifa new.
+there that tifa did not write is left alone. tifa new and tifa upgrade run this, and tifa dev and
+tifa check do when the app has the skill or the block and they are out of date (in CI they fail
+instead).
 
 With --check nothing is written. It names the files that are out of date and exits with status 1,
 for a CI job.`,
@@ -216,10 +218,31 @@ func existingAppValues(root string) (app newApp, notes []string, err error) {
 	} else {
 		notes = append(notes, fmt.Sprintf("the root has no Go file, so the root package is %s, from the module path %s", app.Package, app.Module))
 	}
-	app.Install, app.Run, notes = installCommand(root, notes)
+	if app.PM, err = notesPackageManager(root); err != nil {
+		return app, nil, err
+	}
 	info, _ := debug.ReadBuildInfo()
 	app.Written = writtenBy(info)
 	return app, notes, nil
+}
+
+// installRowRE finds the install command in the command table of the managed block of AGENTS.md.
+var installRowRE = regexp.MustCompile("(?m)^\\| `(pnpm|npm) install` \\|")
+
+// notesPackageManager returns the package manager the notes name: the one the app names, else the
+// one AGENTS.md has, else pnpm. Never the one on PATH, so a CI machine without pnpm does not see
+// notes that differ from those written on the machine of the developer.
+func notesPackageManager(root string) (packageManager, error) {
+	m, err := declaredPackageManager(root)
+	if err != nil || m != "" {
+		return m, err
+	}
+	if text, err := os.ReadFile(filepath.Join(root, "AGENTS.md")); err == nil {
+		if row := installRowRE.FindStringSubmatch(string(text)); row != nil {
+			return packageManager(row[1]), nil
+		}
+	}
+	return pnpm, nil
 }
 
 // rootPackageName returns the package of the first Go file in root that is not a test, or "".
@@ -235,35 +258,6 @@ func rootPackageName(root string) string {
 		}
 	}
 	return ""
-}
-
-// installRowRE finds the install command in the first row of the command table of the block.
-var installRowRE = regexp.MustCompile("(?m)^\\| `(pnpm|npm|yarn|bun) install` \\|")
-
-var runOf = map[string]string{"pnpm": "pnpm", "npm": "npm run", "yarn": "yarn", "bun": "bun run"}
-
-// installCommand finds the package manager of the app from its lock file. With none, it keeps the
-// command that the managed block of AGENTS.md already names, so a CI machine with another PATH does
-// not see a change, and otherwise uses the one tifa new would pick. Either is a guess and gets a note.
-func installCommand(root string, notes []string) (install, run string, _ []string) {
-	for _, lock := range []struct{ file, install, run string }{
-		{"pnpm-lock.yaml", "pnpm install", "pnpm"},
-		{"package-lock.json", "npm install", "npm run"},
-		{"yarn.lock", "yarn install", "yarn"},
-		{"bun.lock", "bun install", "bun run"},
-		{"bun.lockb", "bun install", "bun run"},
-	} {
-		if _, err := os.Stat(filepath.Join(root, lock.file)); err == nil {
-			return lock.install, lock.run, notes
-		}
-	}
-	if text, err := os.ReadFile(filepath.Join(root, "AGENTS.md")); err == nil {
-		if m := installRowRE.FindStringSubmatch(string(text)); m != nil {
-			return m[1] + " install", runOf[m[1]], append(notes, fmt.Sprintf("no lock file, so the install command stays as AGENTS.md has it: %s install", m[1]))
-		}
-	}
-	install, run = packageManager()
-	return install, run, append(notes, fmt.Sprintf("no lock file, so the install command in the notes is %s, the one tifa new picks", install))
 }
 
 // notesBlock renders the managed block of AGENTS.md for app, markers included, without a final
@@ -430,21 +424,4 @@ func hasWrittenLine(data []byte) bool {
 		}
 	}
 	return false
-}
-
-// agentsHint is the one line tifa check prints when the app has the skill or the managed block and
-// they are out of date, and "" when they are up to date, the app has neither, or something is wrong
-// (tifa agents says what).
-func agentsHint(root string) string {
-	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(defaultSkillsDir))); err != nil {
-		text, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
-		if err != nil || !strings.Contains(string(text), beginMarker) {
-			return ""
-		}
-	}
-	plan, err := planAgents(root, defaultSkillsDir)
-	if err != nil || len(plan.files) == 0 {
-		return ""
-	}
-	return "note: AGENTS.md or " + defaultSkillsDir + " is out of date for this Tifa. Run: go tool tifa agents"
 }

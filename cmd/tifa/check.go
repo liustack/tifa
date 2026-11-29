@@ -41,6 +41,12 @@ application without pages, which needs no Node. Go runs with CGO_ENABLED=0, as i
 // starts with "==> ", and what its tools print goes through as they print it.
 func runCheck(cmd *cobra.Command, root string) error {
 	ctx, stdout, stderr := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+	if err := bringAlong(root, stdout, stderr); err != nil {
+		return err
+	}
+	if err := ensureInstalled(root, stdout, stderr); err != nil {
+		return err
+	}
 	var (
 		manifest *analyze.Manifest
 		pages    bool
@@ -97,9 +103,6 @@ func runCheck(cmd *cobra.Command, root string) error {
 		if err := typeCheck(ctx, root, stdout, stderr); err != nil {
 			return fmt.Errorf("check failed at typescript (tsc --noEmit): %w", err)
 		}
-	}
-	if hint := agentsHint(root); hint != "" {
-		fmt.Fprintln(stdout, hint)
 	}
 	fmt.Fprintln(stdout, "check passed")
 	return nil

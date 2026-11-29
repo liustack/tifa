@@ -2,7 +2,7 @@
 summary: '检查应用，读出 Tifa 对它的了解：`tifa check`、`gen`、`routes`、`version`、`info`'
 audience: app
 order: 7
-translatedFrom: 7c4980f6f8a0
+translatedFrom: cc30ef0bcb4f
 read_when:
   - '修改 `tifa check`，或者想知道它运行哪些步骤、需要什么'
   - '想知道应用用哪个版本的 Tifa、Go、Node 或 pnpm 构建，或者要写 bug 报告'
@@ -19,13 +19,13 @@ read_when:
 tifa check [--dir app-root]
 ```
 
-用一条命令运行应用的所有检查，在第一个失败的步骤处停下：
+用一条命令运行应用的所有检查，在第一个失败的步骤处停下。检查之前，它会像 `tifa dev` 一样把 Tifa 在应用里管理的东西跟上：`package.json` 里落后于 `go.mod` 中 Tifa 的固定版本会被设好并安装，skill 和 `AGENTS.md` 里被管理的那一部分过期时会重新写入。`node_modules` 里没有 Vite 时（比如刚克隆下来），它会运行 `pnpm install --frozen-lockfile`。每项改动都有一行说明。在 CI 里它什么都不改，而是失败，见[升级 Tifa](upgrade.zh-CN.md#upgrading-tifa)。
 
 1. `analyze`：`tifa build` 的静态分析。每个违反约定的地方都打印成 `file:line: reason`。它还会读代码里其他框架的惯用写法，比如 `next/link`、`'use client'` 或导出的 `loader`，并说明在 Tifa 里该怎么写（见[从其他框架过来](../start/app.zh-CN.md#coming-from-another-framework)）。如果 `OnRequest` 里拿 `c.Pattern()` 去比较的字符串（`==`、`!=`、`switch` 和 `strings.HasPrefix`）不可能是应用里任何一个路由，它会给出警告，比如文件夹改名后留下的守卫。警告会写出文件和行号、这个字符串和最接近的路由，不会让检查失败。TypeScript 里的惯用写法在 `generate` 步骤里读，那一步有 Node。
 2. `generate`：和 `tifa build` 一样写出 `.tifa/`，让 TypeScript 步骤需要的类型保持最新。它只对有页面的应用启动 Node。当应用里有 `tifa dev` 或 `tifa build` 正在运行时，它们持有 `.tifa/` 的锁并让文件保持最新，而构建产生的文件不是 `tifa dev` 需要的。所以这一步这时什么也不写，并打印一行说明这一点，检查继续使用它在内存里生成的文件。它从不等待锁。
 3. `go vet ./...`
 4. `go test ./...`
-5. `typescript (tsc --noEmit)`：应用安装的 `typescript` 包里的 `tsc`，在应用根目录用 `node` 运行，使用应用的 `tsconfig.json`。Tifa 找这个包的方式和 Node 一样，在应用或它上层文件夹的 `node_modules` 里找，也会跟着 pnpm 的链接找，所以 npm 和 pnpm 都能用，而且它不会安装任何东西。没有安装 `typescript` 的应用会在这里失败，并被告知去运行它的包管理器的安装命令。没有页面的应用会跳过这一步，并打印 `typescript: skipped, the app has no pages (no Node needed)`。
+5. `typescript (tsc --noEmit)`：应用安装的 `typescript` 包里的 `tsc`，在应用根目录用 `node` 运行，使用应用的 `tsconfig.json`。Tifa 找这个包的方式和 Node 一样，在应用或它上层文件夹的 `node_modules` 里找，也会跟着 pnpm 的链接找，而且它不会安装任何东西。没有安装 `typescript` 的应用会在这里失败，并被告知去运行 `pnpm install`。没有页面的应用会跳过这一步，并打印 `typescript: skipped, the app has no pages (no Node needed)`。
 
 每一步都会打印一行以 `==> ` 开头的内容，然后是它的工具打印的任何东西。Go 以 `CGO_ENABLED=0` 运行，和 `tifa build` 一样。某一步失败时，命令会以非零状态结束，并给出一条指出该步骤的错误。后面的步骤不会运行。
 
@@ -55,7 +55,7 @@ tifa gen [--dir app-root]
 }
 ```
 
-pnpm 和 npm 会在 `pnpm install` 和 `npm install` 之后运行项目的 `prepare` 脚本，所以安装一个克隆仓库的 npm 包时也会写出 `.tifa/`。请先运行 `go mod download`（或 `go mod tidy`），因为 `go tool tifa` 需要这些模块。带 `--ignore-scripts` 的安装会跳过 `prepare`，所以安装之后请运行 `go tool tifa gen`。
+pnpm 会在 `pnpm install` 之后运行项目的 `prepare` 脚本，所以安装一个克隆仓库的 npm 包时也会写出 `.tifa/`。请先运行 `go mod download`（或 `go mod tidy`），因为 `go tool tifa` 需要这些模块。带 `--ignore-scripts` 的安装会跳过 `prepare`，所以安装之后请运行 `go tool tifa gen`。
 
 同一个文件里的 `typecheck` 脚本是 `go tool tifa gen && tsc --noEmit`。`.tifa/` 里的类型来自 `route.go`，所以改了路由的返回类型，或者增删了页面和布局之后，它们就旧了。先运行 `gen`，`tsc` 读到的就是新类型，而且 Go 代码编译不过时它会停在这一步，并打印 Go 文件和行号。`tifa check` 在运行 `tsc` 之前已经会生成，所以不需要这个脚本。更早做出来的应用可以把自己的 `typecheck` 脚本改成同样的一行。
 

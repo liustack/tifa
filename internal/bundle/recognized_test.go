@@ -35,7 +35,7 @@ const element = jsx(I18nextProvider, { i18n: i18next, children: jsx(Page, {}) })
 // build that prints the text every warning of an unrecognized rewrite starts with fails here, so
 // a dependency that moves on and silently turns a rewrite off is found by this test.
 func TestSSRBuildRecognizesEveryRewrite(t *testing.T) {
-	code, printed := i18nextApp(t, copyTestdata(t, "ssr", true), recognizedPage, `{ target: ["es2022"], i18nextCache: true }`)
+	code, printed := i18nextApp(t, copyTestdata(t, "ssr", true), recognizedPage, `{ i18nextCache: true }`)
 	if strings.Contains(printed, notRecognized) {
 		t.Errorf("the build prints:\n%s", printed)
 	}
@@ -53,7 +53,7 @@ func TestSSRBuildOfAnUnrecognizedLibraryPrintsTheText(t *testing.T) {
 	root := withChangedPackage(t, "@emotion/hash", "dist/emotion-hash.esm.js", func(s string) string {
 		return strings.ReplaceAll(s, "murmur2", "murmur3")
 	})
-	_, printed := i18nextApp(t, root, recognizedPage, `{ target: ["es2022"], i18nextCache: true }`)
+	_, printed := i18nextApp(t, root, recognizedPage, `{ i18nextCache: true }`)
 	if !strings.Contains(printed, notRecognized+"@emotion/hash 0.9.2: ") {
 		t.Errorf("the build prints:\n%s", printed)
 	}

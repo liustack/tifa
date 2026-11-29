@@ -18,7 +18,7 @@ func buildFails(t *testing.T, page string, more ...string) error {
 		"package.json":         `{ "type": "module" }` + "\n",
 		"vite.config.ts":       "import tifa from './.tifa/vite.js'\nexport default { plugins: [tifa()] }\n",
 		".tifa/vite/plugin.js": js.VitePlugin,
-		".tifa/vite.js":        "import { tifa } from './vite/plugin.js'\nexport default () => tifa({ target: ['es2022'], i18nextCache: true })\n",
+		".tifa/vite.js":        "import { tifa } from './vite/plugin.js'\nexport default () => tifa({ i18nextCache: true })\n",
 		".tifa/client.ts":      "export const client = 1\n",
 		".tifa/server.ts":      page,
 	}

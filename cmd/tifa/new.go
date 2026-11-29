@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"go/token"
 	"go/version"
+	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -42,8 +42,12 @@ type newApp struct {
 	Go      string // the go line of go.mod
 	GoMinor string // the minor of the go line, such as 1.27: CI installs the newest patch of it
 	Version string // the tifa version in go.mod
-	Install string // the command that installs the npm packages: pnpm install or npm install
-	Run     string // the command that runs a package.json script: pnpm or npm run
+	// PM is the package manager of the app, pnpm or npm, which its README.md, AGENTS.md and CI
+	// workflow name.
+	PM packageManager
+	// PMVersion is the version of PM in the packageManager of package.json: the one on PATH when
+	// tifa new ran.
+	PMVersion string
 	// ReactRouter is the version of @tanstack/react-router in package.json, the one tifa is
 	// tested with.
 	ReactRouter string
@@ -58,15 +62,10 @@ type newApp struct {
 	PnpmVersion string
 }
 
-// lookPath finds a program on PATH. Tests replace it.
-var lookPath = exec.LookPath
-
-// packageManager returns the commands of pnpm when it is on PATH, and of npm otherwise.
-func packageManager() (install, run string) {
-	if _, err := lookPath("pnpm"); err == nil {
-		return "pnpm install", "pnpm"
-	}
-	return "npm install", "npm run"
+// runNewStep runs a step of tifa new, go mod tidy or the install, in the folder of the new app.
+// Tests replace it.
+var runNewStep = func(dir string, out, errOut io.Writer, name string, args ...string) error {
+	return runIn(dir, out, errOut, nil, name, args...)
 }
 
 func newNewCmd() *cobra.Command {
@@ -78,9 +77,14 @@ func newNewCmd() *cobra.Command {
 		Long: `new writes a small working app into dir: a todo list stored in SQLite, with the hooks and
 the database in the root package, the todos domain next to its pages under app/, tests,
 tifa.yaml, notes for coding agents (AGENTS.md) and the Tifa skill in
-.claude/skills/tifa, the same files tifa agents writes. It runs nothing and needs no
-network. The next steps it prints download the Go and npm dependencies, with pnpm when it is on
-PATH and npm otherwise.
+.claude/skills/tifa, the same files tifa agents writes. Then it runs go mod tidy and
+pnpm install in dir, which download the Go and npm dependencies, so go tool tifa dev is the only
+step left. Without pnpm ` + pnpmMinimum + ` or later on PATH it uses npm and says so: pnpm is
+recommended. package.json names the one it used in packageManager.
+
+When a step fails, as it does offline, the app stays written and new prints the steps that are
+left and exits with 0. In CI (CI set), and from a tifa built in a checkout, whose go.mod needs a
+replace first, it runs nothing and prints every step.
 
 With --empty the app is a skeleton with no todo list: the same root files and the sessions
 table, a root Layout and a home page of one line.`,
@@ -100,13 +104,16 @@ table, a root Layout and a home page of one line.`,
 				return err
 			}
 			app.Empty = empty
-			app.Node, app.PnpmVersion = true, defaultPnpmVersion // package.json of a new app has no packageManager
-			app.Install, app.Run = packageManager()
+			out := cmd.OutOrStdout()
+			if app.PM, app.PMVersion, err = newPackageManager(out); err != nil {
+				return err
+			}
+			app.Node = true // package.json names the package manager in packageManager, which CI reads
 			if app.Go, err = goDirective(runtime.Version()); err != nil {
 				return err
 			}
 			app.GoMinor = goMinor(app.Go)
-			info, _ := debug.ReadBuildInfo()
+			info := readBuildInfo()
 			if app.Version = releaseVersion(info); app.Version == "" {
 				app.Version = "v0.0.0"
 			}
@@ -117,18 +124,39 @@ table, a root Layout and a home page of one line.`,
 			if _, err := syncAgents(dir, app); err != nil {
 				return err
 			}
-			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "created %s in %s\n", app.Module, dir)
 			fmt.Fprintf(out, "wrote AGENTS.md and the Tifa skill in %s for coding agents\n", defaultSkillsDir)
-			if app.Version == "v0.0.0" {
+			install := string(app.PM) + " install"
+			left := []string{"go mod tidy", install}
+			switch {
+			case app.Version == "v0.0.0":
 				fmt.Fprintf(out, "\nThis tifa is not a released version, so go.mod requires %s v0.0.0: the replace step below points it at your tifa checkout.\n", tifaModule)
+				left = append([]string{"go mod edit -replace " + tifaModule + "=<path to your tifa checkout>"}, left...)
+			case inCI():
+				fmt.Fprintln(out, "\nCI is set, so the steps below are left to you.")
+			default:
+				abs, err := filepath.Abs(dir)
+				if err != nil {
+					return err
+				}
+				for len(left) > 0 {
+					fmt.Fprintf(out, "==> %s\n", left[0])
+					fields := strings.Fields(left[0])
+					if err := runNewStep(abs, out, cmd.ErrOrStderr(), fields[0], fields[1:]...); err != nil {
+						fmt.Fprintf(out, "\n%s failed: %v\nThe app is written. Fix the cause, often a missing network, and run the steps from that one on.\n", left[0], err)
+						break
+					}
+					left = left[1:]
+				}
 			}
 			fmt.Fprintf(out, "\nNext:\n  cd %s\n", cdOperand(dir))
-			if app.Version == "v0.0.0" {
-				fmt.Fprintf(out, "  go mod edit -replace %s=<path to your tifa checkout>\n", tifaModule)
+			for _, step := range left {
+				fmt.Fprintf(out, "  %s\n", step)
 			}
-			fmt.Fprintf(out, "  go mod tidy\n  %s\n  go tool tifa dev     # http://%s\n", app.Install, config.DefaultAddr)
-			fmt.Fprintf(out, "\n%s runs go tool tifa gen, which writes the types of .tifa/. Open the editor after it: before, the imports of ./route.gen show errors.\n", app.Install)
+			fmt.Fprintf(out, "  go tool tifa dev     # http://%s\n", config.DefaultAddr)
+			if slices.Contains(left, install) {
+				fmt.Fprintf(out, "\n%s runs go tool tifa gen, which writes the types of .tifa/. Open the editor after it: before, the imports of ./route.gen show errors.\n", install)
+			}
 			return nil
 		},
 	}
@@ -296,12 +324,18 @@ func writeApp(dir string, app newApp) error {
 		if app.Empty && todoFile(rel) {
 			return nil
 		}
+		// The age limit of the package manager: pnpm reads pnpm-workspace.yaml and npm .npmrc.
+		if rel == "pnpm-workspace.yaml" && app.PM != pnpm || rel == "npmrc" && app.PM != npm {
+			return nil
+		}
 		// A folder or file whose name starts with a dot is left out of an embedded folder.
 		switch rel {
 		case "gitignore":
 			rel = ".gitignore"
 		case "gitattributes":
 			rel = ".gitattributes"
+		case "npmrc":
+			rel = ".npmrc"
 		case "vscode-settings.json":
 			rel = ".vscode/settings.json"
 		case "github-ci.yml":

@@ -1343,8 +1343,7 @@ function buildChecks(build) {
 /**
  * tifa returns the plugins of a tifa application.
  *
- * settings.target is build.target of the project configuration, the browsers the browser bundle
- * runs in. settings.i18nextCache is build.i18next_cache, see ssrPlugin. settings.query gives the query
+ * settings.i18nextCache is build.i18next_cache, see ssrPlugin. settings.query gives the query
  * parameters the server renders the page and the Layout of each folder with, see rawQueryReads.
  */
 export function tifa(settings = {}) {
@@ -1356,6 +1355,11 @@ export function tifa(settings = {}) {
       const gen = path.join(root, '.tifa')
       const dist = path.join(gen, 'dist')
       const app = (name) => ({ ...config.build, ...config.environments?.[name]?.build })
+      // The browser bundle has the build.target of vite.config.ts, and Vite's default without one.
+      // It moves from the top of the config to the client environment: Vite would add a list given
+      // there to the target of the SSR bundle, which stays ES2022 for the engine.
+      const target = config.build?.target
+      if (target !== undefined) delete config.build.target
       return {
         base: command === 'serve' ? devBase : '/',
         // Vite sets import.meta.env.BASE_URL to base. Under tifa dev that is the module prefix, and a
@@ -1382,7 +1386,7 @@ export function tifa(settings = {}) {
               manifest: true,
               copyPublicDir: false,
               cssCodeSplit: false,
-              target: settings.target ?? undefined,
+              target: config.environments?.client?.build?.target === undefined ? target : undefined,
               // Everything a page loads first is one file (see codeSplitting below), so Vite's
               // default of 500 kB would warn for most apps with a UI library, and its advice to
               // change codeSplitting is not one an app can take. A file past 1000 kB still warns.

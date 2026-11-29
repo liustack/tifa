@@ -50,7 +50,7 @@ const hrefs = ['', '/', '/a', '/store/products/x?a=b#c', 'a', 'a/b', '//', '//ev
 // The history writes every href as before, and runs one regular expression for each ordinary path (its
 // test for control characters) where it ran two.
 func TestSSRHistoryNormalizesTheSameHrefsWithoutExec(t *testing.T) {
-	code, printed := i18nextApp(t, prefixLinksRoot(t), historyPage, `{ target: ["es2022"] }`)
+	code, printed := i18nextApp(t, prefixLinksRoot(t), historyPage, `{}`)
 	if strings.Contains(printed, notRecognized) {
 		t.Errorf("the build prints:\n%s", printed)
 	}

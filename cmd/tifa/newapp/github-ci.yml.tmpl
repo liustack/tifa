@@ -16,8 +16,15 @@ jobs:
         with:
           go-version: '{{.GoMinor}}.x'
           check-latest: true
-{{- if .Node}}
-{{- if eq .Run "pnpm"}}
+{{- if and .Node (eq .PM "npm")}}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # The prepare script is skipped: tifa check writes .tifa/ itself, in a step whose findings
+      # GitHub can mark on the files.
+      - run: npm ci --ignore-scripts
+{{- else if .Node}}
       - uses: pnpm/action-setup@v6
 {{- if .PnpmVersion}}
         with:
@@ -30,13 +37,6 @@ jobs:
       # The prepare script is skipped: tifa check writes .tifa/ itself, in a step whose findings
       # GitHub can mark on the files.
       - run: pnpm install --frozen-lockfile --ignore-scripts
-{{- else}}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-{{- end}}
 {{- end}}
       - run: go tool tifa check
       # Stops the build when the Go standard library or a package the app calls has a known hole.
