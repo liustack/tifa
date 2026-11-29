@@ -13,6 +13,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -82,8 +83,10 @@ type PlacedError struct {
 // ErrClosed is returned by Render after Close has started.
 var ErrClosed = errors.New("ssr: pool closed")
 
-// Pool holds cfg.VMs prewarmed VMs. A VM runs one render at a time and stays
-// in the pool for the next one. A VM whose render fails for any reason (a JS
+// Pool holds up to cfg.VMs prewarmed VMs. It starts with startVMs of them, and loads one more at a
+// time while every VM is busy and renders wait (see grow). A VM serves only once it has loaded. A
+// VM runs one render at a time and stays in the pool for the next one, and the idle VM that came
+// back last renders next (see give). A VM whose render fails for any reason (a JS
 // exception, the time budget, the memory limit, a Go panic) leaves the pool, and a
 // background goroutine replaces it with a fresh VM loaded from the same bytecode.
 // The garbage renders leave is collected between renders, after the answer, by a
@@ -98,12 +101,22 @@ type Pool struct {
 	stack       uintptr // stack slots of each VM, see Load
 	timeout     time.Duration
 	waitTimeout time.Duration
-	waiters     chan struct{}
-	dev         bool // the checks of tifa dev, see warnIntl
-	idle        chan *pooledVM
+	queueLimit  int
+	most        int           // ssr.vms, the most VMs the pool grows to
+	dev         bool          // the checks of tifa dev, see warnIntl
 	done        chan struct{} // closed when Close starts
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// idle holds the idle VMs in the order they went idle, the one that came back last at the end,
+	// which renders next. queue holds the renders that wait for a VM, in the order they came: a VM
+	// that comes back goes to the first of them (see give).
+	idle  []*pooledVM
+	queue []chan *pooledVM
+	// size counts the VMs of the pool: those that are idle, render, collect or are being replaced
+	// after a failure, and the one that loads to grow the pool, while growing is set. A spare loaded
+	// to replace a grown VM is not counted.
+	size     int
+	growing  bool
 	closing  bool
 	failure  error // errors from closing VMs, returned by Close
 	counts   poolStats
@@ -136,7 +149,6 @@ type Pool struct {
 	collecting func(*pooledVM)   // test hook, runs before a GC between renders
 	releasing  func(*pooledVM)   // test hook, runs with a VM held, before its free memory goes back (see trimIdle)
 	trimming   func()            // test hook, runs in trimIdle before it takes a VM
-	scanning   func()            // test hook, runs in grownIdle after it counted the idle VMs
 	closingVM  func(*pooledVM)   // test hook, runs in closeVM before the VM closes
 
 	// trimTimer runs trimIdle once a VM may have waited idleRelease. It is made on first use and
@@ -166,7 +178,7 @@ type pooledVM struct {
 	threshold uintptr
 	// dirty is set when the VM rendered since its free memory last went back to the system, and
 	// idleSince is when it last came back to the pool. Only the goroutine that holds the VM, or
-	// takes it from the idle channel, reads or writes them.
+	// trimIdle under mu while it is idle, reads or writes them.
 	dirty     bool
 	idleSince time.Time
 }
@@ -205,6 +217,14 @@ const fullGCEvery = 256
 
 // Replaced by tests.
 var (
+	// startVMs is how many VMs a pool loads before it serves, or ssr.vms when that is fewer. The
+	// others load when renders need them (see grow). Four is what ssr.vms was at most by default
+	// before it was sized from the machine, so a server of up to 4 CPUs starts as it did, and it
+	// keeps the start and the memory of an idle program small on a machine with many CPUs: a VM of
+	// the example shop takes about 45 ms of a CPU to load and holds 9 MB after loading, up to 39 MB
+	// once it has rendered many pages.
+	startVMs = 4
+
 	retryDelay = time.Second
 	loadVM     = openVM
 	// growthBound is the live size past which the pool replaces a VM, see grown.
@@ -213,7 +233,8 @@ var (
 
 const maxRetryDelay = 30 * time.Second
 
-// NewPool compiles the bundle source once and prewarms cfg.VMs VMs from the bytecode.
+// NewPool compiles the bundle source once and prewarms startVMs VMs from the bytecode, at most
+// cfg.VMs.
 // It fails if the bundle does not compile as an ES module, which is strict mode code, or its top
 // level code fails in any VM. sourceMap is the source map of the bundle (ssr.js.map), nil without
 // one: the errors of the bundle's code, a compile error included, give the places of their stack
@@ -241,9 +262,9 @@ func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, 
 		stack:       uintptr(cfg.VMStackDepth),
 		timeout:     cfg.Timeout,
 		waitTimeout: cfg.WaitTimeout,
-		waiters:     make(chan struct{}, cfg.QueueLimit),
+		queueLimit:  cfg.QueueLimit,
+		most:        cfg.VMs,
 		dev:         dev,
-		idle:        make(chan *pooledVM, cfg.VMs),
 		done:        make(chan struct{}),
 		swapWake:    make(chan struct{}, 1),
 		warned:      map[string]bool{},
@@ -252,11 +273,12 @@ func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, 
 	if p.bytecode, err = Compile(source, p.memory, startTimeout); err != nil {
 		return nil, fmt.Errorf("ssr: compile bundle: %w", p.sources.explain(err, true))
 	}
-	for range cfg.VMs {
+	for range min(cfg.VMs, startVMs) {
 		vm, err := loadVM(p)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("ssr: prewarm VM: %w", p.sources.explain(err, true)), p.Close())
 		}
+		p.size++
 		p.putIdle(vm)
 	}
 	p.started = true
@@ -396,31 +418,35 @@ func (p *Pool) renderInVM(ctx context.Context, in Input) (string, error) {
 
 // acquire takes an idle VM, waiting up to ssr.wait_timeout for one. A render with a deadline
 // (Input.Deadline) waits no later than that: it then fails as a render that ran out of time.
+//
+// A render that finds no idle VM makes the pool load one more, when it may (see grow). The queue
+// then holds one render more than ssr.queue_limit while the VM loads: the render that waits for it
+// would have found it idle had the pool loaded it at the start.
 func (p *Pool) acquire(ctx context.Context, deadline time.Time) (*pooledVM, error) {
 	if err := p.stopped(ctx); err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
-	select {
-	case vm := <-p.idle:
+	if n := len(p.idle); n > 0 {
+		vm := p.idle[n-1]
+		p.idle[n-1] = nil
+		p.idle = p.idle[:n-1]
 		p.mu.Unlock()
 		return vm, nil
-	default:
 	}
-	select {
-	case p.waiters <- struct{}{}:
-		p.mu.Unlock()
-		defer func() {
-			p.mu.Lock()
-			<-p.waiters
-			p.wakeSwap()
-			p.mu.Unlock()
-		}()
-	default:
+	p.grow()
+	limit := p.queueLimit
+	if p.growing {
+		limit++
+	}
+	if len(p.queue) >= limit {
 		p.mu.Unlock()
 		p.rejected.Add(1)
 		return nil, fmt.Errorf("%w: queue is full", core.ErrSSRBusy)
 	}
+	handed := make(chan *pooledVM, 1)
+	p.queue = append(p.queue, handed)
+	p.mu.Unlock()
 	// The wait ends after ssr.wait_timeout, or at the render's deadline when that comes first.
 	end := time.Now().Add(p.waitTimeout)
 	late := func() error {
@@ -437,20 +463,85 @@ func (p *Pool) acquire(ctx context.Context, deadline time.Time) (*pooledVM, erro
 		p.waiting(timer)
 	}
 	select {
-	case vm := <-p.idle:
+	case vm := <-handed:
 		// A ready VM must not win a select after the wait budget expired.
 		if !time.Now().Before(end) {
-			p.putIdle(vm)
+			p.returnIdle(vm)
 			return nil, late()
 		}
 		return vm, nil
 	case <-timer.C:
+		p.leave(handed)
 		return nil, late()
 	case <-ctx.Done():
+		p.leave(handed)
 		return nil, ctx.Err()
 	case <-p.done:
+		p.leave(handed)
 		return nil, ErrClosed
 	}
+}
+
+// leave takes a render that stopped waiting out of the queue. A VM may have been handed to it
+// meanwhile: it goes to the next render, or back to the idle VMs.
+func (p *Pool) leave(handed chan *pooledVM) {
+	p.mu.Lock()
+	if i := slices.Index(p.queue, handed); i >= 0 {
+		p.queue = slices.Delete(p.queue, i, i+1)
+		p.wakeSwap()
+		p.mu.Unlock()
+		return
+	}
+	p.mu.Unlock()
+	p.returnIdle(<-handed)
+}
+
+// give hands vm to the render that has waited longest, or puts it with the idle VMs in the order
+// they went idle, after those that went idle before it. The VM that came back last renders next:
+// with little traffic the same few VMs render, with their memory and the code the engine made for
+// the pages warm, and the others give their free memory back (see trimIdle). When renders still
+// wait after one took vm, every VM is busy and the pool may grow. Called under mu, and vm belongs
+// to its next owner once give returns.
+func (p *Pool) give(vm *pooledVM) {
+	if len(p.queue) > 0 {
+		handed := p.queue[0]
+		p.queue = slices.Delete(p.queue, 0, 1)
+		handed <- vm
+		if len(p.queue) > 0 {
+			p.grow()
+		}
+		return
+	}
+	i := len(p.idle)
+	for i > 0 && p.idle[i-1].idleSince.After(vm.idleSince) {
+		i--
+	}
+	p.idle = slices.Insert(p.idle, i, vm)
+}
+
+// grow starts loading one more VM when the pool holds fewer than ssr.vms and no other VM loads to
+// grow it, so the pool grows one VM at a time while renders wait. The VM serves once it has loaded,
+// and stays: VMs that wait idle give their free memory back (see trimIdle), and closing them would
+// make the next busy time pay for loading them again. Called under mu by a render that found every
+// VM busy.
+func (p *Pool) grow() {
+	if p.closing || p.growing || p.size >= p.most {
+		return
+	}
+	p.growing = true
+	p.size++
+	p.refills.Go(func() {
+		vm := p.loadRetrying("add")
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.growing = false
+		if vm == nil {
+			return // Close interrupted the load
+		}
+		vm.idleSince = time.Now()
+		p.give(vm)
+		p.wakeSwap()
+	})
 }
 
 func (p *Pool) stopped(ctx context.Context) error {
@@ -471,34 +562,40 @@ func (p *Pool) retire(vm *pooledVM) {
 	})
 }
 
-// refill loads one VM into the pool. A failure is logged and retried with a growing
-// delay until it succeeds or the pool closes, so lost capacity is never silent.
+// refill loads one VM into the pool. Failure recovery closes the old VM first. Unlike a proactive
+// swap, it must restore a slot whose VM can no longer serve requests.
 func (p *Pool) refill() {
+	if vm := p.loadRetrying("replace"); vm != nil {
+		p.putIdle(vm)
+	}
+}
+
+// loadRetrying loads one VM, to replace one or to add one (what). A failure is logged and retried
+// with a growing delay until it succeeds, so lost capacity is never silent. It returns nil once the
+// pool closes.
+func (p *Pool) loadRetrying(what string) *pooledVM {
 	for delay := retryDelay; ; delay = min(2*delay, maxRetryDelay) {
 		select {
 		case <-p.done:
-			return
+			return nil
 		default:
 		}
 		vm, err := p.load()
 		if err == nil {
-			// Failure recovery closes the old VM first. Unlike a proactive swap,
-			// it must restore a slot whose VM can no longer serve requests.
-			p.putIdle(vm)
-			return
+			return vm
 		}
 		select {
 		case <-p.done:
 			// Close interrupted the load.
-			return
+			return nil
 		default:
 		}
-		core.Logger().Error("tifa: ssr: could not replace a VM, retrying", "err", p.sources.explain(err, true), "delay", delay)
+		core.Logger().Error("tifa: ssr: could not "+what+" a VM, retrying", "err", p.sources.explain(err, true), "delay", delay)
 		timer := time.NewTimer(delay)
 		select {
 		case <-p.done:
 			timer.Stop()
-			return
+			return nil
 		case <-timer.C:
 		}
 	}
@@ -518,17 +615,16 @@ func (p *Pool) Close() error {
 		close(p.done)
 		p.renders.Wait()
 		p.refills.Wait()
-		for {
-			select {
-			case vm := <-p.idle:
-				p.closeVM(vm)
-			default:
-				// The bytecode stays for a VM loaded from it outside the pool until it is closed.
-				if p.bytecode != nil {
-					p.bytecode.Close()
-				}
-				return
-			}
+		p.mu.Lock()
+		idle := p.idle
+		p.idle = nil
+		p.mu.Unlock()
+		for _, vm := range idle {
+			p.closeVM(vm)
+		}
+		// The bytecode stays for a VM loaded from it outside the pool until it is closed.
+		if p.bytecode != nil {
+			p.bytecode.Close()
 		}
 	})
 	p.mu.Lock()
@@ -695,7 +791,7 @@ func (p *Pool) putIdle(vm *pooledVM) {
 	if vm.dirty {
 		p.armTrim(idleRelease)
 	}
-	// Read before the send: the next owner may write vm as soon as it is in the channel.
+	// Read before give: the next owner may write vm as soon as it has it.
 	grown := p.grown(vm)
 	var misfit bool
 	live, bound := vm.live, growthBound(vm, p.memory)
@@ -707,7 +803,7 @@ func (p *Pool) putIdle(vm *pooledVM) {
 		p.refitPause = 0 // a fresh VM fits
 	}
 	pause := p.refitPause
-	p.idle <- vm
+	p.give(vm)
 	if !p.closing && !p.swapping && grown {
 		p.swapping = true
 		p.refills.Go(p.replaceGrown)
@@ -737,10 +833,11 @@ func (p *Pool) armTrim(d time.Duration) {
 }
 
 // trimIdle gives the free memory of each VM that rendered and has waited idleRelease back to the
-// system. It takes a VM from the idle channel as a render does, so it never works on a VM that
-// renders or is collected, and a render that comes meanwhile waits for it as it waits for any VM,
-// about half a millisecond. The VMs that have not waited long enough make the timer run again when
-// they will have. A VM that comes back to the pool later arms the timer in putIdle. Close waits
+// system. It takes such a VM from the idle VMs as a render takes one, one at a time, so it never
+// works on a VM that renders or is collected, and a render that comes meanwhile takes another idle
+// VM, or waits for it as it waits for any VM, about half a millisecond. The VMs that have not
+// waited long enough make the timer run again when they will have. The others are rendering or
+// collecting, and a VM that comes back to the pool later arms the timer in putIdle. Close waits
 // for it, as it does for a collection.
 func (p *Pool) trimIdle() {
 	p.mu.Lock()
@@ -755,43 +852,54 @@ func (p *Pool) trimIdle() {
 	if p.trimming != nil {
 		p.trimming()
 	}
-	var next time.Duration
-	for range cap(p.idle) {
-		var vm *pooledVM
-		select {
-		case vm = <-p.idle:
-		default:
-			// The others are rendering or collecting, and arm the timer when they come back.
+	for {
+		vm, next := p.takeDue()
+		if vm == nil {
 			p.armTrimAfter(next)
 			return
 		}
-		if wait := idleRelease - time.Since(vm.idleSince); vm.dirty && wait > 0 {
-			if next == 0 || wait < next {
-				next = wait
-			}
-		} else if vm.dirty {
-			if err := p.giveBack(vm); err != nil {
-				core.Logger().Warn("tifa: ssr: giving memory back from an idle VM failed, replacing the VM", "err", err)
-				p.closeVM(vm)
-				p.refill()
-				continue
-			}
-			vm.dirty = false
-			p.mu.Lock()
-			p.counts.trimmed++
-			p.mu.Unlock()
+		if err := p.giveBack(vm); err != nil {
+			core.Logger().Warn("tifa: ssr: giving memory back from an idle VM failed, replacing the VM", "err", err)
+			p.closeVM(vm)
+			p.refill()
+			continue
 		}
+		vm.dirty = false
+		p.mu.Lock()
+		p.counts.trimmed++
+		p.mu.Unlock()
 		p.returnIdle(vm)
 	}
-	p.armTrimAfter(next)
 }
 
-// returnIdle puts back a VM that trimIdle took from the idle channel. The replacement may have looked
-// for an idle VM meanwhile and found none, so this wakes it, as putIdle does for a VM that comes back
-// from a render. The VM keeps the time it went idle: it did not render.
-func (p *Pool) returnIdle(vm *pooledVM) {
-	p.idle <- vm
+// takeDue takes the idle VM that has waited longest of those that rendered and have waited
+// idleRelease since. With none, it returns how long until the next of them will have, 0 for none.
+func (p *Pool) takeDue() (vm *pooledVM, next time.Duration) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, vm := range p.idle {
+		if !vm.dirty {
+			continue
+		}
+		wait := idleRelease - time.Since(vm.idleSince)
+		if wait <= 0 {
+			p.idle = slices.Delete(p.idle, i, i+1)
+			return vm, 0
+		}
+		if next == 0 || wait < next {
+			next = wait
+		}
+	}
+	return nil, next
+}
+
+// returnIdle puts back a VM that was taken from the idle VMs and did not render: by trimIdle, or by a
+// render that gave up its wait as the VM came. It keeps the time it went idle, and so its place among
+// the idle VMs. The replacement may have looked for an idle VM meanwhile and found none, so this wakes
+// it, as putIdle does for a VM that comes back from a render.
+func (p *Pool) returnIdle(vm *pooledVM) {
+	p.mu.Lock()
+	p.give(vm)
 	p.wakeSwap()
 	p.mu.Unlock()
 }
@@ -828,37 +936,21 @@ func (p *Pool) wakeSwap() {
 }
 
 // grownIdle inspects only idle VMs, while admission is locked and no requests
-// wait. With fresh it exchanges one VM before releasing the lock. Without fresh
-// it only checks whether loading a replacement would be useful.
-//
-// The lock keeps renders and the replacement apart, but not trimIdle, which takes idle VMs from the
-// channel without it. So a VM it counted may be gone when it comes to take it, and it takes without
-// waiting: waiting would hold the lock that trimIdle needs before it gives the VM back. When it finds
-// no VM, trimIdle wakes the replacement when the VM is back (see returnIdle).
+// wait. With fresh it exchanges one VM before releasing the lock: fresh takes its place among the
+// idle VMs. Without fresh it only checks whether loading a replacement would be useful. A VM that
+// trimIdle holds is not idle: trimIdle wakes the replacement when the VM is back (see returnIdle).
 func (p *Pool) grownIdle(fresh *pooledVM) *pooledVM {
-	if p.closing || len(p.waiters) != 0 {
+	if p.closing || len(p.queue) != 0 {
 		return nil
 	}
-	n := len(p.idle)
-	if p.scanning != nil {
-		p.scanning()
-	}
-	for ; n > 0; n-- {
-		var vm *pooledVM
-		select {
-		case vm = <-p.idle:
-		default:
-			return nil
-		}
+	for i, vm := range p.idle {
 		if p.grown(vm) && !(vm.replacement && vm.renders < refitRenders) {
 			if fresh != nil {
-				p.idle <- fresh
-			} else {
-				p.idle <- vm
+				fresh.idleSince = vm.idleSince
+				p.idle[i] = fresh
 			}
 			return vm
 		}
-		p.idle <- vm
 	}
 	return nil
 }
@@ -887,7 +979,7 @@ func (p *Pool) replaceGrown() {
 		old := p.grownIdle(fresh)
 		if old == nil {
 			// No more candidates when every VM is idle. Busy VMs will notify on return.
-			if len(p.idle) == cap(p.idle) && len(p.waiters) == 0 {
+			if len(p.idle) == p.size && len(p.queue) == 0 {
 				if fresh != nil {
 					p.mu.Unlock()
 					p.closeVM(fresh)
@@ -1015,9 +1107,10 @@ func (p *Pool) Stats() core.SSRStats {
 	p.mu.Lock()
 	vms := p.counts.created - p.counts.closed
 	replaced := p.counts.replaced
+	queued := len(p.queue)
 	p.mu.Unlock()
 	return core.SSRStats{
-		VMs: vms, Busy: int(p.busy.Load()), Queued: len(p.waiters),
+		VMs: vms, Busy: int(p.busy.Load()), Queued: queued,
 		Renders: uint64(p.rendered.Load()), Failed: uint64(p.failed.Load()), RenderTime: time.Duration(p.renderTime.Load()),
 		Rejected: uint64(p.rejected.Load()),
 		Replaced: uint64(replaced), Memory: p.held.Load(),

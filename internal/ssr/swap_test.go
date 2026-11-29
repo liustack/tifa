@@ -166,10 +166,10 @@ func TestMemorySwapDoesNotLoadWhileRequestsWait(t *testing.T) {
 	go func() { _, e := p.Render(context.Background(), Input{}); result <- e }()
 	awaitSwap(t, waiting)
 	close(finishGC)
-	// Keep the queued request before its receive, so the old VM is idle but
-	// loading must still yield to that request.
+	// Keep the queued request before its receive: the old VM came back and went to it, so no VM is
+	// idle, and loading must still yield to that request.
 	deadline := time.Now().Add(time.Second)
-	for len(p.idle) == 0 {
+	for p.queued() != 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("GC did not return VM")
 		}
@@ -413,7 +413,7 @@ func TestMemorySwapDefersExchangeForQueuedRequest(t *testing.T) {
 	p.waiting = func(*time.Timer) { close(waiting); <-admit }
 	leakRender(t, p)
 	awaitSwap(t, started)
-	vm := <-p.idle
+	vm := p.takeIdle()
 	result := make(chan error, 1)
 	go func() { _, e := p.Render(context.Background(), Input{}); result <- e }()
 	awaitSwap(t, waiting)
@@ -487,11 +487,15 @@ func TestSoakMemorySwap(t *testing.T) {
 func TestPutIdleDoesNotReadVMAfterSend(t *testing.T) {
 	p := newTestPool(t, leakSource, testConfig(1))
 	defer p.Close()
-	vm := <-p.idle
+	vm := p.takeIdle()
 	back := make(chan struct{})
 	go func() {
 		for range 2000 {
-			v := <-p.idle
+			// A render that waits gets the VM handed over, one that does not takes it from the idle VMs.
+			v, err := p.acquire(context.Background(), time.Time{})
+			if err != nil {
+				panic(err)
+			}
 			v.live = v.baseline
 			back <- struct{}{}
 		}
@@ -524,9 +528,9 @@ func TestMemorySwapKeepsAVMThatStopsGrowing(t *testing.T) {
 			}
 		}
 	}
-	vm := <-p.idle
+	vm := p.takeIdle()
 	live, bound := vm.live, 2*vm.baseline
-	p.idle <- vm
+	p.returnIdle(vm)
 	if live <= bound {
 		t.Fatalf("live size %d not above the bound %d: the test does not test anything", live, bound)
 	}
@@ -621,17 +625,13 @@ func liveSum(t *testing.T, p *Pool, vms int) (live, baseline int64) {
 	t.Helper()
 	held := make([]*pooledVM, 0, vms)
 	for range vms {
-		select {
-		case vm := <-p.idle:
-			held = append(held, vm)
-			live += int64(vm.live)
-			baseline += int64(vm.baseline)
-		case <-time.After(5 * time.Second):
-			t.Fatal("VMs not idle")
-		}
+		vm := p.takeIdle()
+		held = append(held, vm)
+		live += int64(vm.live)
+		baseline += int64(vm.baseline)
 	}
 	for _, vm := range held {
-		p.idle <- vm
+		p.returnIdle(vm)
 	}
 	return live, baseline
 }

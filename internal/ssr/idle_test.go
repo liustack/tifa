@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -227,12 +226,10 @@ func statsIn(t *testing.T, p *Pool, limit time.Duration) poolStats {
 	}
 }
 
-// The release of an idle VM takes the VM from the idle channel without the lock, while the replacement of
-// a growing VM counts the idle VMs under the lock and then takes one. Run in this order, in a pool of one
-// VM, the replacement waited for the VM with the lock held and the release for the lock, and the pool
-// stopped. When the release hands the VM back, the replacement that found none has to be woken to
-// exchange it, or it waits for the next render. Each step waits for the one before it, with the hooks
-// of the pool, so that the order does not depend on timing.
+// The replacement of a growing VM may look for it while the release of an idle VM holds it. It then
+// finds no idle VM and waits, and the release, which hands the VM back, has to wake it to exchange
+// the VM, or it waits for the next render. Each step waits for the one before it, with the hooks of
+// the pool, so that the order does not depend on timing.
 func TestIdleReleaseAndSwapDoNotWaitForEachOther(t *testing.T) {
 	sizeRule(t)
 	p, err := NewPool(leakSource, nil, testConfig(1), false)
@@ -247,27 +244,18 @@ func TestIdleReleaseAndSwapDoNotWaitForEachOther(t *testing.T) {
 			}
 		}
 	})
-	loadStarted, loadGo := make(chan struct{}), make(chan struct{})
-	trimmingIn, trimmingGo := make(chan struct{}), make(chan struct{})
-	scanned, scanGo := make(chan struct{}), make(chan struct{})
-	taken := make(chan struct{})
+	loadStarted, loadGo, loaded := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	taken, releaseGo := make(chan struct{}), make(chan struct{})
 	defer swap(&loadVM, func(p *Pool) (*pooledVM, error) {
 		onceClose(loadStarted)()
 		<-loadGo
+		defer onceClose(loaded)()
 		return openVM(p)
 	})()
-	var scans atomic.Int32
-	p.trimming = func() {
-		onceClose(trimmingIn)()
-		<-trimmingGo
+	p.releasing = func(*pooledVM) {
+		onceClose(taken)()
+		<-releaseGo
 	}
-	p.scanning = func() {
-		if scans.Add(1) == 2 {
-			onceClose(scanned)()
-			<-scanGo
-		}
-	}
-	p.releasing = func(*pooledVM) { onceClose(taken)() }
 	// The VM grows, so the replacement starts and waits for the load of the spare. The VM renders once
 	// more, so that it has memory to give back, and the timer of the release runs after a second.
 	leakRender(t, p)
@@ -275,15 +263,17 @@ func TestIdleReleaseAndSwapDoNotWaitForEachOther(t *testing.T) {
 	if html, err := p.Render(context.Background(), Input{URL: "/ok"}); err != nil || html != "<p>ok</p>" {
 		t.Fatalf("render: %s %v", html, err)
 	}
-	awaitSwap(t, trimmingIn)
-	// The spare is loaded, and the replacement counts the idle VMs: one.
-	close(loadGo)
-	awaitSwap(t, scanned)
-	// The release takes that VM.
-	close(trimmingGo)
+	// The release takes the VM.
 	awaitSwap(t, taken)
-	// The replacement goes on to take a VM that is no longer there.
-	close(scanGo)
+	// The spare loads, and the replacement finds no idle VM.
+	close(loadGo)
+	awaitSwap(t, loaded)
+	time.Sleep(20 * time.Millisecond)
+	if s := statsIn(t, p, 5*time.Second); s.replaced != 0 {
+		t.Fatalf("exchanged a VM the release held: %+v", s)
+	}
+	// The release hands the VM back.
+	close(releaseGo)
 	waitFor(t, 5*time.Second, "the idle VM was not exchanged for the spare", func() bool {
 		return statsIn(t, p, 5*time.Second).replaced == 1
 	})

@@ -92,7 +92,7 @@ func TestPoolQueueDisabledAndWaitSlotReleased(t *testing.T) {
 				if !errors.Is(err, tifa.ErrSSRBusy) {
 					t.Fatalf("got %v", err)
 				}
-				if len(p.waiters) != 0 {
+				if p.queued() != 0 {
 					t.Fatal("wait slot leaked")
 				}
 			}
@@ -126,18 +126,18 @@ func TestPoolRejectsInvalidQueueConfig(t *testing.T) {
 func TestWaitExpiresAsVMBecomesAvailable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := newTestPool(t, testSource(t), testConfig(1))
-		vm := <-p.idle
+		vm := p.takeIdle()
 		p.waiting = func(timer *time.Timer) {
 			// Consume the timer at its deadline, then offer the VM. Only the VM case
 			// can win select, so the deadline check after acquisition must reject it.
 			<-timer.C
-			p.idle <- vm
+			p.returnIdle(vm)
 		}
 		if _, err := p.Render(context.Background(), input("ok", "expired")); !errors.Is(err, tifa.ErrSSRBusy) {
 			t.Fatalf("expired wait: %v", err)
 		}
-		if len(p.waiters) != 0 || len(p.idle) != 1 {
-			t.Fatalf("waiters=%d idle=%d", len(p.waiters), len(p.idle))
+		if p.queued() != 0 || p.idleCount() != 1 {
+			t.Fatalf("waiters=%d idle=%d", p.queued(), p.idleCount())
 		}
 		html, err := p.Render(context.Background(), input("ok", "after"))
 		if err != nil || !strings.Contains(html, `data-renders="1"`) {

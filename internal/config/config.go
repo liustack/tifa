@@ -334,7 +334,7 @@ func fields(c *Config) []field {
 		{"server.csp_policy", "The Content-Security-Policy of server.csp, to which pages add the hashes of their inline scripts", policyValue{&c.Server.CSPPolicy}},
 		{"server.trusted_origins", "Comma-separated origins whose pages may send cross-site writes, such as https://admin.example.com", originsValue{&c.Server.TrustedOrigins}},
 		{"server.cross_site_paths", "Comma-separated path patterns, such as POST /auth/callback, that accept cross-site writes", patternsValue{&c.Server.CrossSitePaths}},
-		{"ssr.vms", "Prewarmed JavaScript VMs, how many pages render at once. Defaults to one for each CPU, as many as the memory holds", intValue{p: &c.SSR.VMs, min: 1}},
+		{"ssr.vms", "Most JavaScript VMs, how many pages render at once. The program starts with up to 4 and loads more while renders wait. Defaults to one for each CPU, as many as the memory holds", intValue{p: &c.SSR.VMs, min: 1}},
 		{"ssr.vm_memory", "Memory limit of each VM", sizeValue{&c.SSR.VMMemory, 1}},
 		{"ssr.vm_stack_depth", "How deep JavaScript calls may nest in each VM, at most 10000", intValue{p: &c.SSR.VMStackDepth, min: 1, max: MaxVMStackDepth,
 			why: "the engine does not nest calls deeper"}},
