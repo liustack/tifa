@@ -167,11 +167,11 @@ The full table of changes and steps is in [What each change triggers](../build-a
 
 ## The VM pool
 
-`ssr.NewPool` loads `ssr.vms` VMs before the program listens. A VM renders one page at a time.
+`ssr.NewPool` loads up to 4 VMs before the program listens, and the pool loads more, one at a time, while every VM is busy and renders wait, up to `ssr.vms`. Loaded VMs stay. A VM renders one page at a time.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Idle: loaded at start
+  [*] --> Idle: loaded at start, or while renders wait
   Idle --> Rendering: a render takes it
   Rendering --> Collecting: render ended normally
   Collecting --> Idle: garbage collected between renders
@@ -180,7 +180,7 @@ stateDiagram-v2
   Idle --> Retired: grown too large, a spare is loaded first
 ```
 
-- A render waits for an idle VM. At most `ssr.queue_limit` renders wait, each for up to `ssr.wait_timeout`. The first limit reached returns `tifa.ErrSSRBusy`, and the server answers 503.
+- A render takes the idle VM that came back last, so with little traffic the same warm VMs render. With none idle it waits, and gets the next VM that comes back, first come first served. At most `ssr.queue_limit` renders wait, one more while a VM loads to grow the pool, each for up to `ssr.wait_timeout`. The first limit reached returns `tifa.ErrSSRBusy`, and the server answers 503.
 - A render that ends normally returns its VM. A young garbage collection runs between renders, a full one now and then, and a VM that sat idle gives its free memory back to the system. The callbacks of a `FinalizationRegistry` that a collection queues run right after it, before the VM renders again, and one that throws retires the VM.
 - A render that fails in any way, or runs past `ssr.timeout`, or uses up `ssr.vm_memory`, retires its VM. Stopping a render halfway leaves the VM in an unknown state, so it is closed. A new VM loads in the background, retried with a growing delay, and the pool keeps its size. Only the VMs the program starts with load under a time limit (a minute, against a bundle whose top level code never ends). A VM that replaces one has none, since the bundle has loaded already: on a machine short of CPU a load can take longer than a minute, and a limit threw the work away on every try, which left the pool with no VM until the load eased. Stopping the program interrupts a load still running.
 - A render that ends in a redirect (the router rewrote the URL) is an answer and keeps its VM.

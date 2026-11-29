@@ -1,11 +1,11 @@
 ---
-summary: 'The full tables behind Performance: render times against C QuickJS and Node, the traffic of the whole-visits comparison, throughput by cores, requests that do not render, overload steps, memory per VM and how a VM is collected and replaced, compression costs, and how to measure again'
+summary: 'The full tables behind Performance: render times against C QuickJS and Node, the traffic of the whole-visits comparison, throughput by cores, requests that do not render, overload steps, memory per VM and how a VM is collected and replaced, how the pool grows, compression costs, and how to measure again'
 audience: dev
 read_when:
   - Looking for the method or the full table behind a number in Performance
-  - Changing how the pool collects garbage, gives memory back or replaces a VM
+  - Changing how the pool collects garbage, gives memory back, replaces a VM or grows
   - Measuring render times, scaling, overload or memory again
-measured: '2026-10-24 to 2026-11-18'
+measured: '2026-10-24 to 2026-11-30'
 versions: 'Each section says what it was measured with: Tifa c729ad2 with quickjs v0.28.6 (2026-10-24), Tifa aacb96bf with quickjs v0.30.1 (2026-11-06), Tifa v0.1.0 with slowjs v0.31.6 (2026-11-18)'
 ---
 
@@ -102,7 +102,7 @@ The server ran on the CPUs the row names, with one VM per CPU (`--ssr-vms` and `
 
 ### CPU and `ssr.vms`
 
-- [`ssr.vms`](../reference/settings.md#settings) defaults to one VM for each CPU Go sees (`GOMAXPROCS`, which follows a container's CPU limit), as many as the memory holds at 40 MiB each, and the program sets `GOMEMLIMIT` and `GOMAXPROCS` to go with it. The measurements behind the numbers are in [Sizing from the machine](#sizing-from-the-machine).
+- [`ssr.vms`](../reference/settings.md#settings) defaults to one VM for each CPU Go sees (`GOMAXPROCS`, which follows a container's CPU limit), as many as the memory holds at 40 MiB each and at most 32, and the program sets `GOMEMLIMIT` and `GOMAXPROCS` to go with it. The measurements behind the numbers are in [Sizing from the machine](#sizing-from-the-machine). The pool starts with up to 4 VMs and loads the others as renders wait for them ([Growing the pool](#growing-the-pool)).
 - Plan on about 42 page requests a second per physical core for pages like the shop's workbench, about 24 ms of a core each with HTTP, measured with the render memo off ([how it scales](#how-it-scales-with-cores)). The storefront took about 29 ms a request, so about 34 a second, on 2026-10-24 before the redesign. Pages with a different render time scale with it.
 - A cloud vCPU is usually one hyperthread, so 2 vCPUs are often one physical core. When all hyperthreads are busy, plan on about 0.6 of a physical core per vCPU: 6 busy hyperthreads answered 153 requests a second, 26 per vCPU, against 42 on a physical core. Renders are then about 1.65 times slower: a P50 of 32.5 ms against 19.4 ms.
 - More VMs than CPUs adds no throughput and slows every render. On 7 CPUs, with the shop's pages of 2026-10-24, 8 VMs answered 338 requests a second at a P50 of 16.6 ms and 7 VMs 334 at 14.7 ms.
@@ -226,6 +226,38 @@ Old and new defaults under memory limits, 2 CPUs, the memo on, 64 requests in fl
 - 512 MiB leaves the old and new defaults far from the limit, so they peak alike. The new limit of 304 MiB is above what the heap reached (174 MB).
 - The kill of 2026-11-28 on a real server with 512 MB did not happen here: a cgroup reclaims the page cache of the program file before it kills, and a real server also runs other services. The test shows how much the new defaults save, not where the old ones die.
 - The built program printed, under `taskset -c 0,1` and these limits: 2 VMs, `GOMEMLIMIT=304MiB` and `GOMAXPROCS=3` with 512 MiB, 2 VMs and 688 MiB with 1 GiB, 2 VMs and 1456 MiB with 2 GiB, and with no limit on all 4 cores 4 VMs, 6234 MiB and `GOMAXPROCS=5`.
+
+## Growing the pool
+
+The pool starts with up to 4 VMs (`startVMs` in `internal/ssr/pool.go`) and loads one more at a time while every VM is busy and renders wait, up to `ssr.vms`. The idle VM that came back last renders next. The rules are in [Growing the VM pool on demand](../internals/decisions.md#growing-the-vm-pool-on-demand).
+
+Measured on 2026-11-30 on the 4-core AMD EPYC 9354P of [Sizing from the machine](#sizing-from-the-machine), Go 1.27.4, beastjs v0.33.7, the shop built by `tifa build` from `main` before the change (0ee1b6ae) and with it. The server ran on 3 cores (`taskset -c 0-2`, `GOMAXPROCS` the default `ssr.vms` + 1), the render memo off (`--ssr-memo-size 0`) so that every request renders, and a closed-loop client on the fourth core with 16 requests in flight over 400 pages of the storefront and the workbench, found by following links from `/store` and `/projects`. Each run 5 seconds of warm-up and 30 seconds measured:
+
+| `ssr.vms` | Build | Pages a second | P50 | P99 | Peak RSS |
+| --- | --- | --- | --- | --- | --- |
+| 4 | before | 88.4 to 91.4 (mean 89.4) | 174 to 180 ms | 248 to 263 ms | 162 to 168 MiB |
+| 4 | after | 85.1 to 90.3 (mean 88.4) | 176 to 188 ms | 250 to 267 ms | 163 to 166 MiB |
+| 8 | before, 8 VMs at the start | 79.4, 81.7 | 195 to 200 ms | 300 to 309 ms | 257 to 260 MiB |
+| 8 | after, 4 at the start | 81.7, 82.1 | 194 ms | 295 to 299 ms | 257 to 258 MiB |
+
+- With `ssr.vms: 4` the pool starts with all of them, as before, so only the order in which idle VMs render changed. Six runs each: the first two rounds ran the build before first and the second 2% to 4% slower, then eight runs in the order after, before, before, after, twice, gave 89.0 and 89.1 pages a second on average. The difference is within the spread of the runs.
+- With `ssr.vms: 8` the pool had grown to 8 within the warm-up, and served as the pool that started with 8. 8 VMs on 3 cores answer fewer pages than 4, as [above](#cpu-and-ssrvms) says.
+
+How long the pool takes to grow from 4 VMs to 8, `ssr.vms: 8`, the same 16 requests in flight from the first request on, `tifa_vms` of the shop's `/metrics` read every 20 ms, 10 seconds, two rounds:
+
+| Build | VMs over time | Pages in the first second | Pages in 10 seconds | P99 over 10 seconds |
+| --- | --- | --- | --- | --- |
+| before | 8 from the start | 52, 56 | 766, 767 | 352 to 358 ms |
+| after | 5 at 0.11 to 0.15 s, 6 at 0.27 to 0.31 s, 7 at 0.41 to 0.42 s, 8 at 0.61 to 0.65 s | 49, 51 | 780, 804 | 348 to 365 ms |
+
+Each VM loaded in 0.09 to 0.24 seconds while the others rendered, and the first second answered 1 to 7 pages fewer. Start and idle memory with `ssr.vms: 32`, all 4 cores, the memo on, three rounds: the time from starting the program to the first answer of `/healthz`, and RSS 3 seconds after:
+
+| Build | VMs loaded | Ready after | RSS at idle |
+| --- | --- | --- | --- |
+| before | 32 | 1.64 to 1.70 s | 343 to 344 MiB |
+| after | 4 | 0.45 s | 81 to 82 MiB |
+
+Loading 28 more VMs at the start took 1.2 seconds, about 45 ms each on an idle core, and 262 MiB.
 
 ## Compression
 

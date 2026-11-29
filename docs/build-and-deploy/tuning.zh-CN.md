@@ -2,7 +2,7 @@
 summary: '调整渲染队列、长请求和虚拟机栈：被拒绝的渲染是什么，上传和流的超时，栈深度'
 audience: app
 order: 18
-translatedFrom: 483e4b56ce0d
+translatedFrom: 62f316140591
 read_when:
   - '上传、下载或流在大约 10 秒后被切断，或者某个处理函数需要比读写超时更长的时间'
   - '修改渲染队列，或者决定它拒绝一次渲染时访客看到什么'
@@ -15,7 +15,7 @@ read_when:
 
 ## 渲染队列 {#render-queue}
 
-当每个 VM 都忙时，最多有 `ssr.queue_limit` 个渲染等待，最长等 `ssr.wait_timeout`。先到的那个限制会拒绝这次渲染。默认是 32 个等待的渲染和 3 秒的等待。`ssr.timeout` 仍然只限制在 VM 里执行的时间，默认 3 秒。客户端取消或池关闭也会结束等待。一次渲染的最坏情况是两个限制相加：最多 3 秒等 VM，然后最多 3 秒运行（`ssr.timeout`），SSR 部分一共 6 秒，在 10 秒的 `server.write_timeout` 之内。`OnRequest`、`Load`、编码、压缩和写响应共用同一个写超时，所以调高任何一个值时，要给它们留出余地。
+当每个 VM 都忙时，最多有 `ssr.queue_limit` 个渲染等待，最长等 `ssr.wait_timeout`。先到的那个限制会拒绝这次渲染。默认是 32 个等待的渲染和 3 秒的等待。程序的 VM 还没到 `ssr.vms` 个时，一个发现所有 VM 都在忙的渲染还会让它再加载一个（见 [`ssr.vms`](../reference/settings.zh-CN.md#settings)），这个 VM 加载期间，等待的渲染可以比 `ssr.queue_limit` 多一个：等它的那个渲染，假如程序启动时就加载了这个 VM，本来会直接用上它。`ssr.timeout` 仍然只限制在 VM 里执行的时间，默认 3 秒。客户端取消或池关闭也会结束等待。一次渲染的最坏情况是两个限制相加：最多 3 秒等 VM，然后最多 3 秒运行（`ssr.timeout`），SSR 部分一共 6 秒，在 10 秒的 `server.write_timeout` 之内。`OnRequest`、`Load`、编码、压缩和写响应共用同一个写超时，所以调高任何一个值时，要给它们留出余地。
 
 过载的响应用 Go 写的一个小 HTML 页面，状态 503，带 `Retry-After: 1` 和 `Cache-Control: no-store`，没有 ETag。它们不会被缓存、重新渲染，也不会发给 `OnError`。`OnRequest` 可以处理 `next(c)` 返回的错误。渲染 404 或错误页面用的是同样的限制。真正的渲染失败或渲染超时仍然交给 `OnError`。
 
