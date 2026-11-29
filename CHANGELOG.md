@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa dev` on Windows could stop with "Access is denied" for `app.db-shm` right after the app restarted. It now leaves files it does not watch alone, and looks again at files it does when Windows denies them while they are being deleted.
+
 ### Changed
 
 - Once a handler flushed its answer, Tifa gives each write and flush `server.write_timeout` of its own and takes the deadline away while the handler waits between them. A stream of server-sent events or of a model's reply no longer needs to move its write deadline: a visitor who stops reading is still cut off after `server.write_timeout`, and answers that never flush keep the limit on the whole answer. A deadline a stream set itself is replaced at each write. Upgrading: in a stream, remove the `SetWriteDeadline` calls around writes and flushes, and flush before waiting (for the first words of a model, say) instead of clearing the deadline. Limit a whole stream with a context.

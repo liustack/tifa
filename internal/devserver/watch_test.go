@@ -571,3 +571,54 @@ func TestReclassifyReportsNewFilesThatWereTrackedBefore(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+// Windows answers access denied for a file that is delete pending. The watcher leaves a path it
+// does not track alone, and looks again at one it does, with a warning if it stays denied.
+func TestWatcherSurvivesAccessDenied(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "app/page.tsx", "v0")
+	writeFile(t, dir, "app.db-shm", "x")
+	deny := map[string]bool{}
+	var mu sync.Mutex
+	lstat = func(name string) (os.FileInfo, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if deny[name] {
+			return nil, &os.PathError{Op: "CreateFile", Path: name, Err: errAccessDenied}
+		}
+		return os.Lstat(name)
+	}
+	onWindows = true
+	t.Cleanup(func() { lstat, onWindows = os.Lstat, runtime.GOOS == "windows" })
+	var warned []string
+	w, err := newWatcher(dir, nil, func(msg string) { mu.Lock(); warned = append(warned, msg); mu.Unlock() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.close)
+	shm := filepath.Join(dir, "app.db-shm")
+	page := filepath.Join(dir, "app", "page.tsx")
+	mu.Lock()
+	deny[shm], deny[page] = true, true
+	mu.Unlock()
+	if err := w.look("app.db-shm", hinted); err != nil {
+		t.Fatalf("an untracked denied path ended the watcher: %v", err)
+	}
+	if len(w.held) != 0 {
+		t.Fatalf("an untracked path is held: %v", w.held)
+	}
+	for range heldTries + 1 {
+		if err := w.look("app/page.tsx", hinted); err != nil {
+			t.Fatalf("a tracked denied path ended the watcher: %v", err)
+		}
+	}
+	mu.Lock()
+	n := len(warned)
+	mu.Unlock()
+	if n != 1 {
+		t.Fatalf("a denied tracked path warned %d times, want once: %v", n, warned)
+	}
+	if w.nodes["app/page.tsx"] == nil {
+		t.Fatal("a denied path left the snapshot")
+	}
+}
