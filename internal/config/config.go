@@ -241,19 +241,24 @@ const (
 	// maxVMsUnknownMemory is the most VMs by default where the memory is not read (outside
 	// Linux), as before the memory was read.
 	maxVMsUnknownMemory = 4
+	// maxDefaultVMs is the most VMs by default. The pool loads them as renders need them, but the
+	// sizes above were measured on up to 4 CPUs, and a container with no CPU limit sees every CPU
+	// of its host. The cap goes once a machine with more CPUs is measured. A value set is used as
+	// it is.
+	maxDefaultVMs = 32
 )
 
 // Size returns the default ssr.vms and GOMEMLIMIT for a machine and the bytes of the render memo:
-// one VM for each CPU, as many as the memory holds, at least one. The process takes limitedShare of
-// a cgroup's limit, or machineShare of the RAM of a machine. Each VM takes vmBudget of it, and the
-// Go memory, which GOMEMLIMIT limits, the rest, at least goBase and the memo. memoryLimit is 0 when
-// the memory is not known.
+// one VM for each CPU, as many as the memory holds, at least one and at most maxDefaultVMs. The
+// process takes limitedShare of a cgroup's limit, or machineShare of the RAM of a machine. Each VM
+// takes vmBudget of it, and the Go memory, which GOMEMLIMIT limits, the rest, at least goBase and
+// the memo. memoryLimit is 0 when the memory is not known.
 func Size(m Machine, memo int64) (vms int, memoryLimit int64) {
 	cpus := max(m.CPUs, 1)
 	if m.Memory <= 0 {
 		return min(cpus, maxVMsUnknownMemory), 0
 	}
-	vms = int(min(int64(cpus), max((budget(m)-goBase-memo)/vmBudget, 1)))
+	vms = int(min(int64(cpus), maxDefaultVMs, max((budget(m)-goBase-memo)/vmBudget, 1)))
 	return vms, goMemoryLimit(m, vms)
 }
 
@@ -334,7 +339,7 @@ func fields(c *Config) []field {
 		{"server.csp_policy", "The Content-Security-Policy of server.csp, to which pages add the hashes of their inline scripts", policyValue{&c.Server.CSPPolicy}},
 		{"server.trusted_origins", "Comma-separated origins whose pages may send cross-site writes, such as https://admin.example.com", originsValue{&c.Server.TrustedOrigins}},
 		{"server.cross_site_paths", "Comma-separated path patterns, such as POST /auth/callback, that accept cross-site writes", patternsValue{&c.Server.CrossSitePaths}},
-		{"ssr.vms", "Most JavaScript VMs, how many pages render at once. The program starts with up to 4 and loads more while renders wait. Defaults to one for each CPU, as many as the memory holds", intValue{p: &c.SSR.VMs, min: 1}},
+		{"ssr.vms", "Most JavaScript VMs, how many pages render at once. The program starts with up to 4 and loads more while renders wait. Defaults to one for each CPU, as many as the memory holds, at most 32", intValue{p: &c.SSR.VMs, min: 1}},
 		{"ssr.vm_memory", "Memory limit of each VM", sizeValue{&c.SSR.VMMemory, 1}},
 		{"ssr.vm_stack_depth", "How deep JavaScript calls may nest in each VM, at most 10000", intValue{p: &c.SSR.VMStackDepth, min: 1, max: MaxVMStackDepth,
 			why: "the engine does not nest calls deeper"}},

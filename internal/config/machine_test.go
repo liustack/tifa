@@ -57,7 +57,7 @@ func TestMemoryOfReadsTheCgroupLimitElseTheRAM(t *testing.T) {
 
 // ssr.vms is one VM for each CPU, as many as the memory holds and at least one, and GOMEMLIMIT is the
 // memory of the process less its VMs. Where the memory is not read, ssr.vms is the CPUs up to 4 and
-// there is no GOMEMLIMIT.
+// there is no GOMEMLIMIT. The default is at most maxDefaultVMs.
 func TestSizeFromTheMachine(t *testing.T) {
 	const memo = 64 << 20
 	for _, c := range []struct {
@@ -73,7 +73,10 @@ func TestSizeFromTheMachine(t *testing.T) {
 		{Machine{CPUs: 4, Memory: 1900 << 20}, 4, 600 << 20},
 		{Machine{CPUs: 8, Memory: 10 * gibi}, 8, 4096<<20 - 8*40<<20},
 		// A container with a memory limit and no CPU limit sees every CPU of its host.
-		{Machine{CPUs: 64, Memory: 2 * gibi, Limited: true}, 35, 136 << 20},
+		{Machine{CPUs: 64, Memory: 2 * gibi, Limited: true}, 32, 256 << 20},
+		// Many CPUs and the memory for them: at most 32 VMs until more are measured.
+		{Machine{CPUs: 128, Memory: 1024 * gibi}, 32, 1024*gibi*2/5 - 32*40<<20},
+		{Machine{CPUs: 33, Memory: 64 * gibi, Limited: true}, 32, 48*gibi - 32*40<<20},
 		{Machine{CPUs: 4, Memory: 128 << 20, Limited: true}, 1, 64 << 20},
 		{Machine{CPUs: 10}, 4, 0},
 		{Machine{CPUs: 2}, 2, 0},
