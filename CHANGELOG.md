@@ -4,10 +4,6 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
-### Fixed
-
-- `tifa dev` on Windows could stop with "Access is denied" for `app.db-shm` right after the app restarted. It now leaves files it does not watch alone, and looks again at files it does when Windows denies them while they are being deleted.
-
 ### Changed
 
 - Every answer now carries `Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'`. It was `frame-ancestors 'self'` alone. The new directives limit no script, style, image or connection, so no page breaks. `server.csp` takes a new default, `base`, next to `on` and `report-only` (which now keeps this policy as the enforced one), and `off` now sends no Content-Security-Policy at all. Under `tifa dev`, what a policy blocks in the browser goes to `tifa errors` (and the corner panel of the page). Upgrading: an app that other sites show in a frame already had to set `frame-ancestors` in `OnRequest`, and must now keep `object-src` and `base-uri` there too, or set `server.csp: off` and send its own policy. An app with `server.csp: off` that wants the headers of the new default deletes the setting.
@@ -17,6 +13,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 - The health check of `tifa deploy` and `tifa deploy status` passes on a status from 200 to 299 only. It passed on any status below 500, so that an app without a `/healthz` route passed with 404. A release built with an older Tifa, of an app without its own route, answers 404 and fails the check, so `tifa deploy rollback` to it is refused.
 - `tifatest.Start` and `tifatest.StartPages` run the app in an empty folder of the test, `t.TempDir()`, which is the current directory until the test ends. A test that forgot to set the path of its database gets a new `app.db` there, and no longer leaves one in the folder of the package. Setting `DBPath` before `Start` is no longer needed. Upgrading: a test that uses a path relative to its package after `Start`, such as `cmd.Dir = ".."` for Playwright or `os.ReadFile("testdata/x")`, takes it with `filepath.Abs` before `Start`.
 - Server rendering runs on beastjs v0.33.7. A few more pieces of strict-mode code now behave as they do in Node: the `Function` constructor checks its parameters and its body each on their own, code made by it has no `anonymous` name inside, `super[key]` evaluates `key` first, an arrow function body in the head of a `for` loop does not take `in`, and a bound function's `toString` has no name. The pages and their HTML are the same.
+
+### Fixed
+
+- `tifa dev` on Windows could stop with "Access is denied" for `app.db-shm` right after the app restarted. It now leaves files it does not watch alone, and looks again at files it does when Windows denies them while they are being deleted.
 
 ## [0.8.3] - 2026-11-29
 
