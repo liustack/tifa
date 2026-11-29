@@ -2,7 +2,7 @@
 summary: '用 `tifa deploy setup` 配好服务器、Cloudflare 和 GitHub：计划、用 --plan 只看计划及其退出码和 JSON、每种 `front` 改了什么、在没有 gh 的机器上运行 setup'
 audience: app
 order: 11
-translatedFrom: 1eda9e0d8ca2
+translatedFrom: 4090646cee5b
 read_when:
   - '在没有 gh 的机器上运行 tifa deploy setup 或 remove，用 TIFA_DEPLOY_GITHUB_TOKEN 里的细粒度令牌'
   - '`front: none` 的已部署应用从外面访问不到，setup 因为 80 或 443 端口被占而停下，你想知道每种 front 下应用监听哪里、`server.addr` 怎么用，你想知道要开放哪些端口，或者想知道 setup 和 remove 在 ufw 里改了什么'
@@ -11,6 +11,8 @@ read_when:
 # 配好服务器 {#set-up-the-server}
 
 `tifa deploy setup` 让服务器、Cloudflare 和 GitHub 和 `tifa.yaml` 一致。它先打印一份计划，你同意之前什么都不改。
+
+在你的机器上，服务器还没为应用准备好时，`tifa deploy` 会自己运行这份计划里属于服务器的那部分，计划和询问的方式都一样（见[服务器还没准备好](deploy.zh-CN.md#a-server-that-is-not-ready)）。Cloudflare、GitHub Actions 和 ssh 主机名要自己运行 setup，想用 `--plan` 看计划也是。
 
 ## 按方案设置 {#set-up-with-a-plan}
 

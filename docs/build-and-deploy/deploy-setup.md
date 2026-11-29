@@ -11,6 +11,8 @@ read_when:
 
 `tifa deploy setup` makes the server, Cloudflare and GitHub match `tifa.yaml`. It prints a plan first and changes nothing until you agree.
 
+`tifa deploy` on your machine runs the server part of this plan itself when the server is not ready for the app, with the same plan and the same ask (see [A server that is not ready](deploy.md#a-server-that-is-not-ready)). Run setup yourself for Cloudflare, GitHub Actions and the ssh host name, and to look at a plan with `--plan`.
+
 ## Set up with a plan
 
 ```sh

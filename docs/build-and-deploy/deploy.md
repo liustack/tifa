@@ -9,6 +9,7 @@ read_when:
   - Choosing deploy.front, or a deploy command stopped because deploy.front is not set or front: cloudflare cannot go on
   - Giving a slow start more time with deploy.start_timeout, or running tests before a deploy and a message after it
   - Running migrations or another command of the app with the new release before it starts, with deploy.release_command
+  - A deploy stops to ask `Apply this plan?`, or says to run it again with `--yes`, because the server is not ready
   - Giving a second developer machine access to deploy
 ---
 
@@ -69,7 +70,7 @@ A `TIFA_DEPLOY_` name in `.env` that tifa deploy does not read stops the command
 
 What you need: a Linux server with systemd, on x86_64 or aarch64, that you can reach with `ssh root@<TIFA_DEPLOY_HOST>` once, or as a user with passwordless sudo (tested on Ubuntu 24.04). On your machine, what `tifa build` needs (Go, and Node for an app with pages) and `ssh`. For `front: cloudflare` and `connect: cloudflare`, [cf](https://developers.cloudflare.com/cf/get-started/), the Cloudflare CLI (in beta), installed (`pnpm add --global cf`) and logged in (`cf auth login`). Setup and remove tell the two apart: without cf on the PATH they say to install it, with cf installed they ask for the login. For `connect: cloudflare`, also [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) on your machine: setup installs it with `brew install cloudflared` on macOS or `winget install --id Cloudflare.cloudflared -e` on Windows, and on Linux, or without brew or winget, it tells you where to get it. For `front: nginx`, a server with apt (Debian or Ubuntu), which setup installs nginx and certbot with as root. For `auto`, [gh](https://cli.github.com/) logged in (`gh auth login`), or without gh a fine-grained token in `TIFA_DEPLOY_GITHUB_TOKEN` (see [Deploy from GitHub Actions](deploy-github-actions.md#deploy-from-github-actions)). For `connect: tailscale`, a server that is on your tailnet (Tailscale installed and logged in there), and a Tailscale credential that you make in the Tailscale console (see [`connect: tailscale`](deploy-github-actions.md#connect-tailscale)). Your machine needs nothing of Tailscale. On a terminal, setup installs and logs in cf and gh for you (see [Set up with a plan](deploy-setup.md#set-up-with-a-plan)).
 
-The first time, run `go tool tifa deploy setup`, see [Set up the server](deploy-setup.md). After that you only deploy and, when a release is bad, roll back.
+The first time, run `go tool tifa deploy`: on your machine it prepares the server first (see [A server that is not ready](#a-server-that-is-not-ready)). `go tool tifa deploy setup` does that and also Cloudflare and GitHub, see [Set up the server](deploy-setup.md). After that you only deploy and, when a release is bad, roll back.
 
 Without a terminal, as when an agent or a script runs the command, ssh asks nothing: a server whose host key is not in your `known_hosts` yet stops the command, and the error gives the command that accepts the key. A server that ssh reaches directly gets 15 seconds to answer, unless your ssh configuration sets its own `ConnectTimeout`. One reached through a `ProxyCommand` or `ProxyJump`, such as the login of Cloudflare Access in the browser, waits as long as it takes.
 
@@ -141,7 +142,7 @@ Then set `TIFA_DEPLOY_HOST=ubuntu@myserver` in `.env`, or pass `--host ubuntu@my
 go tool tifa deploy
 ```
 
-1. Asks the server for its system and builds the app for it on your machine, as [Building for another system](build.md#building-for-another-system) does. Nothing is built on the server. On a server that setup prepared but that has no folder for this app yet, it makes the folder, port and units first, as `tifa` and without root. An app that serves visitors itself needs setup there first when `tifa` may not open port 80 yet, and the deploy says so. On a server that is not prepared, it stops and says to run `go tool tifa deploy setup`.
+1. Asks the server for its system and builds the app for it on your machine, as [Building for another system](build.md#building-for-another-system) does. Nothing is built on the server. On a server that setup prepared but that has no folder for this app yet, it makes the folder, port and units first, as `tifa` and without root. A server that is not ready, such as one without the user `tifa`, gets its setup first, see [A server that is not ready](#a-server-that-is-not-ready).
 2. Uploads the program, gzipped, into `/srv/tifa/<app>/releases/<id>/`, where `<id>` is the time of the deploy in UTC, and checks its SHA-256 there.
 3. With `release_command`, runs that command with the new program while the old release keeps serving (see [The release command](#the-release-command)). When it fails, the deploy stops here.
 4. Points `/srv/tifa/<app>/current` at it and restarts the service. The socket stays open, so requests that come meanwhile wait and get answered (see [Restart without dropping requests](deploy-by-hand.md#restart-without-dropping-requests)).
@@ -149,6 +150,21 @@ go tool tifa deploy
 6. When the check passes, writes the deploy down and keeps the last 5 releases. When it fails, it prints the last lines of the log of the app, starts the release that ran before again, and exits with 1. If there is no release that ever passed, it stops the app.
 7. With `front: cloudflare`, clears the CDN cache of that host name (see [Clearing the CDN cache](deploy-cloudflare.md#clearing-the-cdn-cache)).
 8. Says where visitors reach the app: `visitors: https://shop.example.com`, or `http://<address of the server>` without a domain. With `front: none` or `front: nginx` it then asks the app on its ports from your machine, and when one does not answer it says that the firewall or a security group of your provider may block it, which Tifa does not change. With `front: external` it lists the targets and the health check for the balancer instead, and says when the port of the app answers from your machine (see [Behind your load balancer](deploy-proxy.md#behind-your-load-balancer)).
+
+### A server that is not ready
+
+On your machine, `tifa deploy` that finds the server not ready for the app does the server part of `tifa deploy setup` itself, and goes on with the release. It does this when:
+
+- the server has no user `tifa` yet, or its systemd does not run at boot
+- the app has no port on the server, or its port is not the one `server.addr` says, or not the same on each of several servers
+- the app serves visitors itself and `tifa` may not open port 80 yet
+- visitors cannot reach the app: with `front: nginx` the server has no nginx site for it, and with `front: none` the app listens on the loopback only (an app of an older setup)
+
+It prints the same plan as `tifa deploy setup`, with a line that says what was missing, and asks the same way: `Apply this plan? [y/N]` on a terminal. Without a terminal it prints the plan and stops until you run `tifa deploy --yes`, which applies it. Nothing changes before you agree.
+
+Only the server part runs: the user, the folder, port and units of the app, ufw for the ports of an app that serves visitors itself, and the nginx and certificate of `front: nginx`. Cloudflare, GitHub Actions and the ssh host name of `connect: cloudflare` are left to `go tool tifa deploy setup`, which needs cf, gh or a token. When `tifa.yaml` has them, the deploy says so after the server is ready. `tifa deploy harden` never runs by itself: the server may serve other things, so you run it when you choose to (see [Harden the server](deploy-harden.md)).
+
+In CI, `tifa deploy` changes no server: it stops and says to run `go tool tifa deploy setup`, as before.
 
 Every deploy and rollback is a line of `/srv/tifa/<app>/deploys.log`: the time, the release, the git commit (with `-dirty` when the app had changes not committed), `deploy` or `rollback`, and `ok`, `failed` (the health check) or `failed-release-command`. The upload never includes `.env`. One deploy of an app runs at a time.
 

@@ -241,6 +241,15 @@ func confirmSetup(in io.Reader, out io.Writer, yes bool) error {
 	return err
 }
 
+// confirm is confirmSetup for setup, and confirm for the setup that deploy runs, whose error
+// has no --plan to point to.
+func (f setupFlags) confirm(in io.Reader, out io.Writer) error {
+	if f.fromDeploy {
+		return confirm(in, out, f.yes)
+	}
+	return confirmSetup(in, out, f.yes)
+}
+
 // readLine reads one line of an answer a byte at a time, so it takes nothing after the line from
 // in: setup may ask again.
 func readLine(in io.Reader) string {
@@ -410,7 +419,7 @@ func buildSetupPlan(ctx context.Context, t deployTarget, f setupFlags, tools boo
 	// A server that is named by its ssh host is reached through the tunnel: this machine needs
 	// cloudflared, its place in the ssh config and its Access policy first, also once cf and gh
 	// were made ready by the round before.
-	if !f.skipMachine {
+	if !f.skipMachine && !f.serverOnly {
 		stop, err := r.machineFirst(ctx, &p)
 		if err != nil {
 			return p, r, err
@@ -437,6 +446,9 @@ func buildSetupPlan(ctx context.Context, t deployTarget, f setupFlags, tools boo
 		if err := r.nginxSteps(ctx, &p); err != nil {
 			return p, r, err
 		}
+	}
+	if f.serverOnly {
+		return p, r, nil
 	}
 	if t.domain != "" {
 		r.progress("Cloudflare")
@@ -1636,7 +1648,7 @@ func deploySetupAll(ctx context.Context, ts []deployTarget, f setupFlags, in io.
 		g.states[i] = run.st
 		fmt.Fprintln(stdout)
 	}
-	if ts[0].github {
+	if ts[0].github && !f.serverOnly {
 		g.github = true
 		run, err := deploySetupOne(ctx, ts[0], f, in, stdout, stderr)
 		if err != nil {
@@ -1760,7 +1772,7 @@ func deploySetupOne(ctx context.Context, t deployTarget, f setupFlags, in io.Rea
 		sayOwnCertWins(t, stdout)
 	}
 	sayServerAddrUnused(t, stdout)
-	plan, run, err := buildSetupPlan(ctx, t, f, true, in, stdout, stderr)
+	plan, run, err := buildSetupPlan(ctx, t, f, !f.serverOnly, in, stdout, stderr)
 	if err != nil {
 		return run, err
 	}
@@ -1806,7 +1818,7 @@ func deploySetupOne(ctx context.Context, t deployTarget, f setupFlags, in io.Rea
 	}
 	warnings := 0
 	if plan.todo() > 0 {
-		if err := confirmSetup(in, stdout, f.yes); err != nil {
+		if err := f.confirm(in, stdout); err != nil {
 			return run, err
 		}
 		if warnings, err = plan.apply(ctx, stdout); err != nil {
@@ -1871,6 +1883,10 @@ type setupFlags struct {
 	tailscaleClientID string
 	// skipMachine leaves out the first plan for this machine: setup already made it twice.
 	skipMachine bool
+	// serverOnly is setup run by deploy: the server and the app on it, and the nginx of front
+	// nginx. Nothing of Cloudflare, GitHub or this machine, and no cf or gh is installed or logged
+	// in. fromDeploy makes the ask of a plan speak of deploy.
+	serverOnly, fromDeploy bool
 	// group is what the setups of an app on several servers share, nil for one server.
 	group *setupGroup
 	// cert is the certificate of the app that setup uploads, read from the files that
