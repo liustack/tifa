@@ -632,7 +632,7 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Why not.** It would rest on behavior of the Go scheduler that Go does not promise.
 
-**Instead.** Keep `GOMAXPROCS` above `ssr.vms`. The measured cost of not doing so is in [Settings](../reference/settings.md) under `ssr.vms`.
+**Instead.** Keep `GOMAXPROCS` above `ssr.vms`. Since 2026-11-30 the program does it by default: it sets `GOMAXPROCS` to `ssr.vms` + 1 when the CPUs are not more than the VMs and nobody set it (see [Sizing the program from the machine](#sizing-the-program-from-the-machine)). The measured cost of not doing so is in [Settings](../reference/settings.md) under `ssr.vms`.
 
 ### A place for styles collected after the render
 
@@ -841,7 +841,28 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 ### The Go runtime names in .env
 
-**Settled (2026-11-28).** `GOMEMLIMIT`, `GOGC` and `GOMAXPROCS` in `.env` take effect: the program sets them with `debug.SetMemoryLimit`, `debug.SetGCPercent` and `runtime.GOMAXPROCS` when it starts, before the settings load, so `ssr.vms` follows a `GOMAXPROCS` of `.env`. The real environment wins, and an invalid value stops the program. Why: `.env` is the environment of a machine, and `tifa deploy env set` writes it, so a memory limit set there was silently ignored. Small machines need `GOMEMLIMIT`: on a 512 MB server the heap of the default settings grew to twice what it held and the kernel killed the program. Other names Go reads, such as `GODEBUG`, stay environment only, since some take effect only at start. No Tifa setting such as `server.memory_limit`: the Go name is the one people and agents know.
+**Settled (2026-11-28).** `GOMEMLIMIT`, `GOGC` and `GOMAXPROCS` in `.env` take effect: the program sets them with `debug.SetMemoryLimit`, `debug.SetGCPercent` and `runtime.GOMAXPROCS` when it starts, before the settings load, so `ssr.vms` follows a `GOMAXPROCS` of `.env`. The real environment wins, and an invalid value stops the program. Why: `.env` is the environment of a machine, and `tifa deploy env set` writes it, so a memory limit set there was silently ignored. Small machines need `GOMEMLIMIT`: on a 512 MB server the heap of the default settings grew to twice what it held and the kernel killed the program. Other names Go reads, such as `GODEBUG`, stay environment only, since some take effect only at start. No Tifa setting such as `server.memory_limit`: the Go name is the one people and agents know. Since 2026-11-30 the program sets `GOMEMLIMIT` and `GOMAXPROCS` itself when neither the environment nor `.env` does (see [Sizing the program from the machine](#sizing-the-program-from-the-machine)), so a small machine no longer needs them.
+
+### Sizing the program from the machine
+
+**Settled (2026-11-30).** When nobody set them, the program sizes `ssr.vms`, `GOMEMLIMIT` and `GOMAXPROCS` for the machine (`config.Size`, applied by serve):
+
+- It counts the CPUs Go sees as the program starts (`GOMAXPROCS`, which follows a container's CPU limit, or a `GOMAXPROCS` of the environment or `.env`) and, on Linux, the memory: the lowest `memory.max` (cgroup v2) or `memory.limit_in_bytes` (v1) of its cgroup and the cgroups above it, when it is below `MemTotal`, else `MemTotal`. Outside Linux it reads no memory, keeps at most 4 VMs and sets no `GOMEMLIMIT`.
+- The process sizes itself for 0.75 of a cgroup's limit, which holds only the program, and 0.4 of the RAM of a whole machine, which the system and other programs share. `ssr.vms` is one VM for each CPU while each VM keeps 40 MiB of that and the Go side keeps 64 MiB plus `ssr.memo_size`, at least one VM. `GOMEMLIMIT` is the rest after 40 MiB for each VM, which take their memory outside Go's, at least 64 MiB.
+- `GOMAXPROCS` is `ssr.vms` + 1 when the CPUs are not more than the VMs.
+- A value set in `tifa.yaml`, a flag, the environment or `.env` wins, and `GOMEMLIMIT` follows a `ssr.vms` that was set. `./bin/app config` says what was counted, such as `From the default for 2 CPUs and 1.0 GiB of memory (the limit of the cgroup)`, and prints both Go names at its end.
+
+**Why.** A server with 512 MB and 2 CPUs got 2 VMs and no limit, and the kernel killed the program under load, while the docs asked beginners to set `ssr.vms: 1` and `GOMEMLIMIT` by hand. Measured on 2026-11-30 on a 4-core AMD EPYC 9354P with 16 GB, Linux, the shop and the MUI test app as `tifa build` makes them, cgroup limits from `systemd-run --user --scope -p MemoryMax=...`, CPUs from `taskset`:
+
+- One more VM cost 26 MiB of peak RSS for the shop with the render memo off (80 MiB with 1 VM, 130 to 132 MiB with 3, 30 seconds of renders over 336 pages), 18 to 19 MiB with the memo on, and 10 MiB for MUI. A VM of the shop grows to about 39 MB over thousands of renders with new data ([Memory](../studies/capacity.md#memory)), so 40 MiB a VM.
+- `GOMAXPROCS` = `ssr.vms` + 1 was better on both counts. On 1 CPU with 1 VM, renders went from 59.3 to 66.0 and 68.2 a second and short requests (a redirect) from a P50 of 13.8 ms to 0.85 ms. On 2 CPUs with 2 VMs, renders went from 150.3 to 159.8 and 163.3 a second and short requests from 7.1 to 7.3 ms to 0.90 ms.
+- 0.4 of the RAM gives a 512 MB server (458 MiB of RAM) 1 VM and a `GOMEMLIMIT` of 143 MiB, close to the 150 MiB that ran the shop for 30 minutes on such a server on 2026-11-28. With the server's free memory (280 MiB) as a cgroup limit, 2 CPUs and 64 requests in flight over 4,336 URLs that fill the memo, the old defaults (2 VMs, no limit) peaked at 245 to 247 MiB in the cgroup, the new ones at 167 MiB and answered more pages (786 to 791 against 637 to 668 a second), since one CPU is left for the requests the memo answers. 2 VMs at the same share would leave Go 103 MiB with a heap that holds 80 MB, and answered 468 to 477 a second. No run was killed: a cgroup reclaims the page cache of the program file before it kills, and a real server runs other services, so the test shows what the new defaults save, not where the old ones die.
+- 0.75 of a cgroup's limit leaves room for the files the kernel counts in the cgroup. In a cgroup of 512 MiB on 2 CPUs the new defaults (2 VMs, `GOMAXPROCS` 3, `GOMEMLIMIT` 304 MiB) peaked where the old ones did, at 241 to 251 MiB against 245 to 250 MiB, without being killed, and short requests took 9.3 to 9.5 ms at P50 in place of 14.2 to 14.5 ms. The tables are in [Sizing from the machine](../studies/capacity.md#sizing-from-the-machine).
+- The cap of 4 VMs went where the memory is read: it was there for memory, and the memory now limits the VMs.
+
+**Several apps on one machine.** Each program sizes itself for the whole machine, since it cannot see the others. The share stays at 0.4: `GOMEMLIMIT` is a ceiling a program reaches only when it holds that much, and two apps at 0.4 each still fit in the RAM. The docs tell people with several apps on one server to set `GOMEMLIMIT` and `ssr.vms` for each.
+
+**Reopen when** a measured app needs more than 40 MiB a VM, or a machine where the shares make the kernel kill the program.
 
 ### A prefix for environment variables
 

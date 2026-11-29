@@ -86,5 +86,22 @@ func Print(c Config, from map[string]string, appSettings []AppSetting) []byte {
 	for _, k := range root.kids {
 		write(k, 0)
 	}
+	b.WriteString("# The Go runtime, which the program sets when it serves unless the environment or .env does.\n")
+	switch {
+	case c.Go.MemoryLimit > 0:
+		fmt.Fprintf(&b, "# GOMEMLIMIT=%dMiB, from %s.\n", c.Go.MemoryLimit>>20, from["GOMEMLIMIT"])
+	case from["GOMEMLIMIT"] != "":
+		fmt.Fprintf(&b, "# GOMEMLIMIT from %s.\n", from["GOMEMLIMIT"])
+	default:
+		b.WriteString("# GOMEMLIMIT is off: the program reads the memory on Linux only.\n")
+	}
+	switch {
+	case c.Go.MaxProcs > 0:
+		fmt.Fprintf(&b, "# GOMAXPROCS=%d, from %s.\n", c.Go.MaxProcs, from["GOMAXPROCS"])
+	case from["GOMAXPROCS"] != "":
+		fmt.Fprintf(&b, "# GOMAXPROCS from %s.\n", from["GOMAXPROCS"])
+	default:
+		b.WriteString("# GOMAXPROCS is Go's own, the CPUs the program may use.\n")
+	}
 	return []byte(b.String())
 }

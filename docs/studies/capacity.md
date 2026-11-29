@@ -102,7 +102,7 @@ The server ran on the CPUs the row names, with one VM per CPU (`--ssr-vms` and `
 
 ### CPU and `ssr.vms`
 
-- [`ssr.vms`](../reference/settings.md#settings) defaults to the CPU count Go sees (`GOMAXPROCS`), which follows a container's CPU limit, at most 4: 1, 2, 4 and 4 VMs on 1, 2, 4 and 8 CPUs. Up to 4 CPUs leave it. On more CPUs, set it to the CPU count, such as `--ssr-vms 8` or `SSR_VMS=8`, when the memory allows (see [Memory](#memory)).
+- [`ssr.vms`](../reference/settings.md#settings) defaults to one VM for each CPU Go sees (`GOMAXPROCS`, which follows a container's CPU limit), as many as the memory holds at 40 MiB each, and the program sets `GOMEMLIMIT` and `GOMAXPROCS` to go with it. The measurements behind the numbers are in [Sizing from the machine](#sizing-from-the-machine).
 - Plan on about 42 page requests a second per physical core for pages like the shop's workbench, about 24 ms of a core each with HTTP, measured with the render memo off ([how it scales](#how-it-scales-with-cores)). The storefront took about 29 ms a request, so about 34 a second, on 2026-10-24 before the redesign. Pages with a different render time scale with it.
 - A cloud vCPU is usually one hyperthread, so 2 vCPUs are often one physical core. When all hyperthreads are busy, plan on about 0.6 of a physical core per vCPU: 6 busy hyperthreads answered 153 requests a second, 26 per vCPU, against 42 on a physical core. Renders are then about 1.65 times slower: a P50 of 32.5 ms against 19.4 ms.
 - More VMs than CPUs adds no throughput and slows every render. On 7 CPUs, with the shop's pages of 2026-10-24, 8 VMs answered 338 requests a second at a P50 of 16.6 ms and 7 VMs 334 at 14.7 ms.
@@ -189,6 +189,43 @@ The pool replaces a VM in the background when its live size after a full collect
 - A VM left in an unknown state by an exception, timeout, memory failure or panic still leaves service at once, and the pool runs one VM short until its replacement has loaded. Replacement in the background only handles VMs whose renders have succeeded.
 
 `ssr.vm_memory` (128 MiB per VM by default) is far above this. One case needs room on top, described in [Stack depth](../build-and-deploy/tuning.md#stack-depth), which says how to lower it on a small machine: code that recurses without end can add up to about 26 MB per VM for a moment.
+
+## Sizing from the machine
+
+Measured on 2026-11-30 with this repository's `main` plus the sizing change, beastjs v0.33.7, Go 1.27.4, on a Linux VM with 4 cores of an AMD EPYC 9354P (no hyperthreads) and 16 GB. The shop and the MUI test app were built by `tifa build`. Memory limits came from `systemd-run --user --scope -p MemoryMax=... -p MemorySwapMax=0`, CPUs from `taskset`, and the client (closed loop, gzip, a redirect `GET /` as the short request on 2 connections with a 5 ms pause) ran on the fourth core. Each row is one run of 20 to 90 seconds after 5 seconds of warm-up. Peak RSS is `VmHWM`, which counts the pages of the program file. The rules behind the defaults are in [Sizing the program from the machine](../internals/decisions.md#sizing-the-program-from-the-machine).
+
+What one more VM costs, server on 3 cores with `GOMAXPROCS=3`, two requests in flight for each VM, 30 seconds, two rounds:
+
+| App and memo | Peak RSS, 1 VM | Peak RSS, 3 VMs | One more VM |
+| --- | --- | --- | --- |
+| The shop, memo off, 336 pages with a unique query | 80 to 81 MiB | 130 to 132 MiB | 25 to 26 MiB |
+| The shop, memo on | 96 to 99 MiB | 134 to 135 MiB | 18 to 19 MiB |
+| MUI, memo off, 47 pages | 50 to 51 MiB | 71 MiB | 10 MiB |
+
+`GOMAXPROCS` equal to `ssr.vms` against one more, the six workbench pages with the memo off, two requests in flight for each VM, 20 seconds, two rounds:
+
+| CPUs and VMs | `GOMAXPROCS` | Renders a second | Render P50 / P99 | Short P50 / P99 | Peak RSS |
+| --- | --- | --- | --- | --- | --- |
+| 1 and 1 | 1 | 59.3 | 31 / 63 to 67 ms | 13.8 / 35 ms | 66 MiB |
+| 1 and 1 | 2 | 66.0 to 68.2 | 28 to 29 / 53 to 57 ms | 0.85 / 7.2 to 7.7 ms | 69 MiB |
+| 2 and 2 | 2 | 150.3 to 150.4 | 26 / 57 ms | 7.1 to 7.3 / 25 ms | 84 MiB |
+| 2 and 2 | 3 | 159.8 to 163.3 | 24 / 52 ms | 0.90 / 7.2 to 7.5 ms | 88 MiB |
+
+Old and new defaults under memory limits, 2 CPUs, the memo on, 64 requests in flight over 4,336 URLs (the 336 pages and 4,000 product lists with another `min`, each its own memo entry), 90 seconds, two rounds. 280 MiB is what a server with 512 MB has free after the start, so it stands for that server, where the program reads 458 MiB of RAM and sizes itself for 0.4 of it. The new defaults there were set by hand, since the cgroup would give the program a different number. The last row is the built program with nothing set, reading the cgroup itself. No run was killed, and every run answered the rest of the requests with 503 for want of a VM:
+
+| Limit | Settings | Pages a second (200) | 200 and 503 P50 / P99 | Short P50 | Peak in the cgroup | Peak RSS | Killed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 280 MiB | before: 2 VMs, `GOMAXPROCS` 2, no limit | 637 to 668 | 20 / 693 to 752 ms | 14.2 to 14.6 ms | 246 to 247 MiB | 270 to 272 MiB | no |
+| 280 MiB | new: 1 VM, `GOMAXPROCS` 2, `GOMEMLIMIT` 143 MiB | 786 to 791 | 12 / 925 to 934 ms | 7.4 to 7.6 ms | 167 MiB | 191 MiB | no |
+| 280 MiB | 2 VMs at the same share, `GOMEMLIMIT` 103 MiB | 468 to 477 | 19 / 1,015 to 1,077 ms | 10.3 to 10.5 ms | 145 to 147 MiB | 169 to 170 MiB | no |
+| 512 MiB | before: 2 VMs, `GOMAXPROCS` 2, no limit | 659 to 663 | 20 / 709 to 711 ms | 14.2 to 14.5 ms | 245 to 250 MiB | 269 to 275 MiB | no |
+| 512 MiB | new: 2 VMs, `GOMAXPROCS` 3, `GOMEMLIMIT` 304 MiB | 681 to 689 | 16 / 830 to 845 ms | 9.3 to 9.5 ms | 241 to 251 MiB | 265 to 275 MiB | no |
+| 512 MiB | the built program with nothing set | 675 to 689 | 16 / 855 to 857 ms | 8.9 to 9.0 ms | 243 to 249 MiB | 267 to 273 MiB | no |
+
+- With 1 VM on 2 CPUs, the second CPU serves the requests the memo answers, so the server answered more pages than with 2 VMs. With 2 VMs and only 103 MiB for Go, whose heap held 80 MB, Go collected so often that it answered the fewest.
+- 512 MiB leaves the old and new defaults far from the limit, so they peak alike. The new limit of 304 MiB is above what the heap reached (174 MB).
+- The kill of 2026-11-28 on a real server with 512 MB did not happen here: a cgroup reclaims the page cache of the program file before it kills, and a real server also runs other services. The test shows how much the new defaults save, not where the old ones die.
+- The built program printed, under `taskset -c 0,1` and these limits: 2 VMs, `GOMEMLIMIT=304MiB` and `GOMAXPROCS=3` with 512 MiB, 2 VMs and 688 MiB with 1 GiB, 2 VMs and 1456 MiB with 2 GiB, and with no limit on all 4 cores 4 VMs, 6234 MiB and `GOMAXPROCS=5`.
 
 ## Compression
 

@@ -568,7 +568,7 @@ func TestNewTifaYAMLListsEverySetting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tifa.yaml with the settings turned on: %v", err)
 	}
-	// ssr.vms defaults to GOMAXPROCS, at most 4, so the file shows an example.
+	// ssr.vms is sized for the machine, so the file shows an example.
 	want := written
 	want.SSR.VMs = c.SSR.VMs
 	// deploy.release_command runs nothing by default, so the file shows the migrate command of the app.
