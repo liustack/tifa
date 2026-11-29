@@ -614,16 +614,20 @@ func (w *watcher) look(rel string, h how) error {
 	if rel != "." && w.skipped(rel) {
 		return nil
 	}
-	li, err := os.Lstat(w.abs(rel))
+	li, err := lstat(w.abs(rel))
 	if vanished(err) {
 		w.drop(rel)
+		return nil
+	}
+	if denied(err) {
+		w.holdOff(rel)
 		return nil
 	}
 	if err != nil {
 		return err
 	}
 	link := li.Mode()&os.ModeSymlink != 0
-	info, err := os.Stat(w.abs(rel)) // follows links, like the build does
+	info, err := stat(w.abs(rel)) // follows links, like the build does
 	switch {
 	case vanished(err) || link && errors.Is(err, syscall.EINVAL):
 		// A link that leads nowhere, until its target comes back. macOS may fail with EINVAL
@@ -632,6 +636,8 @@ func (w *watcher) look(rel string, h how) error {
 	case err != nil && link:
 		w.warnOnce(fmt.Sprintf("skipping %s: %v", rel, err)) // such as a loop
 		w.setLink(rel, link)
+	case denied(err):
+		w.holdOff(rel)
 	case err != nil:
 		return err
 	case info.IsDir():
@@ -658,6 +664,36 @@ const errSharingViolation = syscall.Errno(32)
 // held reports whether err says that another program holds the file, see errSharingViolation.
 func held(err error) bool {
 	return runtime.GOOS == "windows" && errors.Is(err, errSharingViolation)
+}
+
+// errAccessDenied is ERROR_ACCESS_DENIED. Windows returns it for every open or stat of a file that
+// is delete pending: deleted while another program (an antivirus, the indexer) still has a handle
+// to it, so the name stays until that handle closes. A SQLite app that closes its database
+// deletes app.db-wal and app.db-shm this way. It also says a real permission problem, so
+// the watcher does not ignore it for good, see holdOff.
+const errAccessDenied = syscall.Errno(5)
+
+// Seams for tests: the stat calls of look, and whether the OS is Windows (errno 5 is EIO elsewhere).
+var (
+	lstat     = os.Lstat
+	stat      = os.Stat
+	onWindows = runtime.GOOS == "windows"
+)
+
+// denied reports whether err is the access denied of a path that may be delete pending, see
+// errAccessDenied.
+func denied(err error) bool {
+	return onWindows && errors.Is(err, errAccessDenied)
+}
+
+// holdOff handles a path whose stat was denied. A path that is neither in the snapshot nor one the
+// watcher tracks is none of its business, such as app.db-shm: it is left alone. Any other path is
+// looked at again like a held file, and warned about when it stays denied.
+func (w *watcher) holdOff(rel string) {
+	if w.nodes[rel] == nil && !w.tracked(rel) {
+		return
+	}
+	w.holdOn(rel)
 }
 
 // heldWait and heldTries say how the watcher looks again at a file another program held: every
@@ -787,6 +823,12 @@ func (w *watcher) list(dir string, h how) error {
 	entries, err := os.ReadDir(w.abs(dir))
 	if vanished(err) {
 		w.drop(dir)
+		return nil
+	}
+	if denied(err) {
+		// Most likely a directory that is being deleted, see errAccessDenied. Keep the snapshot:
+		// the event of the removal, or the next rescan, looks at it again.
+		w.warnOnce(fmt.Sprintf("cannot list %s: %v", dir, err))
 		return nil
 	}
 	if err != nil {

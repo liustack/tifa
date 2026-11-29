@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa dev` on Windows could stop with "Access is denied" for `app.db-shm` right after the app restarted. It now leaves files it does not watch alone, and looks again at files it does when Windows denies them while they are being deleted.
+
 ### Changed
 
 - Every answer now carries `Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'`. It was `frame-ancestors 'self'` alone. The new directives limit no script, style, image or connection, so no page breaks. `server.csp` takes a new default, `base`, next to `on` and `report-only` (which now keeps this policy as the enforced one), and `off` now sends no Content-Security-Policy at all. Under `tifa dev`, what a policy blocks in the browser goes to `tifa errors` (and the corner panel of the page). Upgrading: an app that other sites show in a frame already had to set `frame-ancestors` in `OnRequest`, and must now keep `object-src` and `base-uri` there too, or set `server.csp: off` and send its own policy. An app with `server.csp: off` that wants the headers of the new default deletes the setting.
