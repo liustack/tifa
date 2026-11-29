@@ -973,7 +973,7 @@ const askFunc = `ask() {
 
 // healthCheckFunc is the shell function that asks the app for healthPath, shared by the scripts that
 // restart it, about once a second until $wait seconds have passed or it answers from 200 to 299.
-// The program answers 204 there unless the app has a route of its own, so another status is the
+// The program answers 200 there unless the app has a route of its own, so another status is the
 // route of the app saying no, a guard of the app, or not the program at all. A request waits at most the
 // time that is left, so a socket that takes the connection and never answers, as the socket of
 // systemd does while the app fails to start again and again, cannot make the wait longer. It needs

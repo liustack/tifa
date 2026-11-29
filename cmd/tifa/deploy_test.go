@@ -290,7 +290,7 @@ var fakeServerArgv func() string
 
 // fakeServer makes a folder of programs that stand in for ssh and for the tools the scripts call
 // on the server, so the scripts run on this machine with home as the home of the deploy user.
-// health holds what GET /healthz answers for a release, 204 when it is not listed, as the program
+// health holds what GET /healthz answers for a release, 200 when it is not listed, as the program
 // answers without a route of its own. calls returns
 // the ssh and systemctl calls so far.
 // fakeServerBin is the folder of the programs of the last fakeServer.
@@ -352,7 +352,7 @@ case " $* " in *" show "*)
 	cat "$f" 2>/dev/null ;; esac`)
 	tool("curl", `echo "curl $*" >> `+shellQuote(log)+`
 rel=$(basename "$(readlink "$HOME/shop/current")")
-cat "$HOME/.run/health-$rel" 2>/dev/null || cat `+shellQuote(healthDir)+`/"$rel" 2>/dev/null || printf 204`)
+cat "$HOME/.run/health-$rel" 2>/dev/null || cat `+shellQuote(healthDir)+`/"$rel" 2>/dev/null || printf 200`)
 	tool("loginctl", `cat `+shellQuote(filepath.Join(home, ".run", "linger"))+` 2>/dev/null || echo no`)
 	tool("flock", `echo "flock $*" >> `+shellQuote(log))
 	// sudo runs the command after its options, unless the test wrote .run/nosudo: then it wants a
@@ -456,7 +456,7 @@ func TestDeployFlow(t *testing.T) {
 	if !strings.Contains(calls(), "systemctl --user restart tifa-shop.service") || !strings.Contains(calls(), "ssh tifa vps") {
 		t.Errorf("calls:\n%s", calls())
 	}
-	if !strings.Contains(out, "health check: GET /healthz answered 204") || !strings.Contains(calls(), "curl -s -o /dev/null -w %{http_code} --max-time 5 http://127.0.0.1:9531/healthz") {
+	if !strings.Contains(out, "health check: GET /healthz answered 200") || !strings.Contains(calls(), "curl -s -o /dev/null -w %{http_code} --max-time 5 http://127.0.0.1:9531/healthz") {
 		t.Errorf("output:\n%s\ncalls:\n%s", out, calls())
 	}
 	// The app of an older setup listens on the loopback only, and deploy says what serves visitors.
@@ -977,7 +977,7 @@ func TestHealthCheckKeepsToStartTimeout(t *testing.T) {
 	}
 }
 
-// The check passes on a status from 200 to 299 only. Every program answers GET /healthz with 204
+// The check passes on a status from 200 to 299 only. Every program answers GET /healthz with 200
 // unless the app has its own route, so a 404 is not the app, and a redirect is a guard of the app
 // that turns the balancer away too.
 func TestHealthCheckPassesOnly2xx(t *testing.T) {

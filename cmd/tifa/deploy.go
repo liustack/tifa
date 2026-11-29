@@ -698,7 +698,7 @@ func newDeployCmd() *cobra.Command {
 		Long: `deploy builds the app for the system of the server (--host, or TIFA_DEPLOY_HOST in the environment or
 in the .env of the app, else the only server of ~/.tifa/config.yaml), uploads the program over ssh as the user tifa into a new release, points current at
 it and restarts the app through its systemd socket, so no request is refused. On the server it then
-asks GET /healthz until it answers 2xx (the program answers 204 unless the app has its own route). When that fails, the release before runs again
+asks GET /healthz until it answers 2xx (the program answers 200 unless the app has its own route). When that fails, the release before runs again
 and deploy exits with 1. With deploy.front cloudflare it then clears the CDN cache of the host of site.url,
 with the token setup keeps on the server.
 It never uploads .env. On a server that setup prepared it makes the folder and units of a new
@@ -1405,7 +1405,7 @@ func printVisitorsAll(ctx context.Context, ts []deployTarget, states []serverSta
 // the port of the app, the protocol, and the health check. A port that answers this machine may be
 // open to everyone, which lets visitors past the balancer: it says so.
 func printBalancerTargets(ctx context.Context, ts []deployTarget, states []serverState, w io.Writer) {
-	fmt.Fprintf(w, "load balancer or proxy: send plain HTTP to %s, and check %s with GET %s, which passes with a status from 200 to 299 (the program answers 204 unless the app has its own route):\n",
+	fmt.Fprintf(w, "load balancer or proxy: send plain HTTP to %s, and check %s with GET %s, which passes with a status from 200 to 299 (the program answers 200 unless the app has its own route):\n",
 		pick(len(ts) > 1, "these targets", "this target"), pick(len(ts) > 1, "each", "it"), healthPath)
 	var open []string
 	for i, t := range ts {

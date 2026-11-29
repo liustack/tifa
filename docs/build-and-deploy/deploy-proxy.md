@@ -115,14 +115,14 @@ Setup stops before it changes anything when another app or program listens on th
 **What to enter in the balancer.** Setup and each deploy end with the targets:
 
 ```text
-load balancer or proxy: send plain HTTP to these targets, and check each with GET /healthz, which passes with a status from 200 to 299 (the program answers 204 unless the app has its own route):
+load balancer or proxy: send plain HTTP to these targets, and check each with GET /healthz, which passes with a status from 200 to 299 (the program answers 200 unless the app has its own route):
   203.0.113.7:9527         vps
   203.0.113.8:9527         vps2
 ```
 
 - **Targets**: the address of each server and the port of the app. When the balancer and the servers share a private network, use the private addresses instead.
 - **Protocol to the targets**: HTTP. The balancer ends HTTPS.
-- **Health check**: `GET /healthz` on the same port. The program answers 204 there, and a route of the app at `/healthz` answers in its place, as the one `tifa new` writes does ([Health check](deploy-by-hand.md#health-check)). A balancer that passes only 200 marks a 204 down: set it to take 200 to 299, or give the app a route that answers 200. Leave the balancer's PROXY protocol off: the app reads plain HTTP.
+- **Health check**: `GET /healthz` on the same port. The program answers 200 there, and a route of the app at `/healthz` answers in its place, as the one `tifa new` writes does ([Health check](deploy-by-hand.md#health-check)). Leave the balancer's PROXY protocol off: the app reads plain HTTP.
 
 **Headers.** `tifa deploy` sets none: the balancer does, and the app reads them.
 
@@ -141,13 +141,13 @@ Checked against the vendors' documentation on 2026-11-27. Names change, so open 
 **AWS Application Load Balancer**
 
 - A target group with target type `instance` or `ip`, protocol HTTP, and the port of the app. A listener on HTTPS 443 with your certificate forwards to it.
-- Health check: protocol HTTP, path `/healthz`, port "traffic port". Success codes ("Matcher") take a range, so `200-299` matches `tifa deploy`. The default is `200`, which marks a 204 down. Timeout 5 seconds, two failures in a row take a target out, by default ([target group health checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)).
+- Health check: protocol HTTP, path `/healthz`, port "traffic port". Success codes ("Matcher"): the default `200` works. Timeout 5 seconds, two failures in a row take a target out, by default ([target group health checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)).
 - In the security group of the servers, allow the port of the app from the security group of the balancer only.
 
 **Google Cloud**
 
 - An external Application Load Balancer with a backend service on an instance group (or a zonal NEG) of the servers, protocol HTTP, and the named port set to the port of the app.
-- Health check: HTTP, request path `/healthz`, the serving port. It passes only on 200, so the app needs a `/healthz` route that answers 200: a redirect or a 204 counts as down. Interval and timeout are 5 seconds, two failures in a row take a server out ([health checks](https://docs.cloud.google.com/load-balancing/docs/health-check-concepts)).
+- Health check: HTTP, request path `/healthz`, the serving port. It passes only on 200, which the program and the route `tifa new` writes answer: a redirect or a 204 of a route of your own counts as down. Interval and timeout are 5 seconds, two failures in a row take a server out ([health checks](https://docs.cloud.google.com/load-balancing/docs/health-check-concepts)).
 - Allow the port of the app in the VPC firewall from the ranges of the load balancer and its health checks, which that page lists, and from nothing else.
 
 **DigitalOcean**

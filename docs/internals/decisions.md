@@ -1036,13 +1036,13 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 ### A health check in every program
 
-**Settled (2026-11-30).** Every program answers `GET` and `HEAD /healthz` with 204, no body and `Cache-Control: no-store`, before `OnRequest`. A route of the app at exactly `/healthz` answers in its place, through `OnRequest`, and so does a file `healthz` of `public/`. A catch-all or a parameter route does not take the path. `tifa new` still writes its own route, which pings the database. The check of `tifa deploy` (and of `deploy status`) passes on 200 to 299 only: it passed below 500, so that an app without the route passed with its 404.
+**Settled (2026-11-30).** Every program answers `GET` and `HEAD /healthz` with 200, the body `ok` (none for HEAD) and `Cache-Control: no-store`, before `OnRequest`. A route of the app at exactly `/healthz` answers in its place, through `OnRequest`, and so does a file `healthz` of `public/`. A catch-all or a parameter route does not take the path. `tifa new` still writes its own route, which pings the database and answers 200 and `ok` too, or 503. The check of `tifa deploy` (and of `deploy status`) passes on 200 to 299 only: it passed below 500, so that an app without the route passed with its 404.
 
-**Why.** Deploy, a load balancer, a container platform and Kubernetes all need the path, and an app that had no route either failed them or passed `tifa deploy` with a 404, which a proxy that answers 404 to everything also gives. The program listens only once `OnStart` is done and the VMs are loaded, so an answer says it serves. It answers before `OnRequest`, so a guard that sends every visitor to a sign-in page does not send the check there too. Rails (`/up` since 7.1) answers outside the filters of the app the same way. 204 matches the route `tifa new` writes.
+**Why.** Deploy, a load balancer, a container platform and Kubernetes all need the path, and an app that had no route either failed them or passed `tifa deploy` with a 404, which a proxy that answers 404 to everything also gives. The program listens only once `OnStart` is done and the VMs are loaded, so an answer says it serves. It answers before `OnRequest`, so a guard that sends every visitor to a sign-in page does not send the check there too. Rails (`/up` since 7.1) answers outside the filters of the app the same way. 200 and not 204, because the health checks of Google Cloud, and of AWS by default, pass only 200: the answer must pass every balancer without a setting. A first version the same day answered 204.
 
-**Cost.** A release built before this, of an app without the route, answers 404, so a rollback to it fails its check. A balancer that passes only 200 (Google Cloud, the default of AWS) needs a range or a route of the app that answers 200, as the docs say.
+**Cost.** A release built before this has no `/healthz` of its own, so for an app without the route it answers 404 and fails the new check, and a rollback to it fails. Left as it is: Tifa has no users yet.
 
-**Reopen when** most balancers people put in front pass only 200: then the program answers 200.
+**Reopen when** a balancer people put in front does not pass 200, or reads the body.
 
 ### Commands before and after a deploy in tifa.yaml
 

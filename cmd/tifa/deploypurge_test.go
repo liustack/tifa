@@ -154,7 +154,7 @@ func TestDeployGoesThroughWhenThePurgeFails(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 	data, _ := os.ReadFile(summary)
-	for _, want := range []string{"### Deploy of shop done", "| Release | 20261120T100000Z |", "| Health check | GET /healthz answered 204 |", "NOT cleared for shop.example.com", "Warning:"} {
+	for _, want := range []string{"### Deploy of shop done", "| Release | 20261120T100000Z |", "| Health check | GET /healthz answered 200 |", "NOT cleared for shop.example.com", "Warning:"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("summary lacks %q:\n%s", want, data)
 		}

@@ -149,7 +149,7 @@ Every program answers the health check at `/healthz`. Tifa has no metrics route:
 
 ### Health check
 
-The program answers `GET` and `HEAD /healthz` with 204 and no body. It listens only once `OnStart` is done and the VMs are loaded, so the answer says it can serve. This answer comes before `OnRequest`, so a guard that sends every visitor to a sign-in page does not turn the check away.
+The program answers `GET` and `HEAD /healthz` with 200 and the text `ok`. It listens only once `OnStart` is done and the VMs are loaded, so the answer says it can serve. This answer comes before `OnRequest`, so a guard that sends every visitor to a sign-in page does not turn the check away.
 
 A route of the app at `app/healthz/route.go` answers in its place, through `OnRequest` like any route. Write one to check what the app cannot work without, such as the database of [the database guide](../guides/database.md), and answer 503 when that is down. `tifa new` writes this one, for the default app and for `--empty`:
 
@@ -161,12 +161,12 @@ func GET(c *tifa.Ctx) error {
 	if err := notes.DB.PingContext(c.Context()); err != nil {
 		return tifa.Error{Status: 503, Message: "database unreachable"}
 	}
-	return c.NoContent(204)
+	return c.Text(200, "ok")
 }
 ```
 
 - `tifa deploy` asks for `/healthz` after each deploy and goes back when it does not answer with a status from 200 to 299 within `deploy.start_timeout`, 30 seconds unless you set it (see [Deploy](deploy.md#deploy)).
-- Point the load balancer, the `HEALTHCHECK` of a container or a Kubernetes probe at `/healthz`. The first 204 means the program can render. When it is told to stop, new connections fail and the check goes red.
+- Point the load balancer, the `HEALTHCHECK` of a container or a Kubernetes probe at `/healthz`. The first 200 means the program can render. When it is told to stop, new connections fail and the check goes red.
 - The route renders nothing, so a full render queue does not fail it, and a busy program is not restarted for being busy. Watch `tifa_renders_rejected_total` in the metrics below for that.
 
 ### Metrics

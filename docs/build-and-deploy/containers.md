@@ -76,7 +76,7 @@ The platform ends HTTPS and sends plain HTTP to the container, so leave the prog
 
 ## Health check and stop
 
-- **Health check.** Point the platform's check at `/healthz`. The program answers 204 there once `OnStart` is done, so a 204 means it can serve, and the route a new app has there also checks the database ([Health check](deploy-by-hand.md#health-check)).
+- **Health check.** Point the platform's check at `/healthz`. The program answers 200 there once `OnStart` is done, so a 200 means it can serve, and the route a new app has there also checks the database ([Health check](deploy-by-hand.md#health-check)).
 - **Stop.** On SIGTERM (and SIGINT) the program stops listening, gives requests in flight `server.shutdown_timeout` (10 seconds by default), cancels the ones left and waits as long again, then runs `OnShutdown` for as long once more. That is up to 30 seconds with the default. Give the platform a stop time at least as long, or lower `SERVER_SHUTDOWN_TIMEOUT`.
 - **Logs.** The program writes its logs to stdout and stderr, which is where platforms collect them. Nothing is written to a log file.
 - **Settings and secrets.** Settings are environment variables: the key with dots turned into underscores, in upper case (see [Names](config.md#names)). Put them and the secrets in the platform's variables, not in the image.

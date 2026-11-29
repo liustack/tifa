@@ -8,11 +8,11 @@ import (
 	"{{.Module}}"
 )
 
-// GET answers 204 while the database answers, and 503 when it does not. `tifa deploy` asks for it
-// after each deploy and goes back to the old release when it fails.
+// GET answers 200 and "ok" while the database answers, and 503 when it does not. `tifa deploy`
+// asks for it after each deploy and goes back to the old release when it fails.
 func GET(c *tifa.Ctx) error {
 	if err := {{.Package}}.DB.PingContext(c.Context()); err != nil {
 		return tifa.Error{Status: 503, Message: "database unreachable"}
 	}
-	return c.NoContent(204)
+	return c.Text(200, "ok")
 }

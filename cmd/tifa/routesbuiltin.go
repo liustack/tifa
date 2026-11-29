@@ -54,7 +54,7 @@ func builtInRows(root string, m *analyze.Manifest) ([]builtInRow, error) {
 		return builtInRow{address, site + rule}
 	}
 
-	health := builtInRow{"/healthz", "always: GET and HEAD answer 204"}
+	health := builtInRow{"/healthz", "always: GET and HEAD answer 200"}
 	if by := taken("/healthz"); by != "" {
 		health.when = "always, but " + by + " answers instead"
 	}

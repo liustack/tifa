@@ -172,7 +172,7 @@ func TestDeployLogsFollowEndsOnCtrlC(t *testing.T) {
 }
 
 // The health line judges the answer the way a deploy does: 200 to 299 passes. The program answers
-// 204 unless the app has its own route, so a 404 fails.
+// 200 unless the app has its own route, so a 404 fails.
 func TestHealthLine(t *testing.T) {
 	for code, want := range map[string]string{
 		"":    "not asked, the service does not run",
