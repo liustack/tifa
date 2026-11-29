@@ -387,6 +387,14 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Reopen when** an app needs the result of a Layout that depends on query parameters from another `Load`. Then add the second function name.
 
+### The write deadline of a stream
+
+**Settled (2026-11-30).** Once a handler flushed its answer, the writer of Tifa gives each write and flush `server.write_timeout` from its start and takes the deadline away when it returns, so the wait between writes has no limit, and before the handler returns it gives the end of the answer the same time. An answer that never flushes keeps the deadline of the whole answer. A writer that cannot reach the connection, such as one a middleware wraps without `Unwrap`, keeps it too.
+
+**Why.** Every stream had to copy a helper that did exactly this, and one that forgot it ended after `server.write_timeout`, or, worse, left a deadline running while it waited, which over HTTP/2 ends the stream for good. The first flush is the one sign a handler gives that its answer is a stream, and a handler that waits before its first piece flushes the header first, as server-sent events do anyway.
+
+**Cost.** A deadline the handler sets itself is replaced at each write after the first flush. A limit on a whole stream is a context.
+
 ## Head, setup and page exports
 
 ### The title and meta tags as elements in a component

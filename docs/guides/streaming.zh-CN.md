@@ -2,7 +2,7 @@
 summary: '怎样边生成边发送答复：server-sent events、流式答复、Memo、Cache'
 audience: app
 order: 9
-translatedFrom: 31b94cb2c564
+translatedFrom: e906725906de
 read_when:
   - '向打开的页面推送实时更新，比如时钟、计数器或新订单'
   - '把语言模型的回复一个词一个词地显示出来'
@@ -19,7 +19,7 @@ read_when:
 
 - 页面是整个渲染的，没有流式。流是 API 路由（有 `route.go`、没有 `page.tsx` 的文件夹）里的一个方法处理函数，它自己把响应写到 `c.Writer()`。
 - `http.NewResponseController(c.Writer())` 会把写出的内容立刻刷给访客，还能移动请求的截止时间。它穿过 Tifa 的 writer 和压缩，一直到达连接。
-- `server.write_timeout` 默认给一个响应 10 秒。流在截止之前给自己把它往后移，对应用的其余部分仍然保持很短。
+- `server.write_timeout` 默认给一个响应 10 秒。处理函数一旦刷新过，它的响应就是一个流：每次写入和刷新都从开始时起有 `server.write_timeout` 的时间，两次之间的等待不受限制。不再读取的访客会被切断，流不需要自己设截止时间。
 - 类型为 `text/event-stream` 的响应不压缩：为一个一直开着的流留着压缩器，只要它开着，就要占用约 1 MiB 内存。其他的流会压缩，每次刷新仍然会发出已写入的内容。
 - 程序停止时，`tifa.ShuttingDown(c.Context())` 会关闭，所以自己永远不会结束的流可以立刻返回。
 
@@ -44,7 +44,8 @@ func GET(c *tifa.Ctx) error {
 	w := c.Writer()
 	c.SetHeader("Content-Type", "text/event-stream")
 	c.SetHeader("X-Accel-Buffering", "no") // nginx in front passes each event on at once
-	// A comment line sends the header now, so the browser knows the stream is open.
+	// A comment line sends the header now, so the browser knows the stream is open. From this
+	// first flush on, the answer is a stream.
 	if err := send(w, ": open\n\n"); err != nil {
 		return err
 	}
@@ -64,26 +65,18 @@ func GET(c *tifa.Ctx) error {
 	}
 }
 
-// send writes s to the visitor at once and gives them 10 seconds to take it. Between two sends
-// there is no deadline, however long the stream waits for the next one.
+// send writes s to the visitor at once.
 func send(w http.ResponseWriter, s string) error {
-	rc := http.NewResponseController(w)
-	if err := rc.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		return err
-	}
 	if _, err := io.WriteString(w, s); err != nil {
 		return err
 	}
-	if err := rc.Flush(); err != nil {
-		return err
-	}
-	return rc.SetWriteDeadline(time.Time{})
+	return http.NewResponseController(w).Flush()
 }
 ```
 
 - 一个事件是若干行 `field: value` 加一个空行。`data:` 是页面拿到的文字，`event:` 给它一个自己的名字，`id:` 让浏览器在重新连接时说明自己停在哪里（`Last-Event-ID` 头），`retry:` 设置浏览器重新连接之前等待多少毫秒。以 `:` 开头的行是注释，浏览器会忽略它。
-- `send` 给每次写入 10 秒：网络断了却没有关闭连接的访客不再读取，写入在 10 秒之后失败，处理函数就返回。没有 `send` 的话，`server.write_timeout` 会在流开始 10 秒之后结束它。
-- 两次写入之间，`send` 不留任何截止时间。流在等待时还留着一个截止时间，在 HTTP/2 上一旦它过了，流就结束了，之后再移动它也救不回这个流。在 HTTP/1.1 上之后再移动它仍然有效，所以这只有在开了 [HTTPS](../build-and-deploy/https.zh-CN.md#https) 之后才会显现。
+- 每次写入都有 `server.write_timeout` 的时间：网络断了却没有关闭连接的访客不再读取，写入在 10 秒之后失败，处理函数就返回。等下一次跳动的时间不受限制。
+- 在任何要等待的事情之前先刷新。第一次刷新之前，响应还不是流，`server.write_timeout` 对整个响应计时。
 - 很长时间没有动静的流，可能被路上的代理关闭。每隔 15 到 30 秒发一行注释，比如 `: ping\n\n`。浏览器会忽略它。
 
 页面 `app/live/page.tsx` 在浏览器里运行之后才打开这个流：
@@ -140,9 +133,9 @@ func POST(c *tifa.Ctx) error {
 	w := c.Writer()
 	c.SetHeader("Content-Type", "text/plain; charset=utf-8")
 	c.SetHeader("X-Accel-Buffering", "no")
-	// The model may think longer than server.write_timeout before its first words: no deadline
-	// while it does, and a limit of its own instead.
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
+	// The model may think longer than server.write_timeout before its first words. Sending the
+	// header now makes the answer a stream, which may wait, and the model gets a limit of its own.
+	if err := http.NewResponseController(w).Flush(); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 2*time.Minute)
@@ -172,7 +165,7 @@ func answer(ctx context.Context, q string, piece func(string) error) error {
 ```
 
 - 在第一个字节之前检查输入。一旦写出了什么，状态就已经发出，处理函数之后返回的错误会进日志并切断连接，访客会看到一个中途断掉的回答，`reader.read()` 会抛出错误。这里的空问题仍然会得到 422，带着对应字段的消息。
-- 在等待模型之前清除写入截止时间，趁它还没过：在 HTTP/2 上，在第一个词出来之前就过了的截止时间会结束这个回答。然后由 `context.WithTimeout` 给模型它自己的限制，这样一个永远不回答的模型不会把处理函数永远占住。
+- 在等待模型之前先刷新：不刷新的话，`server.write_timeout` 从请求开始计时，思考比它更久的模型一个字也发不出去。然后由 `context.WithTimeout` 给模型它自己的限制，这样一个永远不回答的模型不会把处理函数永远占住。
 - 把由 `c.Context()` 生成的 context 传给模型客户端。访客关掉页面时，它被取消，对模型的调用也就停了，这同时也停止了为它付费。
 - 回答是文本，像其他文本一样用 gzip 或 zstd 压缩。每次刷新都发出已写入的内容，浏览器边收字节边解压。每个开着的压缩响应在结束之前都占着一个约 1 MiB 的压缩器。如果很多长回答同时运行，就在它们上设置头 `No-Gzip-Compression: 1`。
 
@@ -249,7 +242,7 @@ function Ask() {
 
 ## 测试它 {#test-it}
 
-和任何处理函数一样，用 `tifatest.NewCtx` 的 `Ctx` 来调用处理函数（见 [测试](../pages-and-data/testing-apps.zh-CN.md#testing)）。它像服务器一样接受刷新和截止时间，但从不会超时，所以这样的测试抓不到流在等待时还留着的截止时间。在服务器之外 `tifa.ShuttingDown` 是 nil，所以循环会一直运行到请求的 context 结束：给它一个超时。`app/clock/route_test.go`：
+和任何处理函数一样，用 `tifatest.NewCtx` 的 `Ctx` 来调用处理函数（见 [测试](../pages-and-data/testing-apps.zh-CN.md#testing)）。它像服务器一样接受刷新，但从不会超时。在服务器之外 `tifa.ShuttingDown` 是 nil，所以循环会一直运行到请求的 context 结束：给它一个超时。`app/clock/route_test.go`：
 
 ```go
 package clock
