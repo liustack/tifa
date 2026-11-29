@@ -141,36 +141,6 @@ func TestAgentsWritesNotesForAnExistingApp(t *testing.T) {
 	}
 }
 
-func TestAgentsInstallCommandFollowsTheLockFile(t *testing.T) {
-	for _, tc := range []struct{ lock, want string }{
-		{"pnpm-lock.yaml", "pnpm install"},
-		{"package-lock.json", "npm install"},
-		{"yarn.lock", "yarn install"},
-		{"bun.lock", "bun install"},
-	} {
-		dir := existingApp(t, map[string]string{tc.lock: "x"})
-		if _, _, err := run(t, "agents", "--dir", dir, "--check"); exitCode(err) != 1 {
-			t.Fatalf("%s: check: %v", tc.lock, err)
-		}
-		if out, _, err := run(t, "agents", "--dir", dir); err != nil || strings.Contains(out, "no lock file") {
-			t.Fatalf("%s: %v\n%s", tc.lock, err, out)
-		}
-		if notes := readText(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(notes, "| `"+tc.want+"` |") {
-			t.Errorf("%s: AGENTS.md has no %s", tc.lock, tc.want)
-		}
-	}
-	// No lock file: the command that tifa new would use, and the output says it was a guess.
-	withPnpm(t, false)
-	dir := existingApp(t, nil)
-	out, _, err := run(t, "agents", "--dir", dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "no lock file") || !strings.Contains(readText(t, filepath.Join(dir, "AGENTS.md")), "| `npm install` |") {
-		t.Errorf("no lock file: output and notes do not say npm install was assumed:\n%s", out)
-	}
-}
-
 func TestAgentsTakesThePackageNameFromTheModulePathWhenThereIsNoGoFile(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/Order-Desk/v2\n\ngo 1.27.0\n")
@@ -379,21 +349,6 @@ func TestNewWritesTheSkillAndAgentsHasNothingToDo(t *testing.T) {
 	}
 }
 
-// With no lock file the install command stays what AGENTS.md says, so a machine with another PATH,
-// such as a CI job, sees no change.
-func TestAgentsKeepsTheInstallCommandWithoutALockFile(t *testing.T) {
-	withPnpm(t, false)
-	dir := existingApp(t, nil)
-	if _, _, err := run(t, "agents", "--dir", dir); err != nil {
-		t.Fatal(err)
-	}
-	notes := filepath.Join(dir, "AGENTS.md")
-	writeFile(t, notes, strings.Replace(readText(t, notes), "| `npm install` |", "| `yarn install` |", 1))
-	if out, _, err := run(t, "agents", "--dir", dir, "--check"); err != nil {
-		t.Errorf("the command in AGENTS.md was taken for a change:\n%s", out)
-	}
-}
-
 // A file with CRLF line ends keeps them: the block is compared without the carriage returns, so a
 // second run changes nothing, and a refresh or an appended block is written with CRLF.
 func TestAgentsKeepsCRLFLineEnds(t *testing.T) {
@@ -430,7 +385,7 @@ func TestAgentsKeepsCRLFLineEnds(t *testing.T) {
 }
 
 // testNotesApp is an app to render the managed block with.
-var testNotesApp = newApp{Module: "example.com/shop", Package: "shop", Install: "pnpm install", Run: "pnpm", Written: "Tifa v9.9.9"}
+var testNotesApp = newApp{Module: "example.com/shop", Package: "shop", Written: "Tifa v9.9.9"}
 
 // The managed block holds an index of the docs for writing an app, made from the docs of this
 // version: one line per section folder with the file names of its docs. The summaries are not in

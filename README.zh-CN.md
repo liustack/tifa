@@ -125,17 +125,17 @@ go tool tifa check   # 分析、vet、测试和 TypeScript 检查一次跑完
 
 ## 新建应用
 
-需要 Go 1.27 和 Node 20.19 或 22.12 及以上（Vite 8 的要求）。Node 自带的 npm 就够用，装了 pnpm 的话 `tifa new` 会用 pnpm。页面需要 React 19.3 及以上，`tifa new` 装的就是。Node 只用来构建前端，部署出去的程序不需要它。`tifa new`、`tifa dev`、`tifa check` 和 `tifa build` 可以在 Windows（10 1809 及以上）上运行，构建出的程序是 `bin\<应用名>.exe`。
+需要 Go 1.27、Node 20.19 或 22.12 及以上（Vite 8 的要求），以及 pnpm 10.16 及以上（`npm install -g pnpm`）。页面需要 React 19.3 及以上，`tifa new` 装的就是。Node 只用来构建前端，部署出去的程序不需要它。`tifa new`、`tifa dev`、`tifa check` 和 `tifa build` 可以在 Windows（10 1809 及以上）上运行，构建出的程序是 `bin\<应用名>.exe`。
 
 ```sh
 go run github.com/liustack/tifa/cmd/tifa@latest new myapp
 cd myapp
 go mod tidy
-npm install          # 或 pnpm install
+pnpm install
 go tool tifa dev     # http://127.0.0.1:9527
 ```
 
-在从没构建过 Tifa 应用的机器上，`go mod tidy`、`npm install` 和第一次 `tifa dev` 还要下载 Go 和 npm 的包，可能要几分钟。编译本身在 Apple M4 上约 7 秒（空的构建缓存，整个应用），之后的构建用缓存。
+在从没构建过 Tifa 应用的机器上，`go mod tidy`、`pnpm install` 和第一次 `tifa dev` 还要下载 Go 和 npm 的包，可能要几分钟。编译本身在 Apple M4 上约 7 秒（空的构建缓存，整个应用），之后的构建用缓存。
 
 安装时也会运行 `go tool tifa gen`（`package.json` 里的 `prepare` 脚本），它写出 `.tifa/` 里的类型，编辑器要读它们。请在这之后再打开编辑器：之前，对 `./route.gen` 的 import 会报错。
 

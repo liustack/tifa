@@ -793,6 +793,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** bringing files along surprises people more than the old pins and notes did, or a CI service that does not set `CI` is common.
 
+### npm, yarn and bun next to pnpm
+
+**Turned down (2026-11-30).** `tifa new` choosing npm when pnpm is not on PATH, and `tifa agents` and `tifa upgrade` following the lock file of npm, yarn or bun.
+
+**Why not.** Two package managers doubled every install line in the docs, the notes, CI and the Dockerfile, and a beginner could not tell which one to use. pnpm installs faster, keeps one copy of each package on the machine, and holds back versions published in the last days (`minimumReleaseAge` in `pnpm-workspace.yaml`), which npm cannot.
+
+**Instead.** pnpm only. `tifa new` needs pnpm 10.16 or later on PATH, and without it stops with `npm install -g pnpm`: Tifa never installs it, as it never downloads other programs ([Tifa downloading programs](#tifa-downloading-programs-wrangler-and-a-front-door-of-its-own)). `package.json` names that pnpm in `packageManager`, which pnpm and the CI of the app follow.
+
+**Reopen when** a package manager other than pnpm is what most new apps are blocked by.
+
 ### Telling Windows users to use WSL
 
 **Turned down (2026-11-22).** Docs or commands that need WSL on a developer's machine.

@@ -8,17 +8,11 @@ import (
 
 // A fresh clone has a package.json and no node_modules. The message names the install command.
 func TestCheckInstalledNamesTheInstallCommand(t *testing.T) {
-	for _, tc := range []struct {
-		pnpm bool
-		want string
-	}{{true, "\n\tpnpm install"}, {false, "\n\tnpm install"}} {
-		withPnpm(t, tc.pnpm)
-		root := t.TempDir()
-		writeFile(t, filepath.Join(root, "package.json"), "{}")
-		err := checkInstalled(root)
-		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "not installed") {
-			t.Errorf("pnpm=%v: got %v, want a message ending in %q", tc.pnpm, err, tc.want)
-		}
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "package.json"), "{}")
+	err := checkInstalled(root)
+	if err == nil || !strings.Contains(err.Error(), "\n\tpnpm install") || !strings.Contains(err.Error(), "not installed") {
+		t.Errorf("got %v, want a message ending in pnpm install", err)
 	}
 }
 
@@ -44,7 +38,6 @@ func TestCheckInstalledLeavesOtherAppsAlone(t *testing.T) {
 
 // tifa build and tifa dev stop on the missing packages before they analyze or start anything.
 func TestBuildAndDevStopOnMissingPackages(t *testing.T) {
-	withPnpm(t, true)
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "package.json"), "{}")
 	for name, run := range map[string]func() error{

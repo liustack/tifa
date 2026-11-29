@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -158,5 +159,18 @@ func TestInCI(t *testing.T) {
 		if inCI() != want {
 			t.Errorf("CI=%q: inCI() = %t", value, !want)
 		}
+	}
+}
+
+// Without pnpm on PATH, bringing pins along says how to install it.
+func TestBringAlongNamesHowToInstallPnpm(t *testing.T) {
+	t.Setenv("CI", "")
+	old := lookPath
+	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	t.Cleanup(func() { lookPath = old })
+	dir := existingApp(t, map[string]string{"package.json": appPackageJSON})
+	var out bytes.Buffer
+	if err := bringAlong(dir, &out, &out); err == nil || !strings.Contains(err.Error(), "npm install -g pnpm") {
+		t.Errorf("got %v", err)
 	}
 }

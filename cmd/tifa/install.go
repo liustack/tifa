@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,6 +22,5 @@ func checkInstalled(root string) error {
 	if err != nil || ok {
 		return err
 	}
-	install, _ := packageManager()
-	return fmt.Errorf("the npm packages of this app are not installed (Vite is not in node_modules). Install them and run this again:\n\t%s", install)
+	return errors.New("the npm packages of this app are not installed (Vite is not in node_modules). Install them and run this again:\n\tpnpm install")
 }

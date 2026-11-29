@@ -28,7 +28,7 @@ func goMinor(v string) string {
 
 // planCI returns the workflow for an existing app at root, or nil when the app has a workflow
 // already (ci.yml or any other: a second one would run the checks twice). It never replaces a
-// file. A package manager that the workflow has no steps for gets a note and no file.
+// file.
 func planCI(root string, app newApp, notes []string) (*agentChange, []string, error) {
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(ciPath))); err == nil {
 		return nil, notes, nil
@@ -52,9 +52,6 @@ func planCI(root string, app newApp, notes []string) (*agentChange, []string, er
 		return nil, notes, err
 	default:
 		app.Node = true
-		if app.Run != "pnpm" && app.Run != "npm run" {
-			return nil, append(notes, fmt.Sprintf("no %s: the workflow has steps for pnpm and npm only, so write one for %s", ciPath, strings.Fields(app.Install)[0])), nil
-		}
 		var p struct {
 			PackageManager string `json:"packageManager"`
 		}

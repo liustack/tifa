@@ -24,42 +24,63 @@ import (
 	"github.com/liustack/tifa/internal/config"
 )
 
-// withPnpm makes tifa new find pnpm on PATH, or not.
+// withPnpm makes tifa new find pnpm 10.33.0 on PATH, or no pnpm.
 func withPnpm(t *testing.T, found bool) {
-	old := lookPath
-	lookPath = func(file string) (string, error) {
-		if file == "pnpm" && found {
-			return "/usr/local/bin/pnpm", nil
-		}
-		return "", exec.ErrNotFound
+	version := ""
+	if found {
+		version = "10.33.0"
 	}
-	t.Cleanup(func() { lookPath = old })
+	withPnpmVersion(t, version)
 }
 
-func TestNewUsesPnpmOrNpm(t *testing.T) {
-	for _, tc := range []struct {
-		pnpm          bool
-		install, run  string
-		other, others string
-	}{
-		{true, "\n  pnpm install\n", "pnpm typecheck", "\n  npm install\n", "npm run"},
-		{false, "\n  npm install\n", "npm run typecheck", "\n  pnpm install\n", "pnpm"},
-	} {
-		withPnpm(t, tc.pnpm)
+// withPnpmVersion makes tifa new find that version of pnpm, or none when it is "".
+func withPnpmVersion(t *testing.T, version string) {
+	old := pnpmVersion
+	pnpmVersion = func() (string, error) {
+		if version == "" {
+			return "", errNoPnpm
+		}
+		return version, nil
+	}
+	t.Cleanup(func() { pnpmVersion = old })
+}
+
+// A new app installs with pnpm: the steps and README.md say pnpm, and package.json names the pnpm
+// on PATH in packageManager, so CI and other machines use the same one.
+func TestNewUsesPnpm(t *testing.T) {
+	withPnpm(t, true)
+	dir := filepath.Join(t.TempDir(), "app")
+	out, _, err := run(t, "new", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := readText(t, filepath.Join(dir, "README.md"))
+	if !strings.Contains(out, "\n  pnpm install\n") || strings.Contains(out, " npm install") {
+		t.Errorf("the steps do not say pnpm install:\n%s", out)
+	}
+	if !strings.Contains(readme, "`pnpm typecheck`") || strings.Contains(readme, "`npm ") {
+		t.Errorf("README.md does not say pnpm:\n%s", readme)
+	}
+	var pkg struct {
+		PackageManager string `json:"packageManager"`
+	}
+	if err := json.Unmarshal([]byte(readText(t, filepath.Join(dir, "package.json"))), &pkg); err != nil || pkg.PackageManager != "pnpm@10.33.0" {
+		t.Errorf("packageManager = %q (%v), want pnpm@10.33.0", pkg.PackageManager, err)
+	}
+}
+
+// Without pnpm, or with one too old for minimumReleaseAge, tifa new writes nothing and says how
+// to install pnpm.
+func TestNewNeedsPnpm(t *testing.T) {
+	for version, want := range map[string]string{"": "npm install -g pnpm", "10.15.1": "10.16.0 or later"} {
+		withPnpmVersion(t, version)
 		dir := filepath.Join(t.TempDir(), "app")
-		out, _, err := run(t, "new", dir)
-		if err != nil {
-			t.Fatal(err)
+		_, _, err := run(t, "new", dir)
+		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "npm install -g pnpm") {
+			t.Errorf("pnpm %q: got %v, want an error with %q", version, err, want)
 		}
-		readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(out, tc.install) || strings.Contains(out, tc.other) {
-			t.Errorf("pnpm found %v: the steps do not say %q:\n%s", tc.pnpm, strings.TrimSpace(tc.install), out)
-		}
-		if !strings.Contains(string(readme), tc.run) || strings.Contains(string(readme), tc.others) {
-			t.Errorf("pnpm found %v: README.md does not say %q:\n%s", tc.pnpm, tc.run, readme)
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Errorf("pnpm %q: the folder was made", version)
 		}
 	}
 }
@@ -321,7 +342,7 @@ func TestRootNameClashesMatchTheTemplate(t *testing.T) {
 		return nil
 	}
 	app := func(module, pkg string) newApp {
-		return newApp{Module: module, Package: pkg, Title: pkg, NPM: pkg, Go: "1.27.0", Version: "v0.0.0", Install: "npm install", Run: "npm run", ReactRouter: bundle.TestedReactRouter}
+		return newApp{Module: module, Package: pkg, Title: pkg, NPM: pkg, Go: "1.27.0", Version: "v0.0.0", Pnpm: "10.33.0", ReactRouter: bundle.TestedReactRouter}
 	}
 	// Tidy one app, and give each app below its go.mod and go.sum, which do not depend on the name.
 	base := filepath.Join(t.TempDir(), "base")
@@ -582,7 +603,7 @@ func TestNewTifaYAMLListsEverySetting(t *testing.T) {
 
 // AGENTS.md guides coding agents and links to the docs of tifa, and CLAUDE.md points at it.
 func TestNewWritesAgentNotes(t *testing.T) {
-	withPnpm(t, false)
+	withPnpm(t, true)
 	dir := filepath.Join(t.TempDir(), "app")
 	if _, _, err := run(t, "new", dir); err != nil {
 		t.Fatal(err)
@@ -595,8 +616,8 @@ func TestNewWritesAgentNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(agents), "| `npm install` |") {
-		t.Errorf("AGENTS.md does not use the commands of npm:\n%s", agents)
+	if !strings.Contains(string(agents), "| `pnpm install` |") {
+		t.Errorf("AGENTS.md does not use the commands of pnpm:\n%s", agents)
 	}
 	// One command runs every check, so the notes name no other way to run them.
 	if !strings.Contains(string(agents), "| `go tool tifa check` |") || strings.Contains(string(agents), "typecheck") || strings.Contains(string(agents), "| `go test") {
@@ -792,20 +813,13 @@ func TestNewEmptyWritesTheSkeleton(t *testing.T) {
 // The install step runs the prepare script, which runs go tool tifa gen and writes the types of
 // .tifa/, so the next steps say to open the editor after it: before, the imports of ./route.gen are red.
 func TestNewSaysWhenToOpenTheEditor(t *testing.T) {
-	for _, pnpm := range []bool{true, false} {
-		withPnpm(t, pnpm)
-		out, _, err := run(t, "new", filepath.Join(t.TempDir(), "app"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		install := "pnpm install"
-		if !pnpm {
-			install = "npm install"
-		}
-		note := install + " runs go tool tifa gen"
-		steps, rest, ok := strings.Cut(out, "\n\n"+install+" runs")
-		if !ok || !strings.Contains(steps, "\n  "+install+"\n") || !strings.Contains(rest, "Open the editor after it") {
-			t.Errorf("pnpm %v: the output does not say %q before the editor:\n%s", pnpm, note, out)
-		}
+	withPnpm(t, true)
+	out, _, err := run(t, "new", filepath.Join(t.TempDir(), "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps, rest, ok := strings.Cut(out, "\n\npnpm install runs")
+	if !ok || !strings.Contains(steps, "\n  pnpm install\n") || !strings.Contains(rest, "Open the editor after it") {
+		t.Errorf("the output does not say pnpm install runs go tool tifa gen before the editor:\n%s", out)
 	}
 }

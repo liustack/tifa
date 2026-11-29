@@ -100,27 +100,13 @@ func TestNewWritesTheCIWorkflow(t *testing.T) {
 			if w := job.Steps[1].With; w["go-version"] != goMinorOf(t, dir)+".x" || w["check-latest"] != true || w["go-version-file"] != nil {
 				t.Errorf("setup-go does not install the newest patch of the minor of go.mod: %v", w)
 			}
-			if job.Steps[2].With["version"] != 10 && job.Steps[2].With["version"] != "10" {
-				t.Errorf("pnpm/action-setup needs a version, package.json has no packageManager: %v", job.Steps[2].With)
+			if job.Steps[2].With != nil {
+				t.Errorf("pnpm/action-setup takes the version of packageManager in package.json, and is given another: %v", job.Steps[2].With)
 			}
 			if w := job.Steps[3].With; w["node-version"] != 24 || w["cache"] != "pnpm" {
 				t.Errorf("setup-node: %v", w)
 			}
 		}
-	}
-}
-
-func TestNewWorkflowUsesNpmWithoutPnpm(t *testing.T) {
-	withPnpm(t, false)
-	dir := filepath.Join(t.TempDir(), "app")
-	if _, _, err := run(t, "new", dir); err != nil {
-		t.Fatal(err)
-	}
-	text, ci := readCI(t, dir)
-	got := strings.Join(ciSteps(t, ci), "\n")
-	want := "actions/checkout@v7\nactions/setup-go@v7\nactions/setup-node@v7\nrun: npm ci\nrun: go tool tifa check\nrun: " + govulncheckStep
-	if got != want || strings.Contains(text, "pnpm") {
-		t.Errorf("steps:\n%s\nwant:\n%s\n%s", got, want, text)
 	}
 }
 
@@ -211,18 +197,5 @@ func TestAgentsWorkflowPnpmNeedsAVersionWithoutPackageManager(t *testing.T) {
 	text, _ := readCI(t, dir)
 	if !strings.Contains(text, "version: 10") {
 		t.Errorf("no pnpm version:\n%s", text)
-	}
-}
-
-func TestAgentsWritesNoWorkflowForYarnOrBun(t *testing.T) {
-	for _, lock := range []string{"yarn.lock", "bun.lock"} {
-		dir := existingApp(t, map[string]string{lock: "x", "package.json": `{"name":"shop"}`})
-		out, _, err := run(t, "agents", "--dir", dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(ciPath))); err == nil || !strings.Contains(out, "note: ") {
-			t.Errorf("%s: wrote a workflow or said nothing:\n%s", lock, out)
-		}
 	}
 }

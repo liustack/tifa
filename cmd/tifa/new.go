@@ -9,7 +9,6 @@ import (
 	"go/version"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -42,8 +41,9 @@ type newApp struct {
 	Go      string // the go line of go.mod
 	GoMinor string // the minor of the go line, such as 1.27: CI installs the newest patch of it
 	Version string // the tifa version in go.mod
-	Install string // the command that installs the npm packages: pnpm install or npm install
-	Run     string // the command that runs a package.json script: pnpm or npm run
+	// Pnpm is the version of pnpm in the packageManager of package.json: the one on PATH when tifa
+	// new ran.
+	Pnpm string
 	// ReactRouter is the version of @tanstack/react-router in package.json, the one tifa is
 	// tested with.
 	ReactRouter string
@@ -58,17 +58,6 @@ type newApp struct {
 	PnpmVersion string
 }
 
-// lookPath finds a program on PATH. Tests replace it.
-var lookPath = exec.LookPath
-
-// packageManager returns the commands of pnpm when it is on PATH, and of npm otherwise.
-func packageManager() (install, run string) {
-	if _, err := lookPath("pnpm"); err == nil {
-		return "pnpm install", "pnpm"
-	}
-	return "npm install", "npm run"
-}
-
 func newNewCmd() *cobra.Command {
 	var modulePath string
 	var empty bool
@@ -79,8 +68,9 @@ func newNewCmd() *cobra.Command {
 the database in the root package, the todos domain next to its pages under app/, tests,
 tifa.yaml, notes for coding agents (AGENTS.md) and the Tifa skill in
 .claude/skills/tifa, the same files tifa agents writes. It runs nothing and needs no
-network. The next steps it prints download the Go and npm dependencies, with pnpm when it is on
-PATH and npm otherwise.
+network. The next steps it prints download the Go and npm dependencies. The npm packages install
+with pnpm, which must be on PATH, version ` + pnpmMinimum + ` or later: package.json names it in
+packageManager.
 
 With --empty the app is a skeleton with no todo list: the same root files and the sessions
 table, a root Layout and a home page of one line.`,
@@ -100,8 +90,10 @@ table, a root Layout and a home page of one line.`,
 				return err
 			}
 			app.Empty = empty
-			app.Node, app.PnpmVersion = true, defaultPnpmVersion // package.json of a new app has no packageManager
-			app.Install, app.Run = packageManager()
+			if app.Pnpm, err = checkPnpm(); err != nil {
+				return err
+			}
+			app.Node = true // package.json names pnpm in packageManager, which CI reads
 			if app.Go, err = goDirective(runtime.Version()); err != nil {
 				return err
 			}
@@ -127,8 +119,8 @@ table, a root Layout and a home page of one line.`,
 			if app.Version == "v0.0.0" {
 				fmt.Fprintf(out, "  go mod edit -replace %s=<path to your tifa checkout>\n", tifaModule)
 			}
-			fmt.Fprintf(out, "  go mod tidy\n  %s\n  go tool tifa dev     # http://%s\n", app.Install, config.DefaultAddr)
-			fmt.Fprintf(out, "\n%s runs go tool tifa gen, which writes the types of .tifa/. Open the editor after it: before, the imports of ./route.gen show errors.\n", app.Install)
+			fmt.Fprintf(out, "  go mod tidy\n  pnpm install\n  go tool tifa dev     # http://%s\n", config.DefaultAddr)
+			fmt.Fprintln(out, "\npnpm install runs go tool tifa gen, which writes the types of .tifa/. Open the editor after it: before, the imports of ./route.gen show errors.")
 			return nil
 		},
 	}

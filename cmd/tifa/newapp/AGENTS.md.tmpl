@@ -11,7 +11,7 @@ Before you change code, read the docs that apply. [Docs](#docs) at the end of th
 
 | Command | What it does |
 | --- | --- |
-| `{{.Install}}` | Install the npm packages, then run `go tool tifa gen`. Keep `@tanstack/react-router` at the version in `package.json`: `tifa build` refuses another |
+| `pnpm install` | Install the npm packages, then run `go tool tifa gen`. Keep `@tanstack/react-router` at the version in `package.json`: `tifa build` refuses another |
 | `go mod tidy` | After you add or remove a Go import. Until then `go build` and `go tool tifa` stop with "missing go.sum entry" |
 | `go tool tifa gen` | Write the generated types into `.tifa/`. Run it once after a batch of Go changes, before the TS that uses them. `tifa dev` does it itself |
 | `go tool tifa dev --background` | Start the dev server detached (plain `tifa dev` holds the terminal) and return once it answers at http://127.0.0.1:9527. Then `go tool tifa dev status`, `logs` and `stop`. Stop it when you finish |

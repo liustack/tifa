@@ -2,7 +2,7 @@
 summary: '升级 Tifa，并让 agent 读的文件保持最新：`tifa upgrade`、`tifa agents`、AGENTS.md 里由 Tifa 管理的那一块、`tifa docs`'
 audience: app
 order: 9
-translatedFrom: 33f4fb744117
+translatedFrom: 08e6da3b3956
 read_when:
   - '修改 `tifa upgrade`，或者把应用升级到更新的 Tifa'
   - '修改 `tifa docs` 或 `tifa new` 写出的 `AGENTS.md`，或者其中由 Tifa 管理的那一块'
@@ -23,7 +23,7 @@ go tool tifa upgrade [version] [--dir app-root]
 
 1. `go get -tool github.com/liustack/tifa/cmd/tifa@<version>`，然后 `go mod tidy`。
 2. 命令把剩下的事交给新的 Tifa，即 `go tool tifa upgrade --after <old version>`。旧的二进制不做这些，因为只有新的 Tifa 才知道它固定了哪些版本，以及它的 skill 写了什么。
-3. `tifa new` 用精确版本写出的那些包（`react`、`react-dom`、`@tanstack/react-router`、`vite`，以及它的 `package.json` 里的其他包），当应用把它们列成更旧的精确版本时，会被设成新 Tifa 的版本。其他每个包、其他每个键和文件的排版都保持原样。比固定版本更新的包会保留，并带一行类似 `react 19.4.0 is newer than the 19.3.0 Tifa is tested with, left as it is` 的提示。写成 `^19.2.0`、`~19.2.0`、范围、标签或 `workspace:` 的版本从不去猜：它会保留，并带一行说明。例外是 `@tanstack/react-router`，`tifa build` 只接受它恰好是固定的那个版本（见[应用的 tsconfig 和 Vite 配置](../reference/generated-files.zh-CN.md#the-apps-tsconfig-and-vite-config)）：它的精确版本，不管更旧还是更新，都会被设成固定的版本，写成范围的则保留，并带一行要你手动设置的提示。然后运行安装命令，`pnpm install` 或你的锁文件对应的那个命令。
+3. `tifa new` 用精确版本写出的那些包（`react`、`react-dom`、`@tanstack/react-router`、`vite`，以及它的 `package.json` 里的其他包），当应用把它们列成更旧的精确版本时，会被设成新 Tifa 的版本。其他每个包、其他每个键和文件的排版都保持原样。比固定版本更新的包会保留，并带一行类似 `react 19.4.0 is newer than the 19.3.0 Tifa is tested with, left as it is` 的提示。写成 `^19.2.0`、`~19.2.0`、范围、标签或 `workspace:` 的版本从不去猜：它会保留，并带一行说明。例外是 `@tanstack/react-router`，`tifa build` 只接受它恰好是固定的那个版本（见[应用的 tsconfig 和 Vite 配置](../reference/generated-files.zh-CN.md#the-apps-tsconfig-and-vite-config)）：它的精确版本，不管更旧还是更新，都会被设成固定的版本，写成范围的则保留，并带一行要你手动设置的提示。然后运行 `pnpm install`。
 4. skill 和 `AGENTS.md` 里由 Tifa 管理的部分会重新写出，和 [`tifa agents`](#tifa-agents) 做的一样。
 5. 它会打印你旧版本之后、直到新版本为止的每个 [CHANGELOG.md](../../CHANGELOG.md) 条目里的每条 `Upgrading:` 说明，每条都带着它的版本。这些是需要你动手做的步骤：这个命令从不修改你的 Go 或 TypeScript 代码。
 6. 运行 `tifa check`，它的结果就是 `tifa upgrade` 的结果。
@@ -70,7 +70,7 @@ tifa agents [--dir app-root] [--check] [--skills-dir .claude/skills/tifa]
 
 - Tifa skill，在 `.claude/skills/tifa/` 里：`SKILL.md` 和它的 `references/`。它们是 Tifa 仓库里 [`skills/tifa`](../../skills/tifa) 的文件，命令把它们带在自己里面，并多加了一行，说明是哪个 Tifa 写的这个文件，以及升级之后要再运行 `go tool tifa agents`。它里面的链接指向已安装版本的文档（`docs/testing-apps.md#testing`，在 `go tool tifa docs` 打印的文件夹里），而不是 GitHub。
 - `AGENTS.md` 里标记行之间的部分（见 [AGENTS.md 里由 Tifa 管理的部分](#the-managed-block-of-agentsmd)）。
-- `.github/workflows/ci.yml`，即 `tifa new` 写出的工作流，但只在应用没有 `.github/workflows/ci.yml` 也没有其他工作流文件时才写。它只写一次，从不替换，`--check` 也不要求它。用 yarn 或 bun 的应用会得到一条提示，因为这个工作流只有 pnpm 和 npm 的步骤。
+- `.github/workflows/ci.yml`，即 `tifa new` 写出的工作流，但只在应用没有 `.github/workflows/ci.yml` 也没有其他工作流文件时才写。它只写一次，从不替换，`--check` 也不要求它。
 
 `tifa new` 运行的是同一份代码，所以新应用两者都有。`go tool tifa upgrade` 在移动应用之后会运行它。要在不升级的情况下把两者都更新到你手头的版本，请运行 `go tool tifa agents`。当它们过期，并且应用里有其中之一时，`tifa dev` 和 `tifa check` 会自己重新写入它们（在 CI 里则会失败，见[升级 Tifa](#upgrading-tifa)），对两者都没有的应用则不去动它。`tifa build` 不碰它们。
 
@@ -88,7 +88,7 @@ AGENTS.md and .claude/skills/tifa are up to date (Tifa v0.0.11)
 - `--check` 不改变任何东西。它会点出每个已过期的文件并以状态 1 退出，这样 CI 任务可以据此失败。两者都是最新时以 0 退出。
 - `--skills-dir` 是 skill 所在的文件夹，相对于应用根目录，用于从别处读取 skill 的 agent。
 - 每个文件那一行里的版本，是命令构建时所用的版本：`Tifa v0.0.11`，在检出目录里构建或来自被替换模块的命令则是 `a development build of Tifa`。
-- 它会从应用里读取这些说明要填入的值。模块路径来自 `go.mod`。根包是根目录里的 Go 文件声明的那个包，没有时，由模块路径决定，方式和 `tifa new` 一样。安装命令来自锁文件（`pnpm-lock.yaml`、`package-lock.json`、`yarn.lock`、`bun.lock`）。没有锁文件时，它保留 AGENTS.md 里已有的命令，没有 AGENTS.md 时，则像 `tifa new` 一样选择。这些猜测在命令写入时，每一个都会打印成一行 `note:`。
+- 它会从应用里读取这些说明要填入的值。模块路径来自 `go.mod`。根包是根目录里的 Go 文件声明的那个包，没有时，由模块路径决定，方式和 `tifa new` 一样。需要猜的时候，它会打印一行 `note:`。
 - 它不写 `CLAUDE.md`，`tifa new` 写的 `CLAUDE.md` 里有一行 `@AGENTS.md`。当应用没有它时，它会说明 Claude Code 读取的是 `CLAUDE.md`。
 
 ### AGENTS.md 里由 Tifa 管理的部分 {#the-managed-block-of-agentsmd}

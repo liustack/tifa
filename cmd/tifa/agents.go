@@ -10,7 +10,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -43,9 +42,8 @@ its references) and refreshes the part of AGENTS.md between the lines <!-- tifa:
 the markers is left alone. With no AGENTS.md it writes one. With an AGENTS.md that has no markers
 it appends the block at the end and says so.
 
-The module path, the name of the root package and the install command that the notes name are read
-from the app: go.mod, the Go files of the root and the lock file. Anything it had to guess is
-printed.
+The module path and the name of the root package that the notes name are read from the app: go.mod
+and the Go files of the root. Anything it had to guess is printed.
 
 Run it again after you upgrade tifa. A file in the skill folder that tifa wrote is overwritten,
 edits included, and one that an older tifa wrote and this one no longer has is removed. A file
@@ -218,7 +216,6 @@ func existingAppValues(root string) (app newApp, notes []string, err error) {
 	} else {
 		notes = append(notes, fmt.Sprintf("the root has no Go file, so the root package is %s, from the module path %s", app.Package, app.Module))
 	}
-	app.Install, app.Run, notes = installCommand(root, notes)
 	info, _ := debug.ReadBuildInfo()
 	app.Written = writtenBy(info)
 	return app, notes, nil
@@ -237,35 +234,6 @@ func rootPackageName(root string) string {
 		}
 	}
 	return ""
-}
-
-// installRowRE finds the install command in the first row of the command table of the block.
-var installRowRE = regexp.MustCompile("(?m)^\\| `(pnpm|npm|yarn|bun) install` \\|")
-
-var runOf = map[string]string{"pnpm": "pnpm", "npm": "npm run", "yarn": "yarn", "bun": "bun run"}
-
-// installCommand finds the package manager of the app from its lock file. With none, it keeps the
-// command that the managed block of AGENTS.md already names, so a CI machine with another PATH does
-// not see a change, and otherwise uses the one tifa new would pick. Either is a guess and gets a note.
-func installCommand(root string, notes []string) (install, run string, _ []string) {
-	for _, lock := range []struct{ file, install, run string }{
-		{"pnpm-lock.yaml", "pnpm install", "pnpm"},
-		{"package-lock.json", "npm install", "npm run"},
-		{"yarn.lock", "yarn install", "yarn"},
-		{"bun.lock", "bun install", "bun run"},
-		{"bun.lockb", "bun install", "bun run"},
-	} {
-		if _, err := os.Stat(filepath.Join(root, lock.file)); err == nil {
-			return lock.install, lock.run, notes
-		}
-	}
-	if text, err := os.ReadFile(filepath.Join(root, "AGENTS.md")); err == nil {
-		if m := installRowRE.FindStringSubmatch(string(text)); m != nil {
-			return m[1] + " install", runOf[m[1]], append(notes, fmt.Sprintf("no lock file, so the install command stays as AGENTS.md has it: %s install", m[1]))
-		}
-	}
-	install, run = packageManager()
-	return install, run, append(notes, fmt.Sprintf("no lock file, so the install command in the notes is %s, the one tifa new picks", install))
 }
 
 // notesBlock renders the managed block of AGENTS.md for app, markers included, without a final

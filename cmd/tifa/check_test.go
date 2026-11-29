@@ -170,7 +170,7 @@ func TestCheckStopsAtConventionViolations(t *testing.T) {
 // app that lacks it what to run.
 func TestCheckNeedsTheAppsTypeScript(t *testing.T) {
 	err := typeCheck(t.Context(), t.TempDir(), nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "typescript is not installed, run the install of your package manager in the app root") {
+	if err == nil || !strings.Contains(err.Error(), "typescript is not installed, run pnpm install in the app root") {
 		t.Errorf("typeCheck without node_modules: %v", err)
 	}
 }

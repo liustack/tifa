@@ -2,7 +2,7 @@
 summary: '在 Fly.io、Railway、Render、Kubernetes 等平台上把 Tifa 应用当容器运行：镜像、端口、健康检查、发布前迁移、SQLite 还是 Postgres，以及哪些平台跑不了'
 audience: app
 order: 24
-translatedFrom: 155ccc1e9019
+translatedFrom: a7260de576fa
 read_when:
   - '把 Tifa 应用打进容器镜像，或者用 Fly.io、Railway、Render 等容器平台自己的工具部署它'
   - '平台说没有东西在监听它的端口，或者部署后上线的端口不对'
@@ -56,7 +56,7 @@ node_modules
 .env
 ```
 
-- `pnpm install --ignore-scripts` 跳过 `prepare` 脚本，`tifa new` 写的 CI 也是这样：`tifa build` 自己会写 `.tifa/`。用 npm 的应用改成运行 `npm ci --ignore-scripts`，并复制 `package-lock.json`。
+- `pnpm install --ignore-scripts` 跳过 `prepare` 脚本，`tifa new` 写的 CI 也是这样：`tifa build` 自己会写 `.tifa/`。
 - `go tool tifa build` 运行[构建程序](build.zh-CN.md#tifa-build)里说的 Go 和 Node 步骤，写出一个文件。请在运行它的系统上构建镜像，或者用 `docker buildx --platform`。在 ARM Mac 上不带 `--platform` 为 x86 平台构建，得到的镜像启动不了。
 - 程序是静态的（`CGO_ENABLED=0`），所以 distroless 镜像就够了。`distroless/static` 带着程序对外发 HTTPS 请求所需的 CA 证书，还有编号 65532 的用户 `nonroot`。`FROM scratch` 也行，只要你自己从构建阶段复制 `/etc/ssl/certs/ca-certificates.crt`。
 - `HOST=0.0.0.0` 让程序监听所有网卡，因为默认的 `127.0.0.1` 从容器外面连不上。为什么这里不用 `SERVER_ADDR`，见[端口](#the-port)。

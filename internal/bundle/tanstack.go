@@ -87,7 +87,7 @@ func findPackage(dir, name string) (string, string, error) {
 type notInstalledError struct{ name string }
 
 func (e notInstalledError) Error() string {
-	return fmt.Sprintf("%s is not installed, run the install of your package manager in the app root", e.name)
+	return fmt.Sprintf("%s is not installed, run pnpm install in the app root", e.name)
 }
 
 // ViteInstalled reports whether Vite resolves from the app at root, in its node_modules or in one

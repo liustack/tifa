@@ -58,11 +58,9 @@ func bringPins(root string, out, errOut io.Writer) error {
 	for _, c := range changes {
 		fmt.Fprintf(out, "package.json: %s %s -> %s, the version this Tifa is tested with\n", c.Name, c.From, c.To)
 	}
-	install, _, _ := installCommand(root, nil)
-	fmt.Fprintf(out, "==> %s\n", install)
-	fields := strings.Fields(install)
-	if err := runIn(root, out, errOut, nil, fields[0], fields[1:]...); err != nil {
-		return fmt.Errorf("%s failed after package.json was set to the versions of this Tifa: %w", install, err)
+	fmt.Fprintln(out, "==> pnpm install")
+	if err := runPnpm(root, out, errOut, "install"); err != nil {
+		return fmt.Errorf("package.json is set to the versions of this Tifa, and %w", err)
 	}
 	return nil
 }
