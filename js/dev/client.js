@@ -99,6 +99,9 @@
   // errors no one caught arrive as window "error" and "unhandledrejection" events. They show in
   // a small panel in a corner that leaves the page usable, apart from the overlay of a build
   // error, which covers it and stays on top.
+  // A script, style, image or connection the Content-Security-Policy blocks arrives as a
+  // "securitypolicyviolation" event. It is kept the same way, as kind "csp", so an agent that
+  // reads `tifa errors` sees what the policy refused.
   const maxBrowserErrors = 20;
   const browserErrors = []; // oldest first: {key, kind, title, text, count}
   let errorPanel = null;
@@ -106,6 +109,8 @@
   function browserTitle(kind, message) {
     if (kind === "recoverable") return /hydrat/i.test(message) ? "Hydration mismatch" : "Recoverable error";
     if (kind === "rejection") return "Unhandled rejection";
+    if (kind === "csp") return "Blocked by Content-Security-Policy";
+    if (kind === "csp-report") return "Content-Security-Policy would block";
     return "Uncaught error";
   }
 
@@ -115,7 +120,7 @@
     let text = stack.includes(message) ? stack : message + (stack ? "\n" + stack : "");
     if (componentStack) text += "\n\nComponent stack:" + componentStack;
     const title = browserTitle(kind, message);
-    sendBrowserError({ kind, title, message, stack, text });
+    sendBrowserError({ kind: kind === "csp-report" ? "csp" : kind, title, message, stack, text });
     const key = kind + "\n" + message + "\n" + stack;
     const seen = browserErrors.find((entry) => entry.key === key);
     if (seen) {
@@ -251,6 +256,18 @@
     const reason = event.reason;
     if (reason instanceof Error) noteBrowserError("rejection", reason.message, reason.stack);
     else noteBrowserError("rejection", typeof reason === "string" ? reason : JSON.stringify(reason) ?? String(reason), "");
+  });
+
+  addEventListener("securitypolicyviolation", (event) => {
+    const what = event.blockedURI || event.effectiveDirective;
+    const where = event.sourceFile ? "\n    at " + event.sourceFile + ":" + event.lineNumber + ":" + event.columnNumber : "";
+    const sample = event.sample ? "\n    " + event.sample : "";
+    const reportOnly = event.disposition === "report";
+    noteBrowserError(
+      reportOnly ? "csp-report" : "csp",
+      (reportOnly ? "Would refuse " : "Refused ") + what + ", which the directive " + event.violatedDirective + " does not allow" + where + sample,
+      "",
+    );
   });
 
   if (window.__tifaDevPageError) showPageError();

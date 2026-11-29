@@ -225,6 +225,19 @@ const report = (fire, message, stack = '', kind = 'uncaught') => fire('tifa:brow
   check(sent.length === 2, `${sent.length} reports`)
 }
 
+{
+  // A blocked script, style or connection is reported as kind csp, the one of a report-only
+  // policy under its own title, and shows in the panel.
+  const { html, fire, sent } = boot()
+  fire('securitypolicyviolation', { blockedURI: 'https://evil.example/x.js', effectiveDirective: 'script-src-elem', violatedDirective: 'script-src-elem', disposition: 'enforce', sourceFile: 'http://127.0.0.1:9527/orders', lineNumber: 4, columnNumber: 9, sample: '' })
+  fire('securitypolicyviolation', { blockedURI: 'inline', effectiveDirective: 'script-src', violatedDirective: 'script-src', disposition: 'report', sourceFile: '', sample: 'alert(1)' })
+  check(sent.length === 2, `${sent.length} csp reports sent`)
+  const [a, b] = sent.map((r) => JSON.parse(r.init.body))
+  check(a.kind === 'csp' && a.title === 'Blocked by Content-Security-Policy' && a.message.includes('https://evil.example/x.js') && a.message.includes('script-src-elem') && a.message.includes('/orders:4:9'), `enforced ${JSON.stringify(a)}`)
+  check(b.kind === 'csp' && b.title === 'Content-Security-Policy would block' && b.message.includes('alert(1)'), `report-only ${JSON.stringify(b)}`)
+  check(entries(html).length === 2, `${entries(html).length} entries`)
+}
+
 if (failures.length > 0) {
   console.error(failures.join('\n'))
   process.exit(1)

@@ -781,17 +781,20 @@ func TestSessionSettingErrors(t *testing.T) {
 	}
 }
 
-// server.csp is off unless a source turns it on, and server.csp_policy holds the policy that
+// server.csp is base unless a source says another, and server.csp_policy holds the policy that
 // only limits scripts. Both are runtime settings, read like the others.
 func TestCSPSettings(t *testing.T) {
 	d := Default().Server
-	if d.CSP != "off" || d.CSPPolicy != DefaultCSPPolicy {
+	if d.CSP != "base" || d.CSPPolicy != DefaultCSPPolicy {
 		t.Fatalf("defaults: csp %q, policy %q", d.CSP, d.CSPPolicy)
 	}
 	if DefaultCSPPolicy != "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'" {
 		t.Fatalf("default policy %q", DefaultCSPPolicy)
 	}
-	for _, mode := range []string{"on", "report-only", "off"} {
+	if BaseCSPPolicy != "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" {
+		t.Fatalf("base policy %q", BaseCSPPolicy)
+	}
+	for _, mode := range []string{"base", "on", "report-only", "off"} {
 		c, err := load(t, nil, []string{"SERVER_CSP=" + mode}, "", "")
 		if err != nil || c.Server.CSP != mode {
 			t.Errorf("%s: %q, %v", mode, c.Server.CSP, err)
@@ -825,6 +828,7 @@ func TestBadCSPValues(t *testing.T) {
 		{"SERVER_CSP=yes", "write on"},
 		{"SERVER_CSP=On", "write on"},
 		{"SERVER_CSP=report", "report-only"},
+		{"SERVER_CSP=strict", "base, on, report-only or off"},
 		{"SERVER_CSP_POLICY=", "server.csp to off"},
 		{"SERVER_CSP_POLICY= ; ", "server.csp to off"},
 		{"SERVER_CSP_POLICY=script-src 'self', object-src 'none'", "comma"},

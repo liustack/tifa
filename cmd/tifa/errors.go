@@ -33,7 +33,7 @@ func newErrorsCmd() *cobra.Command {
 		Long: `errors asks the tifa dev that runs in the application for the errors since its last build
 started: a build that failed or an app that did not start or stopped, the unexpected errors of
 requests, the errors of the browser that its pages reported (hydration mismatches, uncaught
-errors, unhandled rejections) and pages whose two renders differ. Run it after changing code and
+errors, unhandled rejections, what the Content-Security-Policy blocked) and pages whose two renders differ. Run it after changing code and
 after opening or reloading the pages you changed. During a build it waits for the build to end.
 
 The warnings of the last build are listed after the errors. They do not change the exit status.

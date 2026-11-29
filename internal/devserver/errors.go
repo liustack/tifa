@@ -117,7 +117,7 @@ func (d *dev) takeBrowserError(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch e.Kind {
-	case "recoverable", "uncaught", "rejection":
+	case "recoverable", "uncaught", "rejection", "csp":
 	default:
 		http.Error(w, fmt.Sprintf("unknown kind %q", e.Kind), http.StatusBadRequest)
 		return

@@ -9,11 +9,6 @@ import (
 	"github.com/liustack/tifa/internal/ssr"
 )
 
-// frameAncestors is the policy every answer carries by default: only pages of the same origin may
-// show it in a frame, which stops another site from showing it under its own buttons
-// (clickjacking). It changes nothing a page loads.
-const frameAncestors = "frame-ancestors 'self'"
-
 // The headers of a Content-Security-Policy: the one browsers enforce, and the one they only report.
 const (
 	cspHeader       = "Content-Security-Policy"
@@ -27,14 +22,19 @@ const (
 //     runs as one
 //   - Referrer-Policy: other sites get only the origin, never the path and query, which may hold
 //     a token. It is what current browsers do anyway, said for those that do not.
-//   - frameAncestors, which server.csp on replaces with server.csp_policy
+//   - config.BaseCSPPolicy, which server.csp on replaces with server.csp_policy, and which
+//     server.csp off leaves out. It stops other sites from showing a page in a frame
+//     (clickjacking), and changes nothing a page loads.
 //
 // With server.csp the policy goes out as the header of policyHeader, which the documents tifa
 // writes replace with the policy and their hashes (setPagePolicy).
 func (s *server) setDefaultHeaders(h http.Header) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-	h.Set(cspHeader, frameAncestors)
+	switch s.cfg.CSP {
+	case "base", "report-only":
+		h.Set(cspHeader, config.BaseCSPPolicy)
+	}
 	if name := s.policyHeader(); name != "" {
 		h.Set(name, s.cfg.CSPPolicy)
 	}

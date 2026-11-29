@@ -20,14 +20,14 @@ Every answer of the program carries three headers, pages, JSON, errors and publi
 | --- | --- | --- |
 | `X-Content-Type-Options` | `nosniff` | The browser takes the `Content-Type` as it is, so a file that is no script never runs as one |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | A link to another site tells it the origin, not the path and query, which may hold a token. Current browsers do this anyway |
-| `Content-Security-Policy` | `frame-ancestors 'self'` | Only pages of the same origin may show a page in a frame, so another site cannot show it under its own buttons |
+| `Content-Security-Policy` | `object-src 'none'; base-uri 'self'; frame-ancestors 'self'` | No plug-in content, no `<base>` that sends relative URLs to another site, and only pages of the same origin may show a page in a frame, so another site cannot show it under its own buttons. It limits no script, style, image or connection |
 
 They are set before `OnRequest`, so change or remove them there for the paths that need something else, such as pages a partner shows in a frame. Static files do not pass through `OnRequest` and always carry them.
 
 ```go
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 	if strings.HasPrefix(c.Request().URL.Path, "/embed/") {
-		c.SetHeader("Content-Security-Policy", "frame-ancestors https://partner.example")
+		c.SetHeader("Content-Security-Policy", "object-src 'none'; base-uri 'self'; frame-ancestors https://partner.example")
 	}
 	return next(c)
 }
@@ -37,9 +37,20 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 
 ### Content-Security-Policy
 
-A Content-Security-Policy tells the browser which scripts may run. With one that allows only the files of the site, a script that gets into a page through data, such as a comment that carries `<script>`, does not run. Turn it on with `server.csp: on`, or try it first with `server.csp: report-only`, which only reports what it would block in the browser console (and to the address of `report-uri` or `report-to`, when the policy has one).
+A Content-Security-Policy tells the browser what a page may do. `server.csp` picks one of four:
 
-The default policy, `server.csp_policy`, is `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`:
+| Value | What every answer carries |
+| --- | --- |
+| `base` (default) | `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`. It limits no script, style, image or connection, so no page breaks |
+| `on` | `server.csp_policy`, with the hashes of Tifa's inline scripts added on pages (below) |
+| `report-only` | The `base` policy, and `server.csp_policy` as `Content-Security-Policy-Report-Only`, which only reports what it would block |
+| `off` | No Content-Security-Policy from Tifa. Use it when a proxy or your own `OnRequest` sets the header |
+
+With a policy that allows only the files of the site (`on`), a script that gets into a page through data, such as a comment that carries `<script>`, does not run. Try it first with `report-only`: the browser console shows what it would block (and the address of `report-uri` or `report-to` gets it, when the policy has one). Under `tifa dev` a page also reports what a policy blocks to `tifa errors`.
+
+Pages that other sites show in a frame need their own `frame-ancestors`: set the header in `OnRequest` as above, or set `server.csp: off` and send your own.
+
+The default of `server.csp_policy` is `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`:
 
 - scripts load only from the site itself, and an inline script runs only when the policy lists its hash
 - no plugins (`<object>`, `<embed>`), and no `<base>` that sends relative URLs elsewhere

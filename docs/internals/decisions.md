@@ -901,6 +901,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Why not.** Each key is also an environment variable and a flag, and with underscores the three match word for word: `server.body_limit`, `SERVER_BODY_LIMIT`, `--server-body-limit`. camelCase would need a guess at where a word ends, as in `tlsCA`. Hyphens would map as well and bring nothing new. Docker Compose, Prometheus and fly.toml use underscores, Kubernetes and Hugo camelCase, GitHub Actions hyphens, so there is no standard to follow.
 
+### A Content-Security-Policy that limits scripts by default
+
+**Turned down (2026-11-30).** Sending `script-src 'self'` and the hashes of Tifa's inline scripts on every answer unless an app turns it off.
+
+**Why not.** No major framework does. Rails, Django and Next.js ship the tools for a policy (an initializer, middleware, nonces) and leave it off, and SvelteKit has `kit.csp`, off until an app sets it. A strict script policy breaks apps that add an analytics tag, a payment widget or a script from a CDN, and the breakage shows only in the browser. Phoenix 1.8 sends `base-uri 'self'; frame-ancestors 'self'` and nothing that limits scripts, which is the part of a policy that cannot break a page.
+
+**Instead.** `server.csp` is `base` by default: every answer carries `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`. `on` is the script policy with the hashes, `report-only` sends the script policy as a report next to the base policy, and `off` sends none: [Content-Security-Policy](../build-and-deploy/headers-and-origins.md#content-security-policy). Under `tifa dev`, what a policy blocks goes to `tifa errors`, so an agent that turns `on` sees the script it broke. Links: [Phoenix 1.8 changelog](https://phoenix.hexdocs.pm/changelog.html), [Django](https://docs.djangoproject.com/en/6.0/howto/csp/), [Next.js](https://nextjs.org/docs/app/guides/content-security-policy).
+
+**Reopen when** Rails, Django, Next.js or SvelteKit send a script policy with no setting, or a way to turn it on without breaking third-party scripts appears (such as a nonce Tifa can hand to apps).
+
 ## Languages
 
 ### Choosing the language from the request

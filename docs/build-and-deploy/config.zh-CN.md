@@ -2,7 +2,7 @@
 summary: '应用的设置从哪里来：tifa.yaml、参数、环境变量、.env、PORT、应用的选项、值的格式、配置错误'
 audience: app
 order: 17
-translatedFrom: ea302b7f84df
+translatedFrom: f1c0811b9a83
 read_when:
   - '用 tifa.String 之类的函数定义应用的选项，或者在 OnStart 里读取它'
   - '浏览器需要一个只有程序运行时才知道的值（比如公钥或 API 基础地址），而 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -144,7 +144,7 @@ var (
 - `build.skip_tanstack_check`、`build.debug_info`、`build.i18next_cache` 和 `server.compress` 是 `true` 或 `false`，在文件里不加引号。单独的参数就是 `true`，只有跟在 `=` 后面才取别的值：`--server-compress=false`。它从不取后面的那个词。
 - `server.trusted_origins` 和 `server.cross_site_paths` 是用逗号分隔的列表，里面没有括号或引号，可以为空。更高的来源可以清空更低的来源设置的内容：`SERVER_TRUSTED_ORIGINS=` 会清掉项目文件里的 origin。origin 需要 `http` 或 `https`、一个主机，没有路径、查询或用户名，不合格的会失败，并说明哪里不对。`http.ServeMux` 拒绝的模式，或者和列表里另一个冲突的模式，也会失败。
 - `server.tls_domains` 是用逗号分隔的主机名列表，不带协议、端口或路径。每个都需要有一个点。`server.tls_ca` 是 `https` URL。`server.http_addr` 是带端口的地址，比如 `:80` 或 `0.0.0.0:80`，或者小写的 `off`。读起来像开关的词，比如 `OFF`、`false` 或 `none`，会失败，并说明该写什么。
-- `server.csp` 是小写的 `off`、`on` 或 `report-only`。`true`、`false`、`yes` 之类会失败，并说明该写什么。`server.csp_policy` 不能为空：不想发策略，就把 `server.csp` 设为 `off`。
+- `server.csp` 是小写的 `base`、`on`、`report-only` 或 `off`。`true`、`false`、`yes` 之类会失败，并说明该写什么。`server.csp_policy` 不能为空：不想发策略，就把 `server.csp` 设为 `off`。
 - `server.tls_domains`、`server.tls_email`、`server.tls_cache`、`server.tls_cert` 和 `server.tls_key` 可以为空，这会关掉更低的来源设置的内容：`SERVER_TLS_DOMAINS=` 加 `--server-tls-cert`，就会在项目文件要求 Let's Encrypt 的地方提供你自己的证书。
 
 ## 错误 {#errors}

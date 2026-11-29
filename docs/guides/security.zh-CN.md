@@ -2,7 +2,7 @@
 summary: 'Tifa 默认替你防住了什么（跨站写入、会话 cookie、上限、响应头），以及你必须自己做的事'
 audience: app
 order: 12
-translatedFrom: 369d8219390a
+translatedFrom: 9280175c3fce
 read_when:
   - '准备上线，想知道 Tifa 已经防了什么、还有什么留给你'
   - '检查一个应用，或者 coding agent 写的代码，看有没有安全漏洞'
@@ -38,7 +38,7 @@ Tifa 默认打开的，是它不用懂你的业务就能做的检查，其余的
 | --- | --- |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
-| `Content-Security-Policy` | `frame-ancestors 'self'`，所以别的站点不能把页面放进框架里显示 |
+| `Content-Security-Policy` | `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`，所以别的站点不能把页面放进框架里显示 |
 
 页面、JSON、错误和静态文件都带着它们。它们在 `OnRequest` 之前设置，所以 `OnRequest` 可以为某个路径改掉，比如合作方要在框架里显示的页面。详见[安全响应头](../build-and-deploy/headers-and-origins.zh-CN.md#security-headers)。
 
@@ -76,7 +76,7 @@ Tifa 存会话。它不认识你的用户、角色和所有者。访问检查写
 
 ### 打开 Content-Security-Policy {#turn-on-a-content-security-policy}
 
-设置 `server.csp: on` 后，脚本只从你自己的站点加载，经由数据混进页面的脚本不会运行。它默认关闭。可以先用 `server.csp: report-only` 试一试。Tifa 会把自己内联脚本的哈希加进每个页面的策略里。策略里不要写 `'strict-dynamic'`，否则页面不会激活。详见 [Content-Security-Policy](../build-and-deploy/headers-and-origins.zh-CN.md#content-security-policy)。
+每个响应已经带着一个不限制脚本、但能拦住别的站点嵌入框架的基础策略。设置 `server.csp: on` 后，脚本只从你自己的站点加载，经由数据混进页面的脚本不会运行。可以先用 `server.csp: report-only` 试一试。Tifa 会把自己内联脚本的哈希加进每个页面的策略里。策略里不要写 `'strict-dynamic'`，否则页面不会激活。详见 [Content-Security-Policy](../build-and-deploy/headers-and-origins.zh-CN.md#content-security-policy)。
 
 ### 别让密钥出现在 `Load` 的返回值里 {#keep-secrets-out-of-what-load-returns}
 

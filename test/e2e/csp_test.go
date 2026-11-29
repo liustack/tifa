@@ -164,3 +164,42 @@ func TestDevUnderCSP(t *testing.T) {
 	expectPagesInBrowser(t, "tifa-e2e-csp-dev", d.base, "/", "/hostile", "/article/read")
 	expectNoErrors(t, dir, "after the pages under CSP")
 }
+
+// tifa dev with the default server.csp: every page carries the base policy, the pages hydrate with
+// Vite's client and the error overlay running, and nothing is reported.
+func TestDevUnderBaseCSP(t *testing.T) {
+	skipUnlessEnabled(t)
+	t.Setenv("SERVER_CSP", "base")
+	dir := devApp(t)
+	d := startDev(t, dir)
+	d.waitLog(t, 0, ready)
+	d.waitStatus(t, func(st devStatus) bool { return st.Version != "" && st.Error == "" })
+	for _, path := range []string{"/", "/hostile", "/article/read"} {
+		if _, header, _ := get(t, d.base+path); header.Get("Content-Security-Policy") != "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" {
+			t.Errorf("%s: Content-Security-Policy %q", path, header.Get("Content-Security-Policy"))
+		}
+	}
+	expectPagesInBrowser(t, "tifa-csp-base-dev", d.base, "/", "/hostile", "/article/read")
+	expectNoErrors(t, dir, "after the pages under the base policy")
+}
+
+// With a policy that limits scripts, a script of another site that a page adds is blocked, and
+// tifa dev hands that to `tifa errors`.
+func TestDevReportsBlockedScript(t *testing.T) {
+	skipUnlessEnabled(t)
+	if _, err := exec.LookPath("playwright-cli"); err != nil {
+		t.Skip("playwright-cli is not installed")
+	}
+	t.Setenv("SERVER_CSP", "on")
+	dir := devApp(t)
+	d := startDev(t, dir)
+	d.waitLog(t, 0, ready)
+	d.waitStatus(t, func(st devStatus) bool { return st.Version != "" && st.Error == "" })
+	pw, _ := openBrowser(t, "tifa-csp-blocked")
+	pw("open", d.base+"/")
+	pw("eval", `() => { const s = document.createElement("script"); s.src = "https://scripts.example.invalid/x.js"; document.head.appendChild(s); return true }`)
+	waitFor(t, "the blocked script in tifa errors", func() bool {
+		_, out := tifaErrors(t, dir, false)
+		return strings.Contains(out, "Blocked by Content-Security-Policy in the browser") && strings.Contains(out, "scripts.example.invalid")
+	})
+}

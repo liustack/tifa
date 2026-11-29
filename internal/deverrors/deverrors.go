@@ -71,7 +71,8 @@ type Render struct {
 
 // Browser is an error of the browser as the panel of the page shows it. Kind is "recoverable"
 // (a hydration mismatch or another error React recovered from, Title says which), "uncaught" or
-// "rejection". URL is the page that reported it first.
+// "rejection", or "csp" for something the Content-Security-Policy blocked (Title tells an
+// enforced policy from a report-only one). URL is the page that reported it first.
 type Browser struct {
 	Kind  string `json:"kind"`
 	Title string `json:"title"`

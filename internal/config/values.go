@@ -287,13 +287,13 @@ func (v httpAddrValue) Set(s string) error {
 func (v httpAddrValue) String() string { return *v.p }
 func (v httpAddrValue) kind() string   { return "string" }
 
-// cspValue is server.csp: off, on or report-only. Words that read as a switch fail with what
+// cspValue is server.csp: base, on, report-only or off. Words that read as a switch fail with what
 // to write.
 type cspValue struct{ p *string }
 
 func (v cspValue) Set(s string) error {
 	switch s {
-	case "off", "on", "report-only":
+	case "base", "off", "on", "report-only":
 		*v.p = s
 		return nil
 	}
@@ -303,7 +303,7 @@ func (v cspValue) Set(s string) error {
 	case "true", "yes", "enable", "enabled", "1", "on":
 		return fmt.Errorf("%q is not a value, to turn it on, write on", s)
 	}
-	return fmt.Errorf("invalid value %q, use off, on or report-only", s)
+	return fmt.Errorf("invalid value %q, use base, on, report-only or off", s)
 }
 func (v cspValue) String() string { return *v.p }
 func (v cspValue) kind() string   { return "string" }
