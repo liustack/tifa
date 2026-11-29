@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go/token"
 	"go/version"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -58,6 +59,12 @@ type newApp struct {
 	PnpmVersion string
 }
 
+// runNewStep runs a step of tifa new, go mod tidy or pnpm install, in the folder of the new app.
+// Tests replace it.
+var runNewStep = func(dir string, out, errOut io.Writer, name string, args ...string) error {
+	return runIn(dir, out, errOut, nil, name, args...)
+}
+
 func newNewCmd() *cobra.Command {
 	var modulePath string
 	var empty bool
@@ -67,10 +74,14 @@ func newNewCmd() *cobra.Command {
 		Long: `new writes a small working app into dir: a todo list stored in SQLite, with the hooks and
 the database in the root package, the todos domain next to its pages under app/, tests,
 tifa.yaml, notes for coding agents (AGENTS.md) and the Tifa skill in
-.claude/skills/tifa, the same files tifa agents writes. It runs nothing and needs no
-network. The next steps it prints download the Go and npm dependencies. The npm packages install
-with pnpm, which must be on PATH, version ` + pnpmMinimum + ` or later: package.json names it in
+.claude/skills/tifa, the same files tifa agents writes. Then it runs go mod tidy and
+pnpm install in dir, which download the Go and npm dependencies, so go tool tifa dev is the only
+step left. pnpm must be on PATH, version ` + pnpmMinimum + ` or later: package.json names it in
 packageManager.
+
+When a step fails, as it does offline, the app stays written and new prints the steps that are
+left and exits with 0. In CI (CI set), and from a tifa built in a checkout, whose go.mod needs a
+replace first, it runs nothing and prints every step.
 
 With --empty the app is a skeleton with no todo list: the same root files and the sessions
 table, a root Layout and a home page of one line.`,
@@ -98,7 +109,7 @@ table, a root Layout and a home page of one line.`,
 				return err
 			}
 			app.GoMinor = goMinor(app.Go)
-			info, _ := debug.ReadBuildInfo()
+			info := readBuildInfo()
 			if app.Version = releaseVersion(info); app.Version == "" {
 				app.Version = "v0.0.0"
 			}
@@ -112,15 +123,36 @@ table, a root Layout and a home page of one line.`,
 			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "created %s in %s\n", app.Module, dir)
 			fmt.Fprintf(out, "wrote AGENTS.md and the Tifa skill in %s for coding agents\n", defaultSkillsDir)
-			if app.Version == "v0.0.0" {
+			left := []string{"go mod tidy", "pnpm install"}
+			switch {
+			case app.Version == "v0.0.0":
 				fmt.Fprintf(out, "\nThis tifa is not a released version, so go.mod requires %s v0.0.0: the replace step below points it at your tifa checkout.\n", tifaModule)
+				left = append([]string{"go mod edit -replace " + tifaModule + "=<path to your tifa checkout>"}, left...)
+			case inCI():
+				fmt.Fprintln(out, "\nCI is set, so the steps below are left to you.")
+			default:
+				abs, err := filepath.Abs(dir)
+				if err != nil {
+					return err
+				}
+				for len(left) > 0 {
+					fmt.Fprintf(out, "==> %s\n", left[0])
+					fields := strings.Fields(left[0])
+					if err := runNewStep(abs, out, cmd.ErrOrStderr(), fields[0], fields[1:]...); err != nil {
+						fmt.Fprintf(out, "\n%s failed: %v\nThe app is written. Fix the cause, often a missing network, and run the steps from that one on.\n", left[0], err)
+						break
+					}
+					left = left[1:]
+				}
 			}
 			fmt.Fprintf(out, "\nNext:\n  cd %s\n", cdOperand(dir))
-			if app.Version == "v0.0.0" {
-				fmt.Fprintf(out, "  go mod edit -replace %s=<path to your tifa checkout>\n", tifaModule)
+			for _, step := range left {
+				fmt.Fprintf(out, "  %s\n", step)
 			}
-			fmt.Fprintf(out, "  go mod tidy\n  pnpm install\n  go tool tifa dev     # http://%s\n", config.DefaultAddr)
-			fmt.Fprintln(out, "\npnpm install runs go tool tifa gen, which writes the types of .tifa/. Open the editor after it: before, the imports of ./route.gen show errors.")
+			fmt.Fprintf(out, "  go tool tifa dev     # http://%s\n", config.DefaultAddr)
+			if slices.Contains(left, "pnpm install") {
+				fmt.Fprintln(out, "\npnpm install runs go tool tifa gen, which writes the types of .tifa/. Open the editor after it: before, the imports of ./route.gen show errors.")
+			}
 			return nil
 		},
 	}

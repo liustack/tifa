@@ -130,14 +130,10 @@ go tool tifa check   # 分析、vet、测试和 TypeScript 检查一次跑完
 ```sh
 go run github.com/liustack/tifa/cmd/tifa@latest new myapp
 cd myapp
-go mod tidy
-pnpm install
 go tool tifa dev     # http://127.0.0.1:9527
 ```
 
-在从没构建过 Tifa 应用的机器上，`go mod tidy`、`pnpm install` 和第一次 `tifa dev` 还要下载 Go 和 npm 的包，可能要几分钟。编译本身在 Apple M4 上约 7 秒（空的构建缓存，整个应用），之后的构建用缓存。
-
-安装时也会运行 `go tool tifa gen`（`package.json` 里的 `prepare` 脚本），它写出 `.tifa/` 里的类型，编辑器要读它们。请在这之后再打开编辑器：之前，对 `./route.gen` 的 import 会报错。
+`tifa new` 会自己运行 `go mod tidy` 和 `pnpm install`，它们下载 Go 和 npm 的包，并写出编辑器要读的类型。在从没构建过 Tifa 应用的机器上，这一步加上第一次 `tifa dev` 可能要几分钟。编译本身在 Apple M4 上约 7 秒（空的构建缓存，整个应用），之后的构建用缓存。
 
 `tifa new` 写好一个存在 SQLite 里的小待办清单，留给你换成自己的业务：一个首页（Go 的 `Load`，页面在浏览器里调用的 `POST`）、每条待办一个页面、存在数据库里的会话、测试，以及一个运行 `go tool tifa check` 的 GitHub Actions 工作流。模块路径默认是目录名，也可以传 `--module example.com/myapp`。
 

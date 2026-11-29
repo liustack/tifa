@@ -30,7 +30,8 @@ func tifaVersion(info *debug.BuildInfo) string {
 	return "devel"
 }
 
-func readBuildInfo() *debug.BuildInfo {
+// readBuildInfo returns the build info of this tifa. Tests replace it.
+var readBuildInfo = func() *debug.BuildInfo {
 	info, _ := debug.ReadBuildInfo()
 	return info
 }

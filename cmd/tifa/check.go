@@ -44,6 +44,9 @@ func runCheck(cmd *cobra.Command, root string) error {
 	if err := bringAlong(root, stdout, stderr); err != nil {
 		return err
 	}
+	if err := ensureInstalled(root, stdout, stderr); err != nil {
+		return err
+	}
 	var (
 		manifest *analyze.Manifest
 		pages    bool

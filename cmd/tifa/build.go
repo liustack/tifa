@@ -36,7 +36,7 @@ Vite and compiles the executable, which embeds .tifa/dist, with CGO_ENABLED=0.`,
 			if err != nil {
 				return err
 			}
-			if err := checkInstalled(root); err != nil {
+			if err := ensureInstalled(root, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			// 1. Static analysis. It only reads, so a failed one leaves no .tifa behind.

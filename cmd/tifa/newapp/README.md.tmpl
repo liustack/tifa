@@ -11,7 +11,7 @@ A [tifa](https://github.com/liustack/tifa) app, started with `tifa new`. {{if .E
 | `pnpm typecheck` | Write the generated types, then check the TypeScript |
 | `go tool tifa build` | Build the single executable into `bin/` |
 
-After cloning, run `pnpm install` (`node_modules` is not in git), then `go tool tifa dev`. Everything under `.tifa/` is build output that `tifa dev` and `tifa build` write again.
+After cloning, run `go tool tifa dev`: it installs the npm packages first when `node_modules` is missing (it is not in git). Everything under `.tifa/` is build output that `tifa dev` and `tifa build` write again.
 
 - Pages and the code behind them live in `app/`, grouped by domain.{{if not .Empty}} `app/todos/todo.go` is the todo list, next to the pages that use it.{{end}} Add a domain as a folder under `app/`.
 - Each folder under `app/` is a URL.{{if not .Empty}} `app/todos/todo+/` is `/todos/{todo}`.{{end}}

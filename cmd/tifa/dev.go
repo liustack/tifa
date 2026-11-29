@@ -62,7 +62,7 @@ it and stop it.`,
 			if err := bringAlong(root, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
 				return err
 			}
-			if err := checkInstalled(root); err != nil {
+			if err := ensureInstalled(root, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
 				return err
 			}
 			if background {

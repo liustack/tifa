@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/format"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -827,5 +829,101 @@ func TestNewSaysWhenToOpenTheEditor(t *testing.T) {
 	steps, rest, ok := strings.Cut(out, "\n\npnpm install runs")
 	if !ok || !strings.Contains(steps, "\n  pnpm install\n") || !strings.Contains(rest, "Open the editor after it") {
 		t.Errorf("the output does not say pnpm install runs go tool tifa gen before the editor:\n%s", out)
+	}
+}
+
+// withRelease makes tifa new take itself for the release version.
+func withRelease(t *testing.T, version string) {
+	old := readBuildInfo
+	readBuildInfo = func() *debug.BuildInfo {
+		return &debug.BuildInfo{Main: debug.Module{Path: tifaModule, Version: version, Sum: "h1:abc="}}
+	}
+	t.Cleanup(func() { readBuildInfo = old })
+}
+
+// withSteps records the commands tifa new runs, and makes the one named fail fail.
+func withSteps(t *testing.T, fail string) *[]string {
+	var ran []string
+	old := runNewStep
+	runNewStep = func(dir string, out, errOut io.Writer, name string, args ...string) error {
+		step := strings.Join(append([]string{name}, args...), " ")
+		ran = append(ran, step)
+		if !filepath.IsAbs(dir) {
+			t.Errorf("%s runs in %s, not an absolute folder", step, dir)
+		}
+		if step == fail {
+			return errors.New("dial tcp: lookup proxy.golang.org: no such host")
+		}
+		return nil
+	}
+	t.Cleanup(func() { runNewStep = old })
+	return &ran
+}
+
+// A released tifa new downloads the Go modules and installs the npm packages itself, so the only
+// step left is tifa dev.
+func TestNewTidiesAndInstalls(t *testing.T) {
+	t.Setenv("CI", "")
+	withPnpm(t, true)
+	withRelease(t, "v0.9.0")
+	ran := withSteps(t, "")
+	dir := filepath.Join(t.TempDir(), "app")
+	out, _, err := run(t, "new", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"go mod tidy", "pnpm install"}; !reflect.DeepEqual(*ran, want) {
+		t.Errorf("ran %q, want %q", *ran, want)
+	}
+	_, next, _ := strings.Cut(out, "\nNext:\n")
+	if want := "  cd " + cdOperand(dir) + "\n  go tool tifa dev     # http://" + config.DefaultAddr + "\n"; next != want {
+		t.Errorf("next steps %q, want %q:\n%s", next, want, out)
+	}
+}
+
+// Offline, the app is written, and tifa new says which step failed and prints the steps that are
+// left, from that one on, and exits with 0.
+func TestNewPrintsTheStepsLeftWhenOffline(t *testing.T) {
+	t.Setenv("CI", "")
+	withPnpm(t, true)
+	withRelease(t, "v0.9.0")
+	for fail, left := range map[string]string{
+		"go mod tidy":  "  go mod tidy\n  pnpm install\n  go tool tifa dev",
+		"pnpm install": "  pnpm install\n  go tool tifa dev",
+	} {
+		ran := withSteps(t, fail)
+		dir := filepath.Join(t.TempDir(), "app")
+		out, _, err := run(t, "new", dir)
+		if err != nil {
+			t.Fatalf("%s failed: %v", fail, err)
+		}
+		if (*ran)[len(*ran)-1] != fail {
+			t.Errorf("%s failed, and tifa new went on to %q", fail, *ran)
+		}
+		if !strings.Contains(out, fail+" failed") || !strings.Contains(out, "no such host") || !strings.Contains(out, "\n  cd "+cdOperand(dir)+"\n"+left) {
+			t.Errorf("%s failed: the output does not name it and the steps left:\n%s", fail, out)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "tifa.yaml")); err != nil {
+			t.Errorf("%s failed: the app is not there: %v", fail, err)
+		}
+	}
+}
+
+// In CI, and with a development build of tifa, whose go.mod needs a replace first, tifa new runs
+// nothing and prints every step.
+func TestNewRunsNothingInCIOrFromACheckout(t *testing.T) {
+	withPnpm(t, true)
+	for name, ci := range map[string]string{"CI": "true", "checkout": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CI", ci)
+			if name == "CI" {
+				withRelease(t, "v0.9.0")
+			}
+			ran := withSteps(t, "")
+			out, _, err := run(t, "new", filepath.Join(t.TempDir(), "app"))
+			if err != nil || len(*ran) > 0 || !strings.Contains(out, "\n  go mod tidy\n  pnpm install\n") {
+				t.Errorf("%v, ran %q:\n%s", err, *ran, out)
+			}
+		})
 	}
 }

@@ -2,7 +2,7 @@
 summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
 audience: app
 order: 2
-translatedFrom: 76b3b3fd5a71
+translatedFrom: 71b37c2d493d
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'
@@ -17,7 +17,7 @@ tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background]
 
 启动时它先打印 `tifa dev: serving http://<address>`，然后做一次完整构建（步骤与 [`tifa build`](build.zh-CN.md) 相同，应用的第一次构建要几秒到一分钟，见[日志](dev-errors.zh-CN.md#log)），再启动应用。浏览器只连 `--addr`。`tifa dev` 把页面请求和数据请求转发给应用，把 `/__tifa/vite/` 下的请求（浏览器模块和 Vite 的 HMR websocket）转发给 Vite 的开发服务器。应用重启或加载新的 SSR 包时，页面请求会等着。Ctrl-C、SIGTERM 和 SIGHUP（终端关闭时会发出）会停掉应用、Vite 和 `tifa dev`。用 `nohup` 启动的 `tifa dev` 会忽略 SIGHUP。Vite 的构建或插件迟迟不结束时，给它 5 秒，然后停掉 Vite。如果 `tifa dev` 本身被杀掉，应用和 Vite 会自己停：应用像收到 SIGTERM 一样关闭，Vite 在同样的 5 秒内退出（在 Windows 上两者同时结束，见[在 Windows 上](#on-windows)）。`tifa dev` 只把明确指定的文件交给应用和 Vite，不会把自己继承来的文件交给它们，比如脚本用 `flock` 持有的锁。
 
-带 `package.json` 的应用要先装好 npm 包。刚克隆下来时没有 `node_modules`，`tifa dev`（和 `tifa build` 一样）会在启动任何东西之前停下，并打印要运行的命令：`pnpm install`。没有页面的应用没有 `package.json`，也不需要 Node。
+带 `package.json` 的应用要先装好 npm 包。刚克隆下来时没有 `node_modules`，`tifa dev`（和 `tifa build`、`tifa check` 一样）会在启动任何东西之前运行 `pnpm install --frozen-lockfile`，所以装上的是 `pnpm-lock.yaml` 里的版本（还没有锁文件时运行 `pnpm install`）。在 CI 里（设置了 `CI` 时）它什么也不装，而是以这条命令停下，CI 会在单独的一步里运行它。没有页面的应用没有 `package.json`，也不需要 Node。
 
 `tifa dev` 在 Windows 10 1809 及以后的版本上和其他系统一样运行，包括 `--background` 和[智能体与脚本](dev-scripts.zh-CN.md#agents-and-scripts)里的命令。Windows 上有哪些不同，见[在 Windows 上](#on-windows)。
 

@@ -803,6 +803,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** a package manager other than pnpm is what most new apps are blocked by.
 
+### Installing for the user
+
+**Settled (2026-11-30).** `tifa new` runs `go mod tidy` and `pnpm install` in the new app, and `tifa dev`, `tifa build` and `tifa check` run `pnpm install --frozen-lockfile` (`pnpm install` without a lock file) when the app has a `package.json` and no Vite in `node_modules`. When a step of `tifa new` fails, as it does offline, the app stays written, and it names the step, prints the steps left and exits with 0. In CI (`CI` set) none of them installs: `tifa new` prints every step, and the others stop with the install command, which CI runs in a step of its own. A `tifa new` built in a checkout prints every step too, since its `go.mod` needs a replace first.
+
+**Why.** The steps after `tifa new`, and `pnpm install` after a clone, were commands a beginner had to read and type, with nothing to decide. The frozen install takes the versions of the lock file, so it changes nothing that is committed. A failed download is not a failed `tifa new`: the files are right, and the steps left are what the user runs once the network works.
+
+**Reopen when** running the installs surprises people, or a step needs a choice that only the user can make.
+
 ### Telling Windows users to use WSL
 
 **Turned down (2026-11-22).** Docs or commands that need WSL on a developer's machine.

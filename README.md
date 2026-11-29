@@ -130,14 +130,10 @@ You need Go 1.27, Node 20.19 or 22.12 and later (what Vite 8 asks for) and pnpm 
 ```sh
 go run github.com/liustack/tifa/cmd/tifa@latest new myapp
 cd myapp
-go mod tidy
-pnpm install
 go tool tifa dev     # http://127.0.0.1:9527
 ```
 
-On a machine that has never built a Tifa app, `go mod tidy`, `pnpm install` and the first `tifa dev` also download Go and npm packages, which can take a few minutes. The compile itself takes about 7 seconds on an Apple M4 (an empty build cache, the whole app). Later builds use the caches.
-
-The install also runs `go tool tifa gen` (the `prepare` script of `package.json`), which writes the types of `.tifa/` that your editor reads. Open the editor after it: before, the imports of `./route.gen` show errors.
+`tifa new` runs `go mod tidy` and `pnpm install` itself, which download the Go and npm packages and write the types your editor reads. On a machine that has never built a Tifa app, that and the first `tifa dev` can take a few minutes. The compile itself takes about 7 seconds on an Apple M4 (an empty build cache, the whole app). Later builds use the caches.
 
 `tifa new` writes a small todo list stored in SQLite to replace with your own domain: a home page with a Go `Load`, a `POST` the page calls from the browser, a page per todo, sessions kept in the database, tests, and a GitHub Actions workflow that runs `go tool tifa check`. The module path is the folder name unless you pass `--module example.com/myapp`.
 
