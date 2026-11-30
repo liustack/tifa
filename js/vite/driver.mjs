@@ -999,10 +999,12 @@ async function optimizerIdle(env) {
   }
 }
 
-// transformed holds the transform of each module of the ssr environment that the last ssrGraph
-// answered with, by module id. A module whose transform is another one now changed since, whoever
-// dropped it: tifa, Vite's watcher, a change of tsconfig.json or the dependency optimizer.
-let transformed = new Map()
+// transformed holds the transform of each module of the ssr environment that an ssrGraph answered
+// with, by module id: the last one that reached the module. A module whose transform is another one
+// now changed since, whoever dropped it: tifa, Vite's watcher, a change of tsconfig.json or the
+// dependency optimizer. A module stays after it leaves the graph, since the dev VMs keep what they
+// imported: one that comes back changed is named then.
+const transformed = new Map()
 
 // ssrGraph brings the ssr environment of the dev server up to date after the files changed (relative
 // to the root) changed. The dev server's watcher may not have seen an edit yet, so the modules of those
@@ -1047,14 +1049,12 @@ async function ssrGraph(changed) {
             `render reaches:\n${loads.join('\n')}`,
         )
       }
-      const now = new Map()
       const ids = []
       for (const id of graph.ids) {
         const result = env.moduleGraph.getModuleById(id)?.transformResult
-        now.set(id, result)
         if (transformed.has(id) && transformed.get(id) !== result) ids.push(id)
+        transformed.set(id, result)
       }
-      transformed = now
       return { ...graph, ids, modules: [...modules].sort(), epoch: epoch(), styles: styleLinks(graph.stylesheets), warnings }
     }
     if (rounds === 5) throw new Error("Vite's dependency optimizer of the server render kept changing the dependencies")

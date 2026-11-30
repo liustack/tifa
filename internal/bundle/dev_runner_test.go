@@ -120,3 +120,38 @@ func TestDevRunnerWarnsOfImportsAtRunTime(t *testing.T) {
 		t.Fatalf("warnings %q, want one about the import of app/page/label.ts at run time", warnings)
 	}
 }
+
+// A module that leaves the graph of the server render and comes back after it changed is new in
+// the VMs: they do not keep the instance they imported before it left.
+func TestDevRunnerModuleThatComesBack(t *testing.T) {
+	root := runnerApp(t)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	runner, update := runnerBuild(t, d, root)
+	pool, err := ssr.NewDevPool(runner, update, config.Default().SSR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	step := func(files map[string]string, changed, want string) {
+		t.Helper()
+		writeTree(t, root, files)
+		_, update := runnerBuild(t, d, root, changed)
+		if err := pool.Update(update); err != nil {
+			t.Fatal(err)
+		}
+		if got := render(t, pool); !strings.HasPrefix(got, want) {
+			t.Fatalf("after %s changed the render gives %q, want %q", changed, got, want)
+		}
+	}
+	if got, want := render(t, pool), "<p>label one</p>"; !strings.HasPrefix(got, want) {
+		t.Fatalf("first render gives %q, want %q", got, want)
+	}
+	step(map[string]string{"app/page/label.ts": "export const label = () => 'label none'\n"}, "app/page/label.ts", "<p>label none</p>")
+	step(map[string]string{"app/page/value.ts": "export const value = 'two'\n"}, "app/page/value.ts", "<p>label none</p>")
+	step(map[string]string{"app/page/label.ts": "import { value } from './value'\nexport const label = () => 'label ' + value\n"},
+		"app/page/label.ts", "<p>label two</p>")
+}
