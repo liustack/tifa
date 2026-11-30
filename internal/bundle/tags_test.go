@@ -153,7 +153,7 @@ func TestSSRChecksTheTagsOfTheEngine(t *testing.T) {
 	if strings.Contains(printed, "start and end tags") || !strings.Contains(code, "__tifa_emit_check") {
 		t.Fatalf("the build of the test hook prints:\n%s", printed)
 	}
-	vm, err := beastjs.NewVM()
+	vm, err := newVM()
 	if err != nil {
 		t.Fatal(err)
 	}

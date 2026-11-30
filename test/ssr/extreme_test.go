@@ -278,6 +278,10 @@ func injection(b *testing.B, p extremePage) (report func()) {
 	}
 	defer vm.Close()
 	vm.SetMemoryLimit(1 << 30)
+	// A new VM stops a call after 10 s, and parsing the largest answers can take longer on a slow runner.
+	if err := vm.SetEvalTimeout(0); err != nil {
+		b.Fatal(err)
+	}
 	if _, err := vm.Eval("globalThis.parse = (text) => JSON.parse(text) && text.length", beastjs.EvalGlobal); err != nil {
 		b.Fatal(err)
 	}

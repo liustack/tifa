@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- Server rendering runs on beastjs v0.33.8. The pages and their HTML are the same. A call into a VM from a second goroutine at the same time now panics where it was undefined, and Tifa never does that. Compiling the bundle and loading and rendering keep the memory limits and time limits Tifa already set (`ssr.vm_memory`, `ssr.timeout`), and the new defaults of beastjs (128 MiB and 10 s for a VM that sets none) do not reach them.
+
 ### Fixed
 
 - `tifa dev` now starts again with the new Tifa when the one the app builds with changes while it runs, after `go get github.com/liustack/tifa@<version>`, `go tool tifa upgrade` or an edit of the Tifa that a `replace` in `go.mod` points at. It keeps its address, and with `--background` its log, `dev status` and `dev stop`. Before, it kept analyzing with the Tifa it started with, and every save failed with errors such as `OnRequest must have the signature ...` that `tifa build` of the same code did not report.
