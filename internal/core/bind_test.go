@@ -319,3 +319,36 @@ func TestBindReportsAReadDeadlineAs408(t *testing.T) {
 		}
 	}
 }
+
+// curl -d '{"a":1}' sends a JSON text as a URL-encoded form. Bind answers 400 and says so, where
+// an empty input would fail validation with a message that looks like the caller's own mistake.
+func TestBindAnswersJSONSentAsAForm(t *testing.T) {
+	type input struct {
+		Name string `json:"name"`
+	}
+	form := "application/x-www-form-urlencoded"
+	for _, body := range []string{`{"name":"x","price":3}`, `[{"name":"x"}]`, `{"name":"a=b"}`} {
+		c, _ := newCtx("POST", body, form, 1<<20)
+		var in input
+		var e Error
+		err := c.Bind(&in)
+		if !errors.As(err, &e) || e.Status != http.StatusBadRequest || !strings.Contains(e.Message, "Content-Type: application/json") {
+			t.Fatalf("%s: %v", body, err)
+		}
+	}
+	// A real form, also one whose value holds braces or whose field name has a brace in the middle.
+	for _, body := range []string{"name=x", "name=%7B%22a%22%3A1%7D", "name=%7Bx", "a%7B=1", "name=x&%7B=1", ""} {
+		c, _ := newCtx("POST", body, form, 1<<20)
+		var in input
+		if err := c.Bind(&in); err != nil {
+			t.Fatalf("%q: %v", body, err)
+		}
+	}
+	// BindForm answers JSON with 415 already and keeps its own message for a form.
+	c, _ := newCtx("POST", `{"name":"x"}`, form, 1<<20)
+	var in input
+	var e Error
+	if err := BindForm(c, &in); errors.As(err, &e) && strings.Contains(e.Message, "application/json") {
+		t.Fatalf("BindForm told to send JSON: %v", err)
+	}
+}

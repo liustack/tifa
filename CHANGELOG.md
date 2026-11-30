@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- A JSON body sent with `Content-Type: application/x-www-form-urlencoded`, which is what `curl -d '{"name":"x"}'` sends, is now answered with 400 and a message that says to send `Content-Type: application/json`. Before, a typed handler read it as an empty form and answered 422 `name is required`. A real form is not touched.
+
 ## [0.9.1] - 2026-11-30
 
 ### Changed
