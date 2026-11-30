@@ -86,10 +86,25 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 	}
 }
 
+// newVM makes a VM for a test that compiles or runs a real bundle, with no memory limit and no
+// eval timeout. A new beastjs VM has 128 MiB and 10 s, which a large bundle (MUI, core-js) can pass
+// on a slow CI runner, and the test timeout of go test already stops a run that never ends.
+func newVM() (*beastjs.VM, error) {
+	vm, err := beastjs.NewVM()
+	if err != nil {
+		return nil, err
+	}
+	vm.SetMemoryLimit(^uintptr(0))
+	if err := vm.SetEvalTimeout(0); err != nil {
+		return nil, errors.Join(err, vm.Close())
+	}
+	return vm, nil
+}
+
 // evalModule runs code, a bundle, in vm as an ES module, as the server loads it: compiled in a VM
 // of its own, which a module needs, and run until its top-level await is done.
 func evalModule(vm *beastjs.VM, code string) error {
-	compiler, err := beastjs.NewVM()
+	compiler, err := newVM()
 	if err != nil {
 		return err
 	}
@@ -112,7 +127,7 @@ func evalResult(t *testing.T, code string) string {
 // bundle runs.
 func evalResultWith(t *testing.T, code string, setup func(*beastjs.VM)) string {
 	t.Helper()
-	vm, err := beastjs.NewVM()
+	vm, err := newVM()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -87,7 +87,7 @@ func TestSSRPrerenderToStringStopsWhenItsSignalAborts(t *testing.T) {
 		"})\n",
 	})
 	code, _ := buildScript(t, root, "never.tsx")
-	vm, err := beastjs.NewVM()
+	vm, err := newVM()
 	if err != nil {
 		t.Fatal(err)
 	}

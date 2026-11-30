@@ -64,7 +64,7 @@ func TestHostScriptFreesDeadAbortSignalsInOneCollection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vm, err := beastjs.NewVM()
+	vm, err := newVM()
 	if err != nil {
 		t.Fatal(err)
 	}
