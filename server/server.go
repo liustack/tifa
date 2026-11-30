@@ -230,7 +230,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 	}
 	if info := langInfoOf(r); info != nil && info.spelled {
 		// The same language in its plain spelling.
-		redirect := &core.RedirectError{URL: withQuery("/"+info.lang+strings.TrimSuffix(info.rest, "/"), info.public.RawQuery), Status: http.StatusPermanentRedirect}
+		redirect := &tifa.RedirectError{URL: withQuery("/"+info.lang+strings.TrimSuffix(info.rest, "/"), info.public.RawQuery), Status: http.StatusPermanentRedirect}
 		restorePublic(r)
 		s.serve(w, r, "", false, func(*tifa.Ctx) error { return redirect })
 		return
@@ -256,7 +256,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 				location = "/" + info.lang + location
 			}
 			restorePublic(r)
-			redirect := &core.RedirectError{URL: location, Status: http.StatusPermanentRedirect}
+			redirect := &tifa.RedirectError{URL: location, Status: http.StatusPermanentRedirect}
 			s.serve(w, r, "", false, func(*tifa.Ctx) error { return redirect })
 			return
 		}
@@ -393,7 +393,7 @@ func (s *server) fail(c *tifa.Ctx, w *writer, err error, page bool) {
 	var missing *notFoundPage
 	var failed *renderError
 	var items map[string]routeResult
-	var redirect *core.RedirectError
+	var redirect *tifa.RedirectError
 	var e tifa.Error
 	errors.As(err, &missing)
 	errors.As(err, &failed)
@@ -468,12 +468,12 @@ func (s *server) fail(c *tifa.Ctx, w *writer, err error, page bool) {
 // classify sorts an error into a redirect or the public error to answer. Unexpected errors go
 // to OnError. The URL of a redirect is resolved the way http.Redirect resolves it, so the JSON
 // answers that carry it name the same URL a 3xx would.
-func (s *server) classify(c *tifa.Ctx, err error) (*core.RedirectError, tifa.Error) {
-	var redirect *core.RedirectError
+func (s *server) classify(c *tifa.Ctx, err error) (*tifa.RedirectError, tifa.Error) {
+	var redirect *tifa.RedirectError
 	var e tifa.Error
 	switch {
 	case errors.As(err, &redirect):
-		return &core.RedirectError{URL: s.redirectLocation(c.Request(), redirect.URL, redirect.Status), Status: redirect.Status}, e
+		return &tifa.RedirectError{URL: s.redirectLocation(c.Request(), redirect.URL, redirect.Status), Status: redirect.Status}, e
 	case errors.Is(err, tifa.ErrSSRBusy):
 		c.SetHeader("Retry-After", "1")
 		c.SetHeader("Cache-Control", "no-store")

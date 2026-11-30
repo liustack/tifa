@@ -28,7 +28,6 @@ import (
 
 const (
 	tifaPath = "github.com/liustack/tifa"
-	corePath = "github.com/liustack/tifa/internal/core"
 	ctxType  = "*" + tifaPath + ".Ctx"
 )
 
@@ -45,7 +44,7 @@ var hooks = []struct {
 	{"OnStart", []string{"context.Context"}, []string{"error"}, "func(ctx context.Context) error"},
 	{"OnShutdown", []string{"context.Context"}, []string{"error"}, "func(ctx context.Context) error"},
 	{"OnRequest", []string{ctxType, "func(" + ctxType + ") error"}, []string{"error"}, "func(c *tifa.Ctx, next func(*tifa.Ctx) error) error"},
-	{"OnError", []string{ctxType, "error"}, []string{corePath + ".Error"}, "func(c *tifa.Ctx, err error) tifa.Error"},
+	{"OnError", []string{ctxType, "error"}, []string{tifaPath + ".Error"}, "func(c *tifa.Ctx, err error) tifa.Error"},
 	{"OnCommand", []string{"*github.com/spf13/cobra.Command"}, nil, "func(root *cobra.Command)"},
 }
 

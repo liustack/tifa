@@ -53,7 +53,7 @@ func TestLoadInputDecodesAndRunsOncePerRequest(t *testing.T) {
 
 func TestLoadInputAnswers400ForAValueThatIsNotValid(t *testing.T) {
 	before := loadRuns.Load()
-	var e Error
+	var e ClientError
 	_, err := loadInput(pageLoad)(newQueryCtx("/list?page=two"))
 	if !errors.As(err, &e) || e.Status != 400 || e.Message != `invalid query parameter "page"` {
 		t.Fatalf("got %v", err)
@@ -69,7 +69,7 @@ type checkedFilter struct {
 
 func (f checkedFilter) Validate() error {
 	if f.Page < 0 {
-		return Error{Status: 400, Message: "page must be at least 0"}
+		return ClientError{Status: 400, Message: "page must be at least 0"}
 	}
 	return nil
 }
@@ -99,7 +99,7 @@ func ctxLoad(c *Ctx, q ctxFilter) (int, error) { return q.Page, nil }
 // Load, and what it returns is the error of the Load, a tifa.Error as it is.
 func TestLoadInputRunsValidate(t *testing.T) {
 	checkedRuns.Store(0)
-	var e Error
+	var e ClientError
 	if _, err := loadInput(checkedLoad)(newQueryCtx("/list?page=-1")); !errors.As(err, &e) || e.Status != 400 || e.Message != "page must be at least 0" {
 		t.Fatalf("got %v", err)
 	}

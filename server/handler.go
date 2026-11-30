@@ -153,7 +153,7 @@ func isFields(err error) bool {
 // BindForm decodes the input of a handler that takes files, *multipart.FileHeader or
 // []*multipart.FileHeader fields: the body is a multipart or URL-encoded form, and JSON is
 // answered with 415. The generated routes.go passes it in place of (*tifa.Ctx).Bind.
-func BindForm(c *tifa.Ctx, v any) error { return core.BindForm(cc(c), v) }
+func BindForm(c *tifa.Ctx, v any) error { return core.Public[tifa.Error](core.BindForm(cc(c), v)) }
 
 // carryCalledSession answers a call from the browser to a handler that wrote nothing and changed
 // the session, which has no input and no result for the session to ride on: 200, sessionHeader
@@ -183,7 +183,10 @@ func LoadInput[T, Q any](load func(*tifa.Ctx, Q) (T, error)) func(*tifa.Ctx) (an
 	f := core.LoadInput(reflect.ValueOf(load).Pointer(),
 		func(c *core.Ctx, q Q) (T, error) { return load((*tifa.Ctx)(c), q) },
 		func(c *core.Ctx, v any) error { return validate((*tifa.Ctx)(c), v) })
-	return func(c *tifa.Ctx) (any, error) { return f(cc(c)) }
+	return func(c *tifa.Ctx) (any, error) {
+		v, err := f(cc(c))
+		return v, core.Public[tifa.Error](err)
+	}
 }
 
 // cc is the core view of c.

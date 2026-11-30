@@ -3,10 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
-	"slices"
-	"strings"
 )
 
 // ErrNotFound is an expected result. The server answers 404 without calling OnError.
@@ -15,61 +12,36 @@ var ErrNotFound = errors.New("tifa: not found")
 // ErrSSRBusy means the render queue is full or its wait budget expired.
 var ErrSSRBusy = errors.New("tifa: render queue busy")
 
-// Error is a failure that is safe to show to the client. The server answers it as is, without calling OnError.
-type Error struct {
+// ClientError is a mistake of the client that a function here found, such as a body that does
+// not decode: its status and a message safe to show. It never reaches an app. Every function of
+// tifa and server that calls one that may return it passes the error through Public, which turns
+// it into a tifa.Error.
+type ClientError struct {
 	Status  int
 	Message string
 }
 
-func (e Error) Error() string { return fmt.Sprintf("%d %s", e.Status, e.Message) }
+func (e ClientError) Error() string { return fmt.Sprintf("%d %s", e.Status, e.Message) }
 
-// Fields is a message per input field, by its json name, for a form to show next to each field.
-// The server answers it with 422 without calling OnError, and an answer in JSON carries it as
-// "fields". It is a separate type so that Error stays comparable.
-type Fields map[string]string
-
-// Err returns f, or nil when f has no entries. An empty Fields is still a non-nil error, so a
-// validator that fills a Fields ends with it:
-//
-//	return fields.Err()
-func (f Fields) Err() error {
-	if len(f) == 0 {
-		return nil
+// Public returns err as an E, the tifa.Error of the public package, when it is a ClientError, and
+// err as it is otherwise. E has the fields of ClientError, so the conversion is a copy of two
+// fields, and a change to either type that breaks it fails to compile.
+func Public[E interface {
+	~struct {
+		Status  int
+		Message string
 	}
-	return f
+	error
+}](err error) error {
+	if e, ok := err.(ClientError); ok {
+		return E(e)
+	}
+	return err
 }
 
-func (f Fields) Error() string {
-	names := slices.Sorted(maps.Keys(f))
-	parts := make([]string, len(names))
-	for i, name := range names {
-		parts[i] = name + ": " + f[name]
-	}
-	return "tifa: invalid fields: " + strings.Join(parts, ", ")
-}
-
-func publicError(status int, message string) Error {
+func clientError(status int, message string) ClientError {
 	if message == "" {
 		message = http.StatusText(status)
 	}
-	return Error{Status: status, Message: message}
-}
-
-// RedirectError is what Redirect returns. The server performs the redirect without calling OnError.
-type RedirectError struct {
-	URL    string
-	Status int
-}
-
-func (e *RedirectError) Error() string {
-	return fmt.Sprintf("tifa: redirect %d to %s", e.Status, e.URL)
-}
-
-// Redirect returns an error that makes the server redirect to url with status. Return it from Load,
-// a method handler or OnRequest. It panics when status is not 3xx.
-func Redirect(url string, status int) error {
-	if status < 300 || status > 399 {
-		panic(fmt.Sprintf("tifa: Redirect to %s with non-3xx status %d", url, status))
-	}
-	return &RedirectError{URL: url, Status: status}
+	return ClientError{Status: status, Message: message}
 }

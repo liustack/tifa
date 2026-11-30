@@ -55,10 +55,10 @@ func (c *Ctx) bindForm(mediaType string, v any, flat bool) error {
 			return bodyError(err, "invalid form body")
 		}
 		if !flat && looksLikeJSON(c.r.PostForm) {
-			return publicError(http.StatusBadRequest, "the body is JSON but its Content-Type is application/x-www-form-urlencoded, which is what curl -d sends: send Content-Type: application/json")
+			return clientError(http.StatusBadRequest, "the body is JSON but its Content-Type is application/x-www-form-urlencoded, which is what curl -d sends: send Content-Type: application/json")
 		}
 	default:
-		return publicError(http.StatusUnsupportedMediaType, "")
+		return clientError(http.StatusUnsupportedMediaType, "")
 	}
 	return decodeForm(c.r.PostForm, files, v, "form field", flat)
 }
@@ -81,7 +81,7 @@ func (c *Ctx) BindQuery(v any) error {
 	// URL.Query drops the parameters it cannot parse, so a broken one would look absent.
 	query, err := url.ParseQuery(c.Request().URL.RawQuery)
 	if err != nil {
-		return publicError(http.StatusBadRequest, "invalid query string")
+		return clientError(http.StatusBadRequest, "invalid query string")
 	}
 	return decodeForm(query, nil, v, "query parameter", true)
 }
@@ -90,13 +90,13 @@ func bodyError(err error, message string) error {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
-		return publicError(http.StatusRequestEntityTooLarge, "")
+		return clientError(http.StatusRequestEntityTooLarge, "")
 	case errors.Is(err, os.ErrDeadlineExceeded):
 		// The read deadline passed before the body came: server.read_timeout, or what
 		// c.SetReadTimeout gave this request, is too short for it.
-		return publicError(http.StatusRequestTimeout, "")
+		return clientError(http.StatusRequestTimeout, "")
 	}
-	return publicError(http.StatusBadRequest, message)
+	return clientError(http.StatusBadRequest, message)
 }
 
 var fileHeaderType = reflect.TypeFor[multipart.FileHeader]()
@@ -206,7 +206,7 @@ func decodeForm(form url.Values, files map[string][]*multipart.FileHeader, v any
 		}
 		if fileField(field.Type) {
 			if err := setFiles(target.Field(i), files[name], form[name]); err != nil {
-				return publicError(http.StatusBadRequest, fmt.Sprintf("invalid %s %q", what, name))
+				return clientError(http.StatusBadRequest, fmt.Sprintf("invalid %s %q", what, name))
 			}
 			continue
 		}
@@ -215,10 +215,10 @@ func decodeForm(form url.Values, files map[string][]*multipart.FileHeader, v any
 			continue
 		}
 		if formTypeProblem(field.Type) != "" {
-			return publicError(http.StatusBadRequest, fmt.Sprintf("invalid %s %q", what, name))
+			return clientError(http.StatusBadRequest, fmt.Sprintf("invalid %s %q", what, name))
 		}
 		if err := setField(target.Field(i), values); err != nil {
-			return publicError(http.StatusBadRequest, fmt.Sprintf("invalid %s %q", what, name))
+			return clientError(http.StatusBadRequest, fmt.Sprintf("invalid %s %q", what, name))
 		}
 	}
 	return nil

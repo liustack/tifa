@@ -135,7 +135,7 @@ func TestBindReportsClientErrors(t *testing.T) {
 	for _, tc := range cases {
 		c, _ := newCtx("POST", tc.body, tc.contentType, 1024)
 		var in input
-		var e Error
+		var e ClientError
 		if err := c.Bind(&in); !errors.As(err, &e) || e.Status != tc.status {
 			t.Errorf("%s %q: got %v", tc.contentType, tc.body, err)
 		}
@@ -150,7 +150,7 @@ func TestBindRespectsBodyLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		var in input
-		var e Error
+		var e ClientError
 		if err := c.Bind(&in); !errors.As(err, &e) || e.Status != http.StatusRequestEntityTooLarge {
 			t.Errorf("%s: got %v", contentType, err)
 		}
@@ -159,17 +159,6 @@ func TestBindRespectsBodyLimit(t *testing.T) {
 	var in input
 	if err := c.Bind(&in); err != nil {
 		t.Fatalf("within limit: %v", err)
-	}
-}
-
-func TestRedirectIsAnErrorValue(t *testing.T) {
-	err := Redirect("/login", 302)
-	var redirect *RedirectError
-	if !errors.As(err, &redirect) || redirect.URL != "/login" || redirect.Status != 302 {
-		t.Fatalf("got %v", err)
-	}
-	if msg := panicOf(func() { Redirect("/login", 200) }); !strings.Contains(msg, "200") {
-		t.Fatalf("a non-3xx status must panic, recovered %q", msg)
 	}
 }
 
@@ -222,7 +211,7 @@ func TestBindJSONReadsToEndOfBody(t *testing.T) {
 		c, _ := newCtx("POST", tc.body, "application/json", 32)
 		var in input
 		err := c.Bind(&in)
-		var e Error
+		var e ClientError
 		if tc.status == 0 && err != nil || tc.status != 0 && (!errors.As(err, &e) || e.Status != tc.status) {
 			t.Errorf("%s: got %v, want status %d", tc.name, err, tc.status)
 		}
@@ -240,7 +229,7 @@ func TestBindFormUsesConfiguredLimitAboveTenMiB(t *testing.T) {
 	if err := c.SetBodyLimit(1 << 20); err != nil {
 		t.Fatal(err)
 	}
-	var e Error
+	var e ClientError
 	if err := c.Bind(&in); !errors.As(err, &e) || e.Status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("form over a lowered limit: %v", err)
 	}
@@ -352,7 +341,7 @@ func TestBindQuery(t *testing.T) {
 	}
 	r = httptest.NewRequest("GET", "/orders?page=two", nil)
 	c = New(httptest.NewRecorder(), r, "/orders", 1024)
-	var e Error
+	var e ClientError
 	if err := c.BindQuery(&in); !errors.As(err, &e) || e.Status != 400 || e.Message != `invalid query parameter "page"` {
 		t.Fatalf("got %v", err)
 	}

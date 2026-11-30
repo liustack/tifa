@@ -22,7 +22,7 @@ func (c *Ctx) core() *core.Ctx { return (*core.Ctx)(c) }
 // with its files. Client mistakes come back as Error with status 400, 408, 413 or 415. A method
 // handler with an input gets it decoded this way, so call Bind only in a handler that takes the
 // Ctx alone. It fails the build in a Load or a Layout.
-func (c *Ctx) Bind(v any) error { return c.core().Bind(v) }
+func (c *Ctx) Bind(v any) error { return core.Public[Error](c.core().Bind(v)) }
 
 // BindQuery decodes the query string into the struct v, with the names and value types of a
 // form body. Query parameters that name no field are ignored. A query string that does not parse,
@@ -30,7 +30,7 @@ func (c *Ctx) Bind(v any) error { return c.core().Bind(v) }
 // one a form fills, or BindQuery returns an error whatever the query holds. It is for method
 // handlers: a Load or a Layout takes its query parameters as a second parameter, and calling
 // BindQuery there fails the build.
-func (c *Ctx) BindQuery(v any) error { return c.core().BindQuery(v) }
+func (c *Ctx) BindQuery(v any) error { return core.Public[Error](c.core().BindQuery(v)) }
 
 // Context returns the context of the request, which is canceled when the client goes away or the
 // request ends. Pass it to the database and to outgoing requests, so they stop when nobody

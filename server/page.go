@@ -583,11 +583,11 @@ func runChain(c *tifa.Ctx, chain []load, ssr bool, key string) (items map[string
 // results sorts the errors of a failure with classify and returns the results by route ID and
 // the sorted outermost failure. Loads that share a failure through tifa.Use return the same
 // error, which classify sees once, so OnError reports it once.
-func (s *server) results(c *tifa.Ctx, f *loadFailure) (items map[string]routeResult, redirect *core.RedirectError, public tifa.Error) {
+func (s *server) results(c *tifa.Ctx, f *loadFailure) (items map[string]routeResult, redirect *tifa.RedirectError, public tifa.Error) {
 	items = make(map[string]routeResult, len(f.chain))
 	type sorted struct {
 		err      error
-		redirect *core.RedirectError
+		redirect *tifa.RedirectError
 		public   tifa.Error
 	}
 	var seen []sorted

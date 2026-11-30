@@ -118,7 +118,7 @@ func TestBindCountsDataAfterTheClosingBoundary(t *testing.T) {
 		body.WriteString(strings.Repeat("x", 64<<10))
 		c, _ := newCtx("POST", body.String(), contentType, int64(form+1024))
 		var in upload
-		var e Error
+		var e ClientError
 		if err := bind(c, &in); !errors.As(err, &e) || e.Status != http.StatusRequestEntityTooLarge {
 			t.Fatalf("data after the closing boundary over the limit: %v", err)
 		}
@@ -137,7 +137,7 @@ func TestBindRefusesTextForAFile(t *testing.T) {
 	body, contentType := formBody(t, [][2]string{{"title", "Sea"}, {"photo", "not a file"}}, nil)
 	c, _ := newCtx("POST", body.String(), contentType, 1<<20)
 	var in upload
-	var e Error
+	var e ClientError
 	if err := c.Bind(&in); !errors.As(err, &e) || e.Status != 400 || e.Message != `invalid form field "photo"` {
 		t.Fatalf("got %v", err)
 	}
@@ -187,7 +187,7 @@ func TestFormDecodingRefusesTextMethods(t *testing.T) {
 		for _, query := range []string{"tags=a,b&ids=1,2&levels=1&level=1&raw=1&inner=x", ""} {
 			c, _ := newCtx("GET", "", "", 1<<20)
 			c.r.URL.RawQuery = query
-			var e Error
+			var e ClientError
 			err := c.BindQuery(in)
 			if err == nil || errors.As(err, &e) || !strings.Contains(err.Error(), "query string") {
 				t.Errorf("BindQuery %T from %q: got %v, %+v", in, query, err, in)
@@ -195,7 +195,7 @@ func TestFormDecodingRefusesTextMethods(t *testing.T) {
 		}
 		body, contentType := formBody(t, [][2]string{{"tags", "a,b"}, {"ids", "1,2"}}, nil)
 		c, _ := newCtx("POST", body.String(), contentType, 1<<20)
-		var e Error
+		var e ClientError
 		if err := BindForm(c, in); err == nil || errors.As(err, &e) {
 			t.Errorf("BindForm %T: got %v, %+v", in, err, in)
 		}
@@ -217,7 +217,7 @@ func TestFormDecodingRefusesFileTypesWithTextMethods(t *testing.T) {
 		Files textFiles `json:"files"`
 	}
 	c, _ := newCtx("GET", "", "", 1<<20)
-	var e Error
+	var e ClientError
 	var in input
 	if err := c.BindQuery(&in); err == nil || errors.As(err, &e) || !strings.Contains(err.Error(), "file") {
 		t.Errorf("BindQuery: got %v", err)
@@ -261,7 +261,7 @@ func TestBindFormLeavesFieldsAFormDoesNotFill(t *testing.T) {
 	for _, body := range []string{"title=Sea&tags=a,b", "title=Sea&inner=x"} {
 		c, _ := newCtx("POST", body, "application/x-www-form-urlencoded", 1<<20)
 		var in input
-		var e Error
+		var e ClientError
 		if err := c.Bind(&in); !errors.As(err, &e) || e.Status != 400 {
 			t.Errorf("%s: got %v, %+v", body, err, in)
 		}
@@ -273,7 +273,7 @@ func TestBindFormLeavesFieldsAFormDoesNotFill(t *testing.T) {
 func TestBindFormTakesFormsOnly(t *testing.T) {
 	c, _ := newCtx("POST", `{"title":"Sea"}`, "application/json", 1<<20)
 	var in upload
-	var e Error
+	var e ClientError
 	if err := BindForm(c, &in); !errors.As(err, &e) || e.Status != http.StatusUnsupportedMediaType {
 		t.Fatalf("JSON body: %v", err)
 	}
@@ -313,7 +313,7 @@ func TestBindReportsAReadDeadlineAs408(t *testing.T) {
 		r.Body = deadlineBody{strings.NewReader(tc.body)}
 		c := New(httptest.NewRecorder(), r, "/photos", 1<<20)
 		var in upload
-		var e Error
+		var e ClientError
 		if err := c.Bind(&in); !errors.As(err, &e) || e.Status != http.StatusRequestTimeout {
 			t.Errorf("%s: got %v", tc.contentType, err)
 		}
@@ -330,7 +330,7 @@ func TestBindAnswersJSONSentAsAForm(t *testing.T) {
 	for _, body := range []string{`{"name":"x","price":3}`, `[{"name":"x"}]`, `{"name":"a=b"}`} {
 		c, _ := newCtx("POST", body, form, 1<<20)
 		var in input
-		var e Error
+		var e ClientError
 		err := c.Bind(&in)
 		if !errors.As(err, &e) || e.Status != http.StatusBadRequest || !strings.Contains(e.Message, "Content-Type: application/json") {
 			t.Fatalf("%s: %v", body, err)
@@ -347,7 +347,7 @@ func TestBindAnswersJSONSentAsAForm(t *testing.T) {
 	// BindForm answers JSON with 415 already and keeps its own message for a form.
 	c, _ := newCtx("POST", `{"name":"x"}`, form, 1<<20)
 	var in input
-	var e Error
+	var e ClientError
 	if err := BindForm(c, &in); errors.As(err, &e) && strings.Contains(e.Message, "application/json") {
 		t.Fatalf("BindForm told to send JSON: %v", err)
 	}

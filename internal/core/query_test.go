@@ -214,14 +214,14 @@ func TestQueryDecodingRefusesWhatIsNotANumberOrBoolOfTheField(t *testing.T) {
 		{"min=0." + strings.Repeat("0", 400) + "1", "min"},
 	} {
 		var in queryInput
-		var e Error
+		var e ClientError
 		err := decodeRaw(tc.raw, &in)
 		if !errors.As(err, &e) || e.Status != 400 || e.Message != `invalid query parameter "`+tc.name+`"` {
 			t.Errorf("?%s: got %v", tc.raw, err)
 		}
 	}
 	// A query string that does not parse is 400 as a whole.
-	var e Error
+	var e ClientError
 	if err := decodeRaw("page=1&%zz", &queryInput{}); !errors.As(err, &e) || e.Status != 400 || e.Message != "invalid query string" {
 		t.Errorf("broken query string: got %v", err)
 	}
@@ -249,7 +249,7 @@ func TestQueryDecodingOfOtherWidths(t *testing.T) {
 		t.Fatalf("%v %+v", err, in)
 	}
 	for _, raw := range []string{"a=128", "a=200", "b=65536", "b=-1"} {
-		var e Error
+		var e ClientError
 		if err := decodeRaw(raw, &in); !errors.As(err, &e) || e.Status != 400 {
 			t.Errorf("?%s: got %v", raw, err)
 		}
@@ -284,7 +284,7 @@ func TestQueryErrorNamesTheFirstParameterByName(t *testing.T) {
 		Zeta  int `json:"zeta"`
 		Alpha int `json:"alpha"`
 	}
-	var e Error
+	var e ClientError
 	if err := decodeRaw("zeta=x&alpha=y", &in); !errors.As(err, &e) || e.Message != `invalid query parameter "alpha"` {
 		t.Errorf("got %v", err)
 	}
