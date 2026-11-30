@@ -517,3 +517,29 @@ func TestPublicDotfilesMissingIsAnError(t *testing.T) {
 		t.Errorf("no folder: %v %v", scan, err)
 	}
 }
+
+// What the build writes is never what it read: a plugin that watches every file of the root, as
+// Tailwind does in an app whose .gitignore does not name .tifa/, lists the files of dist, and
+// inputs.json, written after, would name itself as changed from then on.
+func TestInputsLeaveOutTheFilesOfTheBuild(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "app/page.tsx"), "page")
+	dist := filepath.Join(root, ".tifa", "dist")
+	writeFile(t, filepath.Join(dist, "build.json"), "{}")
+	writeFile(t, filepath.Join(dist, InputsFile), "{}")
+	modules := []string{filepath.Join(root, "app/page.tsx"), filepath.Join(dist, "build.json"), filepath.Join(dist, InputsFile)}
+	for range 2 {
+		if err := writeInputs(root, dist, filepath.Join(root, "public"), modules, ""); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dist, "build.json"), `{"buildId": "next"}`)
+		if changed, err := ChangedInputs(root, dist); err != nil || len(changed) != 0 {
+			t.Fatalf("right after the build: %v, %v", changed, err)
+		}
+	}
+	var in inputs
+	readJSON(t, filepath.Join(dist, InputsFile), &in)
+	if _, ok := in.Files["app/page.tsx"]; !ok || len(in.Files) != 1 {
+		t.Errorf("inputs.json lists %v, want app/page.tsx alone", in.Files)
+	}
+}

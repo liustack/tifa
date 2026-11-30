@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"path"
 	"regexp"
@@ -166,7 +167,15 @@ func openDevServer(runner DevRunner) (*devServer, error) {
 		Root       string `json:"root"`
 	}
 	text, _, err := ds.ask(context.Background(), http.MethodGet, "/boot", nil)
-	if err == nil {
+	var status *devStatusError
+	var dial *net.OpError
+	switch {
+	case errors.As(err, &status) && status.code == http.StatusForbidden:
+		// Another tifa dev took the port of the one that wrote the address, which stopped.
+		return nil, fmt.Errorf("ssr: the tifa dev of this app is not running: %s answers for another tifa dev", runner.Addr)
+	case errors.As(err, &dial) && dial.Op == "dial":
+		return nil, fmt.Errorf("ssr: the tifa dev of this app is not running: nothing answers at %s", runner.Addr)
+	case err == nil:
 		err = json.Unmarshal(text, &boot)
 	}
 	if err != nil {
@@ -217,10 +226,18 @@ func (ds *devServer) ask(ctx context.Context, method, target string, body []byte
 		return nil, "", err
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("%s %s: %s: %s", method, target, res.Status, text)
+		return nil, "", &devStatusError{code: res.StatusCode, text: fmt.Sprintf("%s %s: %s: %s", method, target, res.Status, text)}
 	}
 	return text, res.Header.Get("X-Tifa-Epoch"), nil
 }
+
+// devStatusError is an answer of the runner endpoint other than 200 OK.
+type devStatusError struct {
+	code int
+	text string
+}
+
+func (e *devStatusError) Error() string { return e.text }
 
 // update records u and makes it the latest.
 func (ds *devServer) update(u DevUpdate) {

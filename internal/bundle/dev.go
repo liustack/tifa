@@ -346,11 +346,11 @@ func (d *Dev) Build(ctx context.Context, public string, dotfiles []string, pages
 	if err := writeInputs(d.root, d.dist, public, modules, why); err != nil {
 		return "", err
 	}
-	read, err := moduleFiles(d.root, modules)
+	read, err := moduleFiles(d.root, d.dist, modules)
 	if err != nil {
 		return "", err
 	}
-	styleFiles, err := moduleFiles(d.root, stylesheets)
+	styleFiles, err := moduleFiles(d.root, d.dist, stylesheets)
 	if err != nil {
 		return "", err
 	}

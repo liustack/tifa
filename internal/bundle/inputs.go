@@ -64,7 +64,7 @@ func writeInputs(root, dist, public string, modules []string, incomplete string)
 	if err != nil {
 		return err
 	}
-	read, err := moduleFiles(root, modules)
+	read, err := moduleFiles(root, dist, modules)
 	if err != nil {
 		return err
 	}
@@ -83,10 +83,19 @@ func writeInputs(root, dist, public string, modules []string, incomplete string)
 
 // moduleFiles returns the regular files among the absolute paths modules that lie in the app at
 // root, relative to it with forward slashes. It leaves out the paths outside the root, directories,
-// which a plugin may watch, and files gone since.
-func moduleFiles(root string, modules []string) ([]string, error) {
+// which a plugin may watch, files gone since, and the files of dist: what the build writes is not
+// what it read, though a plugin that watches every file of the root, as Tailwind does where no
+// .gitignore names .tifa/, lists them.
+func moduleFiles(root, dist string, modules []string) ([]string, error) {
 	// Vite names modules by their real paths, such as /private/tmp/app for /tmp/app on macOS.
 	real, err := realpath.Resolve(root)
+	if err != nil {
+		return nil, err
+	}
+	if dist, err = filepath.Abs(dist); err != nil {
+		return nil, err
+	}
+	realDist, err := realpath.Resolve(dist)
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +110,12 @@ func moduleFiles(root string, modules []string) ([]string, error) {
 			if rel, ok = under(root, file); !ok {
 				continue
 			}
+		}
+		if _, ok := under(dist, file); ok {
+			continue
+		}
+		if _, ok := under(realDist, file); ok {
+			continue
 		}
 		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
 			files = append(files, filepath.ToSlash(rel))

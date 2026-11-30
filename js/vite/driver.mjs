@@ -543,6 +543,7 @@ const ops = {
 
   async ssrGraph({ changed }) {
     if (!server) throw new Error("the server render is prepared by Vite's dev server, which is not running")
+    await packagesChanged()
     return afterRestarts(() => ssrGraph(changed ?? []))
   },
 
@@ -568,6 +569,7 @@ const ops = {
     listening = true
     if ((poll && !watcherUsesFSEvents()) || devState.pollFiles) await pollFiles()
     if (ssrRunner) runner ??= await runnerEndpoint()
+    packages.stamp ??= packagesStamp()
     // The plugins add the tags a page needs to the head of an empty document, as they would for
     // an index.html: Vite's client, and the React refresh runtime with @vitejs/plugin-react.
     // tifa build has no index.html and never runs transformIndexHtml, so any other tag would be
@@ -1059,6 +1061,47 @@ async function ssrGraph(changed) {
     }
     if (rounds === 5) throw new Error("Vite's dependency optimizer of the server render kept changing the dependencies")
   }
+}
+
+// packageFiles are the files a package manager writes when it installs, adds, removes or upgrades
+// packages: the manifest, the lockfiles, and the records it keeps in node_modules, among them those
+// Vite hashes to tell whether the dependencies it optimized are those installed. Vite reads them only
+// as a dev server starts, and the module runner imports the packages from what the optimizer of the
+// ssr environment made of them, so another version installed while tifa dev runs would never reach
+// the server render.
+const packageFiles = [
+  'package.json', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb',
+  'node_modules/.modules.yaml', 'node_modules/.pnpm/lock.yaml', 'node_modules/.package-lock.json',
+  'node_modules/.yarn-state.yml', 'node_modules/.yarn-integrity',
+]
+
+// packages holds the stamp of packageFiles the dev server's optimizers ran with.
+const packages = { stamp: null }
+
+// packagesStamp returns the size and time of change of each of packageFiles in the root and the
+// folders above it, where the lockfile of a workspace is.
+function packagesStamp() {
+  const stamps = []
+  for (let dir = realRoot; ; dir = path.dirname(dir)) {
+    for (const name of packageFiles) {
+      try {
+        const info = fs.statSync(path.join(dir, name))
+        stamps.push(`${dir}/${name}:${info.size}:${info.mtimeMs}`)
+      } catch {}
+    }
+    if (path.dirname(dir) === dir) return stamps.join('\n')
+  }
+}
+
+// packagesChanged restarts the dev server with its dependency optimizers forced to run again when
+// packageFiles changed since they last ran: the dev VMs then import the packages as installed, and
+// the new epoch replaces every VM. The browser gets them too.
+async function packagesChanged() {
+  const stamp = packagesStamp()
+  if (packages.stamp === null || stamp === packages.stamp) return
+  await restartsDone()
+  packages.stamp = stamp
+  await server.restart(true)
 }
 
 // importsAtRunTime lists the modules of ids outside node_modules that import a module whose name is
