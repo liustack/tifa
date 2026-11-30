@@ -44,7 +44,7 @@ type Status struct {
 const Max = 20
 
 // Failure is what the overlay of every page shows: a build that failed, an app that did not start,
-// stopped or did not load the SSR bundle.
+// stopped or did not load the new server render.
 type Failure struct {
 	Title string `json:"title"`
 	Error string `json:"error"`

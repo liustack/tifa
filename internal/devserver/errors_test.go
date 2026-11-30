@@ -206,7 +206,7 @@ func TestErrorsWaitsForTheBuild(t *testing.T) {
 	close(release)
 	select {
 	case r := <-answered:
-		if r.Failure == nil || r.Failure.Title != "The app did not load the SSR bundle" {
+		if r.Failure == nil || r.Failure.Title != "The app did not load the new server render" {
 			t.Fatalf("report after the build: %+v", r.Failure)
 		}
 	case <-time.After(5 * time.Second):
@@ -241,7 +241,7 @@ func TestErrorsReadsAgainAfterABuildStarts(t *testing.T) {
 	}
 	t.Cleanup(func() { testHookCollectErrors = nil })
 	r := report(t, d.url)
-	if r.Failure == nil || r.Failure.Title != "The app did not load the SSR bundle" {
+	if r.Failure == nil || r.Failure.Title != "The app did not load the new server render" {
 		t.Fatalf("report = %+v, want the failure of the build that started while it was read", r)
 	}
 }

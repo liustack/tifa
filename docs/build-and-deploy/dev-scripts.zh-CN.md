@@ -2,7 +2,7 @@
 summary: '在脚本或编程 agent 里运行 `tifa dev`：`--background`、`status`、`logs`、`stop` 和 `tifa errors`'
 audience: app
 order: 5
-translatedFrom: b359d9934d95
+translatedFrom: 81a0c1acda3d
 read_when:
   - '在脚本或编程 agent 里检查一次改动有没有弄坏构建、某个请求或浏览器里的某个页面，或者修改 `tifa errors`'
   - '在脚本或编程 agent 里启动、观察或停止 `tifa dev`，或者修改 `tifa dev --background`、`status`、`logs` 或 `stop`'
@@ -93,7 +93,7 @@ tifa errors [--dir app-root] [--json]
 
 它列出：
 
-- 覆盖层显示的内容：`Build failed`，带 Go 编译器或 Vite 的原始消息，还有 `The app did not start`、`The app stopped` 或 `The app did not load the SSR bundle`。它保留到下一次构建结束。
+- 覆盖层显示的内容：`Build failed`，带 Go 编译器或 Vite 的原始消息，还有 `The app did not start`、`The app stopped` 或 `The app did not load the new server render`。它保留到下一次构建结束。
 - 请求的意外错误，也就是交给 `OnError` 的那些（没有 `OnError` 时则按 500 记入日志）：请求、状态和用户看到的消息，以及错误本身，堆栈指向你的源文件，和 `tifa dev` 下错误页面显示的一样。API 路由的请求也算，没有页面的应用里同样如此。
 - 页面报告的浏览器错误：`Hydration mismatch`、`Recoverable error`、`Uncaught error` 和 `Unhandled rejection`，名字和面板里一样，先列报告它的页面。
 - 两次渲染不同的页面（见[日志](dev-errors.zh-CN.md#log)）。

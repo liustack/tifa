@@ -7,6 +7,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 ### Changed
 
 - `tifa dev` no longer builds an SSR bundle on every change. The server render imports the changed modules from Vite's dev server through Vite's module runner, as other Vite frameworks do on Node. On the example shop with warm caches, a page or component edit shows in the next HTML in 0.25 s where it took 2.6 s, a change to the routes or the types of a `Load` in 1.9 s where it took 4.5 s, and the Node process holds 0.82 to 0.87 GB, with peaks of 0.94 GB, where it held 1.1 to 1.3 GB with peaks of 1.7 GB. The app holds more, about 280 MB after 20 page edits where it held 120 MB. Every page of the example shop and of the test apps renders the same HTML as before. Tests with `tifatest.StartPages` render through the running `tifa dev`, and once it stopped they fail and say to run `tifa build`. The new setting `dev.ssr` in `tifa.yaml` and the flag `--ssr` of `tifa dev` pick how it renders: to build an SSR bundle on every change as before, write `ssr: bundle` under `dev:` in `tifa.yaml`, or run `tifa dev --ssr=bundle` (see [Runner or bundle](docs/build-and-deploy/dev.md#runner-or-bundle)).
+- The overlay and `tifa errors` of `tifa dev` title a server render the running app could not load `The app did not load the new server render`, where they said `The app did not load the SSR bundle`: by default `tifa dev` builds no SSR bundle now.
 
 ## [0.9.4] - 2026-11-30
 
