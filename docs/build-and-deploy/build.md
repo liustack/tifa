@@ -15,7 +15,7 @@ read_when:
 ## `tifa build`
 
 ```sh
-tifa build [--dir app-root] [-o output-path]
+tifa build [--dir app-root] [-o output-path] [--debug-info]
 ```
 
 1. Statically analyzes `app/`, `app/hooks.go` included, and the root package. If a convention is broken, it prints `file:line: reason` for each problem and exits.
@@ -63,7 +63,7 @@ build:
   debug_info: true
 ```
 
-`tifa dev` always keeps the debug info, see [Debugging](debugging.md).
+`--debug-info` sets it for one run of `tifa build` or `tifa dev` over the project file, and `--debug-info=false` turns it off for one run. `tifa dev` follows `build.debug_info` too, so its program has no debug info by default, which makes a rebuild after a Go edit about 0.2 s faster on the example shop (0.87 s against 1.07 s), and it never passes `-trimpath`, so paths stay in full. To debug the program of `tifa dev` with Delve, see [Debugging](debugging.md).
 
 `go build` takes several `-ldflags`, each for a package pattern or, without one, for the packages named on the command line. For each package it uses the last one that matches it, and the command line comes after `GOFLAGS`, so a `-ldflags` there replaces the one in `GOFLAGS`. So Tifa puts the flags of the last `-ldflags` in `GOFLAGS` (set in the environment or with `go env -w`) in front of `-w`: with `GOFLAGS=-ldflags=-X=main.version=v1`, Tifa passes `-ldflags=-X=main.version=v1 -w`. It adds nothing when those flags already have `-w` or `-s`, which then decide. It also adds nothing when an `-ldflags` in `GOFLAGS` is for a package pattern, such as `-ldflags=all=-X=main.version=v1`: write `-w` there yourself.
 

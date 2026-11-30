@@ -16,6 +16,7 @@ import (
 	"github.com/liustack/tifa/internal/analyze"
 	"github.com/liustack/tifa/internal/bundle"
 	"github.com/liustack/tifa/internal/config"
+	"github.com/spf13/cobra"
 )
 
 func TestMissingDependencyHint(t *testing.T) {
@@ -184,7 +185,8 @@ func TestBuildFlagsTrimPaths(t *testing.T) {
 // The program tifa build makes has no DWARF debug info and no path of the machine that built it
 // unless build.debug_info keeps them, and keeps the -ldflags of GOFLAGS. Its panics still give the
 // file and line of each frame, which come from the line table the runtime keeps in every Go
-// program, with the path in the module in place of the folder. tifa dev keeps the debug info.
+// program, with the path in the module in place of the folder. tifa dev leaves out the debug info
+// the same way, but keeps the full paths (see devBuildFlags).
 func TestBuildLeavesOutTheDebugInfo(t *testing.T) {
 	root := writeGoApp(t, map[string]string{
 		".tifa/main.go": `package main
@@ -206,19 +208,22 @@ func main() {
 		name      string
 		dev       bool
 		debugInfo bool
-	}{{"build", false, false}, {"build.debug_info", false, true}, {"dev", true, false}} {
+	}{{"build", false, false}, {"build.debug_info", false, true}, {"dev", true, false}, {"dev build.debug_info", true, true}} {
 		var flags []string
-		if !tc.dev {
-			var err error
-			if flags, err = buildFlags(t.Context(), root, config.Build{DebugInfo: tc.debugInfo}, ""); err != nil {
-				t.Fatal(err)
-			}
+		var err error
+		if tc.dev {
+			flags, err = devBuildFlags(t.Context(), root, config.Build{DebugInfo: tc.debugInfo}, "")
+		} else {
+			flags, err = buildFlags(t.Context(), root, config.Build{DebugInfo: tc.debugInfo}, "")
+		}
+		if err != nil {
+			t.Fatal(err)
 		}
 		exe := filepath.Join(t.TempDir(), "app")
 		if printed, err := goBuild(t.Context(), root, exe, flags, io.Discard, io.Discard); err != nil {
 			t.Fatalf("%s: %v\n%s", tc.name, err, printed)
 		}
-		if got, want := hasDWARF(t, exe), tc.dev || tc.debugInfo; got != want {
+		if got, want := hasDWARF(t, exe), tc.debugInfo; got != want {
 			t.Errorf("%s: DWARF %t, want %t", tc.name, got, want)
 		}
 		binary, err := os.ReadFile(exe)
@@ -458,5 +463,50 @@ func TestBuildAndCheckRejectWrongDotFileNames(t *testing.T) {
 				t.Errorf("%s with %q: %v, want %q", command, tc.value, err, tc.want)
 			}
 		}
+	}
+}
+
+// tifa dev follows build.debug_info as tifa build does, and never passes -trimpath.
+func TestDevBuildFlags(t *testing.T) {
+	t.Setenv("GOFLAGS", "")
+	for _, tc := range []struct {
+		debugInfo bool
+		want      []string
+	}{{false, []string{"-ldflags=-w -X a.b=c"}}, {true, []string{"-ldflags=-X a.b=c"}}} {
+		got, err := devBuildFlags(t.Context(), t.TempDir(), config.Build{DebugInfo: tc.debugInfo}, "-X a.b=c")
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("debug info %t: %q, %v, want %q", tc.debugInfo, got, err, tc.want)
+		}
+	}
+}
+
+// --debug-info of tifa build and tifa dev sets build.debug_info for the run, over tifa.yaml, to
+// either value, and tifa dev passes it on when it starts again.
+func TestDebugInfoFlagOverridesTheFile(t *testing.T) {
+	for name, newCmd := range map[string]func() *cobra.Command{"build": newBuildCmd, "dev": newDevCmd} {
+		for _, tc := range []struct {
+			args []string
+			file bool
+			want bool
+		}{
+			{nil, false, false}, {nil, true, true},
+			{[]string{"--debug-info"}, false, true},
+			{[]string{"--debug-info=false"}, true, false},
+		} {
+			cmd := newCmd()
+			if err := cmd.ParseFlags(tc.args); err != nil {
+				t.Fatalf("%s %q: %v", name, tc.args, err)
+			}
+			if got := withDebugInfoFlag(cmd, config.Build{DebugInfo: tc.file}).DebugInfo; got != tc.want {
+				t.Errorf("%s %q with file %t: %t, want %t", name, tc.args, tc.file, got, tc.want)
+			}
+		}
+	}
+	cmd := newDevCmd()
+	if err := cmd.ParseFlags([]string{"--debug-info"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := restartArgs(cmd, "127.0.0.1:1"); !slices.Contains(got, "--debug-info=true") {
+		t.Errorf("restartArgs = %q, want --debug-info=true", got)
 	}
 }

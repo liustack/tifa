@@ -2,7 +2,7 @@
 summary: '用 `tifa build` 构建程序：各个步骤、语言、调试信息、为另一个系统构建、要附上的声明、go.mod'
 audience: app
 order: 8
-translatedFrom: dd0842972bf6
+translatedFrom: e5addfa25612
 read_when:
   - '修改 internal/codegen、cmd/tifa 里的 build 命令，或者 server.Main'
   - '把构建好的程序交给别人，核对要附上哪些声明'
@@ -16,7 +16,7 @@ read_when:
 ## `tifa build` {#tifa-build}
 
 ```sh
-tifa build [--dir app-root] [-o output-path]
+tifa build [--dir app-root] [-o output-path] [--debug-info]
 ```
 
 1. 对 `app/`（包括 `app/hooks.go`）和根包做静态分析。如果违反了某条约定，它会为每个问题打印 `file:line: reason`，然后退出。
@@ -64,7 +64,7 @@ build:
   debug_info: true
 ```
 
-`tifa dev` 总是保留调试信息，见[调试](debugging.zh-CN.md)。
+`--debug-info` 只对这一次 `tifa build` 或 `tifa dev` 生效，并盖过项目文件，`--debug-info=false` 则只让这一次不带调试信息。`tifa dev` 也遵循 `build.debug_info`，所以它的程序默认不带调试信息，这让示例 shop 在改了 Go 代码后的重新构建快约 0.2 秒（0.87 秒对 1.07 秒），而且它从不传 `-trimpath`，路径保持完整。要用 Delve 调试 `tifa dev` 的程序，见[调试](debugging.zh-CN.md)。
 
 `go build` 可以接受多个 `-ldflags`，每个针对一个包模式，没有模式时针对命令行上指定的包。对每个包，它使用最后一个匹配的，而命令行在 `GOFLAGS` 之后，所以命令行上的 `-ldflags` 会替换 `GOFLAGS` 里的。因此 Tifa 把 `GOFLAGS`（在环境里设置，或用 `go env -w` 设置）里最后一个 `-ldflags` 的参数放在 `-w` 前面：如果 `GOFLAGS=-ldflags=-X=main.version=v1`，Tifa 传的是 `-ldflags=-X=main.version=v1 -w`。当这些参数里已经有 `-w` 或 `-s` 时，它什么也不加，由它们决定。当 `GOFLAGS` 里的某个 `-ldflags` 是针对包模式的，比如 `-ldflags=all=-X=main.version=v1`，它也什么都不加：请在那里自己写上 `-w`。
 

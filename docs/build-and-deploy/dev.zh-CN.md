@@ -2,7 +2,7 @@
 summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
 audience: app
 order: 2
-translatedFrom: c51b7b2c9bf1
+translatedFrom: 362439ac6372
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'
@@ -12,7 +12,7 @@ read_when:
 # tifa dev {#tifa-dev}
 
 ```sh
-tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background]
+tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info]
 ```
 
 启动时它先打印 `tifa dev: serving http://<address>`，然后做一次完整构建（步骤与 [`tifa build`](build.zh-CN.md) 相同，应用的第一次构建要几秒到一分钟，见[日志](dev-errors.zh-CN.md#log)），再启动应用。浏览器只连 `--addr`。`tifa dev` 把页面请求和数据请求转发给应用，把 `/__tifa/vite/` 下的请求（浏览器模块和 Vite 的 HMR websocket）转发给 Vite 的开发服务器。应用重启或加载新的 SSR 包时，页面请求会等着。Ctrl-C、SIGTERM 和 SIGHUP（终端关闭时会发出）会停掉应用、Vite 和 `tifa dev`。用 `nohup` 启动的 `tifa dev` 会忽略 SIGHUP。Vite 的构建或插件迟迟不结束时，给它 5 秒，然后停掉 Vite。如果 `tifa dev` 本身被杀掉，应用和 Vite 会自己停：应用像收到 SIGTERM 一样关闭，Vite 在同样的 5 秒内退出（在 Windows 上两者同时结束，见[在 Windows 上](#on-windows)）。`tifa dev` 只把明确指定的文件交给应用和 Vite，不会把自己继承来的文件交给它们，比如脚本用 `flock` 持有的锁。

@@ -2,7 +2,7 @@
 summary: '在 tifa dev 下调试应用：通过 `tifa dev status` 里的进程 ID 用 Delve 调试 Go 一侧，在浏览器里调试 React 组件，以及服务端渲染会打印什么'
 audience: app
 order: 6
-translatedFrom: 5b1a36b92888
+translatedFrom: 8864e93480c9
 read_when:
   - '`tifa dev` 运行时，用调试器单步调试路由、Load 或处理函数的 Go 代码'
   - '想知道组件在服务端渲染时做了什么，或者页面为什么在服务端渲染得不一样'
@@ -15,7 +15,7 @@ read_when:
 
 ## Go：Delve {#go-delve}
 
-`tifa dev` 把应用作为单独的进程运行，并保留它的调试信息，所以 [Delve](https://github.com/go-delve/delve) 可以附加到它上面。`tifa dev status` 把进程 ID 写成 `app pid`，加 `--json` 时写成 `appPid`。它是应用的进程 ID，不是 `tifa dev` 的，后者是它上面那一行的 `pid`：
+`tifa dev` 把应用作为单独的进程运行，程序带调试信息时 [Delve](https://github.com/go-delve/delve) 就可以附加到它上面。在 `tifa.yaml` 里设置 `build.debug_info: true`，或者用 `tifa dev --debug-info` 启动（见[调试信息](build.zh-CN.md#debug-info)），因为不设时 `tifa dev` 的程序没有调试信息。`tifa dev status` 把进程 ID 写成 `app pid`，加 `--json` 时写成 `appPid`。它是应用的进程 ID，不是 `tifa dev` 的，后者是它上面那一行的 `pid`：
 
 ```sh
 go tool tifa dev --background

@@ -8,8 +8,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 - Server rendering runs on beastjs v0.33.8. The pages and their HTML are the same. A call into a VM from a second goroutine at the same time now panics where it was undefined, and Tifa never does that. Compiling the bundle and loading and rendering keep the memory limits and time limits Tifa already set (`ssr.vm_memory`, `ssr.timeout`), and the new defaults of beastjs (128 MiB and 10 s for a VM that sets none) do not reach them.
 - `tifa dev` uses about half the memory in its Node process. On the example shop, after 20 rebuilds the process tree held 730 MB where it held 1432 MB, and its peak fell from 2663 MB to 1797 MB. Each SSR build now runs in a new worker thread, and the Node process gives memory back at once (`MIMALLOC_PURGE_DELAY=0`, unless you set it). Rebuilds take as long as before.
-
 - Go rebuilds in `tifa dev` no longer copy `.tifa/dist` into the program, which never reads it (it is started with `--dist`). On the example shop a build after an edit of a Go function takes 0.23 s where it took 0.25 s, and a build after an SSR rebuild alone takes 0.23 s where it took 0.70 s. With a 200 MB file in `.tifa/dist/public` the first takes 0.23 s where it took 0.35 s, and the dev program is 38 MB smaller than the 245 MB it was.
+- `tifa dev` follows `build.debug_info` as `tifa build` does, so its program has no DWARF debug info by default, and a rebuild after a Go edit on the example shop takes 0.87 s where it took 1.07 s. It still passes no `-trimpath`. New flag `--debug-info` of `tifa build` and `tifa dev` sets `build.debug_info` for one run over `tifa.yaml`, and `tifa dev` keeps it when it starts again. Upgrading: to debug the program of `tifa dev` with Delve, set `build.debug_info: true` or start `tifa dev --debug-info`.
 
 ### Fixed
 

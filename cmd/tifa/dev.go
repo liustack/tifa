@@ -84,9 +84,19 @@ it and stop it.`,
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", ".", "application root, the directory holding go.mod and app/")
 	cmd.Flags().StringVar(&addr, "addr", config.DefaultAddr, "address the browser connects to")
+	addDebugInfoFlag(cmd)
 	cmd.Flags().BoolVar(&background, "background", false, "start detached from the terminal, log to .tifa/dev.log and return once the app answers")
 	cmd.AddCommand(newDevStatusCmd(&dir), newDevLogsCmd(&dir), newDevStopCmd(&dir))
 	return cmd
+}
+
+// debugInfoOf returns the value of --debug-info when cmd was given it, and nil otherwise.
+func debugInfoOf(cmd *cobra.Command) *bool {
+	if !cmd.Flags().Changed("debug-info") {
+		return nil
+	}
+	v := withDebugInfoFlag(cmd, config.Build{}).DebugInfo
+	return &v
 }
 
 // runDev runs tifa dev in this process until it is asked to stop, or until the Tifa of the app
@@ -165,7 +175,7 @@ func runDev(cmd *cobra.Command, dir, addr, root string) error {
 		// The app may wait shutdown_timeout for requests, again for handlers, and once more
 		// for OnShutdown.
 		StopTimeout: 3*settings.Server.ShutdownTimeout + time.Second,
-		Pipeline:    &devPipeline{root: root, exe: exe, front: front, warn: cmd.ErrOrStderr(), tifa: watch},
+		Pipeline:    &devPipeline{root: root, exe: exe, front: front, warn: cmd.ErrOrStderr(), tifa: watch, debugInfo: debugInfoOf(cmd)},
 		Stdout:      cmd.OutOrStdout(),
 		Stderr:      cmd.ErrOrStderr(),
 	})
@@ -192,10 +202,12 @@ type devPipeline struct {
 	root  string
 	exe   string
 	front *bundle.Dev
-	warn  io.Writer         // where the warnings of the checks go
-	tifa  *tifaWatch        // nil checks nothing, as in the tests
-	m     *analyze.Manifest // the last successful analysis
-	files map[string][]byte // the generated files of that analysis, as written last
+	warn  io.Writer  // where the warnings of the checks go
+	tifa  *tifaWatch // nil checks nothing, as in the tests
+	// debugInfo is --debug-info when tifa dev was given it, nil to follow build.debug_info.
+	debugInfo *bool
+	m         *analyze.Manifest // the last successful analysis
+	files     map[string][]byte // the generated files of that analysis, as written last
 	// public is build.public of that analysis, see Public.
 	public string
 	// converted is the Fingerprint of the collections of the last conversion that worked.
@@ -512,8 +524,16 @@ func (p *devPipeline) GoBuild(ctx context.Context) error {
 	if err := codegen.Write(p.root, p.files); err != nil {
 		return err
 	}
-	// The program of tifa dev keeps its debug info, and needs the languages of the last analysis.
-	flags, err := buildFlags(ctx, p.root, config.Build{DebugInfo: true}, languagesLDFlag(p.m))
+	// The program of tifa dev follows build.debug_info, which costs a fifth of a rebuild when on,
+	// and keeps full paths. It needs the languages of the last analysis.
+	settings, err := codegen.BuildSettings(p.root)
+	if err != nil {
+		return err
+	}
+	if p.debugInfo != nil {
+		settings.DebugInfo = *p.debugInfo
+	}
+	flags, err := devBuildFlags(ctx, p.root, settings, languagesLDFlag(p.m))
 	if err != nil {
 		return err
 	}
