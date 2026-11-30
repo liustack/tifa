@@ -1423,7 +1423,7 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 - Whoever can read it is whoever can log in as the user of the app, the same people who deploy and read the logs.
 
 **Turned down.**
-- A metrics route that Tifa serves: visitors could reach it, and an app that wants one writes it from `tifa.Stats()` ([Watching a running app](../build-and-deploy/deploy-by-hand.md#metrics)).
+- A metrics route that Tifa serves: visitors could reach it, and an app that wants one writes it from `tifa.Stats()` ([Watching a running app](../build-and-deploy/monitoring.md)).
 - A port on localhost: any process on the machine can read it, and ports clash.
 - A `stats.json` written every few seconds: stale numbers and a write every few seconds for something rarely read.
 - The socket on by default: a program run by hand or in a container opens nothing it was not asked to.
