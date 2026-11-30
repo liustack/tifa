@@ -60,7 +60,7 @@ app/
   account.tsx                  顶栏里显示谁登录了，以及退出按钮
   login/                       /login：不带工作台的 layout_.tsx、登录表单，和负责登录的 POST
   logout/                      /logout：负责退出的 POST
-  metrics/                     /metrics：按 Tifa 的 docs/build-and-deploy/deploy-by-hand.md 写的 Prometheus 指标（来自 tifa.Stats），登录后才能看
+  metrics/                     /metrics：按 Tifa 的 docs/build-and-deploy/monitoring.md 写的 Prometheus 指标（来自 tifa.Stats），登录后才能看
   styles.css                   Tailwind CSS 和店铺的主题
   format.ts                    英文的金额和时间，按店铺时区
   animated-number.tsx          数据变化时补间的数字

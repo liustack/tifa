@@ -2,14 +2,13 @@
 summary: '不用 `tifa deploy` 部署：为服务器构建、运行程序、不丢请求地重启、健康检查和指标'
 audience: app
 order: 16
-translatedFrom: 7687fa2d5563
+translatedFrom: c4f3e8564672
 read_when:
   - '部署之后页面显示旧内容或缺少脚本'
   - '决定 Tifa 应用的 systemd 单元或 Dockerfile 需要什么'
   - '每次部署时访客的连接被拒绝，或者被登出'
   - '访客在你部署时一直开着一个页面，想知道浏览器会怎么做，或者出现带 `X-Tifa-Build` 的 409'
   - '给负载均衡、容器或 Kubernetes 加健康检查'
-  - '用 Prometheus 或其他监控系统观察虚拟机池和渲染记忆，或者据此判断机器是否需要更多 CPU 或更大的 `ssr.memo_size`'
 ---
 
 # 手动部署 {#deploy-by-hand}
@@ -168,63 +167,8 @@ func GET(c *tifa.Ctx) error {
 
 - `tifa deploy` 在每次部署之后请求 `/healthz`，如果它在 `deploy.start_timeout`（不设置就是 30 秒）内没有以 200 到 299 之间的状态回答，就回滚（见[部署](deploy.zh-CN.md#deploy)）。
 - 把负载均衡器、容器的 `HEALTHCHECK` 或 Kubernetes 探针指向 `/healthz`。第一个 200 就表示程序能渲染。被告知停止时，新连接会失败，检查就变红。
-- 这个路由什么也不渲染，所以满了的渲染队列不会让它失败，繁忙的程序也不会因为忙而被重启。要看这一点，请看下面指标里的 `tifa_renders_rejected_total`。
+- 这个路由什么也不渲染，所以满了的渲染队列不会让它失败，繁忙的程序也不会因为忙而被重启。要看这一点，请看[指标](monitoring.zh-CN.md)里的 `Rejected`。
 
 ### 指标 {#metrics}
 
-`tifa.Stats()` 返回 VM 池的状态、渲染记忆 memo，以及它自程序启动以来做了什么。计数是原子的，读取条目数和 VM 数需要一把很短的锁，所以每隔几秒读一次，花销小到测不出来。在 `tifa dev` 下，每次重新构建前端，VM 池的计数都会从零重新开始。这个路由用 Prometheus 读取的文本格式把它写出来，不用任何库：
-
-```go
-// app/metrics/route.go
-package metrics
-
-import (
-	"fmt"
-	"io"
-	"strings"
-
-	"github.com/liustack/tifa"
-)
-
-func GET(c *tifa.Ctx) error {
-	s := tifa.Stats()
-	var b strings.Builder
-	metric := func(name, kind, help string, value float64) {
-		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n%s %g\n", name, help, name, kind, name, value)
-	}
-	metric("tifa_vms", "gauge", "VMs loaded.", float64(s.SSR.VMs))
-	metric("tifa_vms_busy", "gauge", "VMs rendering.", float64(s.SSR.Busy))
-	metric("tifa_renders_queued", "gauge", "Renders waiting for a VM.", float64(s.SSR.Queued))
-	metric("tifa_renders_total", "counter", "Renders that ran in a VM.", float64(s.SSR.Renders))
-	metric("tifa_renders_failed_total", "counter", "Renders that failed.", float64(s.SSR.Failed))
-	metric("tifa_render_seconds_total", "counter", "Time the renders took.", s.SSR.RenderTime.Seconds())
-	metric("tifa_renders_rejected_total", "counter", "Renders answered 503 as busy.", float64(s.SSR.Rejected))
-	metric("tifa_vms_replaced_total", "counter", "VMs replaced because they grew.", float64(s.SSR.Replaced))
-	metric("tifa_vms_memory_bytes", "gauge", "Bytes the VMs hold after their last GC.", float64(s.SSR.Memory))
-	metric("tifa_memo_entries", "gauge", "Entries kept.", float64(s.Memo.Entries))
-	metric("tifa_memo_hits_total", "counter", "Answered from an entry.", float64(s.Memo.Hits))
-	metric("tifa_memo_misses_total", "counter", "Rendered by the request.", float64(s.Memo.Misses))
-	metric("tifa_memo_shared_total", "counter", "Waited for another request.", float64(s.Memo.Shared))
-	metric("tifa_memo_evictions_total", "counter", "Dropped to make room for another.", float64(s.Memo.Evictions))
-	metric("tifa_memo_bytes", "gauge", "Bytes the render memo holds.", float64(s.MemoBytes))
-	metric("tifa_memo_size_bytes", "gauge", "Bytes the render memo may hold.", float64(s.MemoSize))
-	c.SetHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	_, err := io.WriteString(c.Writer(), b.String())
-	return err
-}
-```
-
-- 已经在用 `client_golang` 的应用，可以改写一个 `prometheus.Collector`，它的 `Collect` 读一次 `tifa.Stats()`，用 `prometheus.MustNewConstMetric` 发送每个值。
-- 这些数字不说明访客的情况，但能说明程序有多忙。不要把这个路由暴露给公众：让前面的代理拒绝来自外部的 `/metrics`，或者在处理函数里检查一个令牌。
-- 服务器启动之前和停止之后，`tifa.Stats()` 返回零。没有页面的应用没有 VM。每次程序启动，计数都从零开始，Prometheus 把这读作一次重启。
-
-读什么，改什么：
-
-| 你看到什么 | 它意味着什么 | 该怎么做 |
-| --- | --- | --- |
-| `tifa_renders_rejected_total` 在增长 | 渲染发现队列满了，或者等得超过了 `ssr.wait_timeout`，得到 503 | 增加 CPU 和 `ssr.vms`，或者减少渲染（见[给机器定规格](../reference/performance.zh-CN.md#sizing-a-machine)和[渲染队列](tuning.zh-CN.md#render-queue)） |
-| `tifa_vms_busy` 大部分时间等于 `tifa_vms`，`tifa_renders_queued` 大于 0 | 每个 VM 都在渲染，别的在等 | 同上：程序到了它的极限 |
-| `rate(tifa_render_seconds_total[5m]) / rate(tifa_renders_total[5m])` | 一次渲染的平均时间 | 它增长时，找出变慢的那个页面 |
-| `tifa_renders_failed_total` 在增长 | 渲染抛错、超过 `ssr.timeout` 或用光 `ssr.vm_memory` | 日志里有每一次失败 |
-| `tifa_vms_memory_bytes` 一直在涨，或者 `tifa_vms_replaced_total` 在增长 | VM 在每次回收之后占用得更多。占用超过 `ssr.vm_memory` 一半的 VM 会被换掉 | 找出页面保留了什么，或者应用里的泄漏。如果 VM 在几分钟之内又被换掉，请调高 `ssr.vm_memory`（见[内存](../reference/performance.zh-CN.md#memory)） |
-| 命中数低于未命中数，`tifa_memo_evictions_total` 在增长，`tifa_memo_bytes` 接近 `tifa_memo_size_bytes` | 渲染记忆 memo 在页面被再次请求之前就把它们丢掉了 | 调大 `ssr.memo_size` |
+`tifa.Stats()` 返回 VM 池和渲染记忆 memo 的状态。每个计数是什么意思、哪个不对劲时该做什么，以及把它们写给 Prometheus 的路由，见[观察运行中的应用](monitoring.zh-CN.md)。

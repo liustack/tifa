@@ -8,7 +8,6 @@ read_when:
   - Visitors get refused connections, or are signed out, each time you deploy
   - A visitor keeps a page open while you deploy, and you want to know what the browser does, or a 409 with `X-Tifa-Build` shows up
   - Adding a health check for a load balancer, a container or Kubernetes
-  - Watching the VM pool and the render memo with Prometheus or another monitoring system, or deciding from them whether the machine needs more CPU or a larger `ssr.memo_size`
 ---
 
 # Deploy by hand
@@ -167,63 +166,8 @@ func GET(c *tifa.Ctx) error {
 
 - `tifa deploy` asks for `/healthz` after each deploy and goes back when it does not answer with a status from 200 to 299 within `deploy.start_timeout`, 30 seconds unless you set it (see [Deploy](deploy.md#deploy)).
 - Point the load balancer, the `HEALTHCHECK` of a container or a Kubernetes probe at `/healthz`. The first 200 means the program can render. When it is told to stop, new connections fail and the check goes red.
-- The route renders nothing, so a full render queue does not fail it, and a busy program is not restarted for being busy. Watch `tifa_renders_rejected_total` in the metrics below for that.
+- The route renders nothing, so a full render queue does not fail it, and a busy program is not restarted for being busy. Watch `Rejected` in [the metrics](monitoring.md) for that.
 
 ### Metrics
 
-`tifa.Stats()` returns the state of the VM pool, the render memo, and what it did since the program started. The counts are atomic, and reading the number of entries and VMs takes a short lock, so reading it every few seconds costs nothing you can measure. Under `tifa dev` the counts of the VM pool start again from zero each time the front end is rebuilt. This route writes it in the text format Prometheus reads, with no library:
-
-```go
-// app/metrics/route.go
-package metrics
-
-import (
-	"fmt"
-	"io"
-	"strings"
-
-	"github.com/liustack/tifa"
-)
-
-func GET(c *tifa.Ctx) error {
-	s := tifa.Stats()
-	var b strings.Builder
-	metric := func(name, kind, help string, value float64) {
-		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n%s %g\n", name, help, name, kind, name, value)
-	}
-	metric("tifa_vms", "gauge", "VMs loaded.", float64(s.SSR.VMs))
-	metric("tifa_vms_busy", "gauge", "VMs rendering.", float64(s.SSR.Busy))
-	metric("tifa_renders_queued", "gauge", "Renders waiting for a VM.", float64(s.SSR.Queued))
-	metric("tifa_renders_total", "counter", "Renders that ran in a VM.", float64(s.SSR.Renders))
-	metric("tifa_renders_failed_total", "counter", "Renders that failed.", float64(s.SSR.Failed))
-	metric("tifa_render_seconds_total", "counter", "Time the renders took.", s.SSR.RenderTime.Seconds())
-	metric("tifa_renders_rejected_total", "counter", "Renders answered 503 as busy.", float64(s.SSR.Rejected))
-	metric("tifa_vms_replaced_total", "counter", "VMs replaced because they grew.", float64(s.SSR.Replaced))
-	metric("tifa_vms_memory_bytes", "gauge", "Bytes the VMs hold after their last GC.", float64(s.SSR.Memory))
-	metric("tifa_memo_entries", "gauge", "Entries kept.", float64(s.Memo.Entries))
-	metric("tifa_memo_hits_total", "counter", "Answered from an entry.", float64(s.Memo.Hits))
-	metric("tifa_memo_misses_total", "counter", "Rendered by the request.", float64(s.Memo.Misses))
-	metric("tifa_memo_shared_total", "counter", "Waited for another request.", float64(s.Memo.Shared))
-	metric("tifa_memo_evictions_total", "counter", "Dropped to make room for another.", float64(s.Memo.Evictions))
-	metric("tifa_memo_bytes", "gauge", "Bytes the render memo holds.", float64(s.MemoBytes))
-	metric("tifa_memo_size_bytes", "gauge", "Bytes the render memo may hold.", float64(s.MemoSize))
-	c.SetHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	_, err := io.WriteString(c.Writer(), b.String())
-	return err
-}
-```
-
-- An app that already uses `client_golang` can write a `prometheus.Collector` instead, whose `Collect` reads `tifa.Stats()` once and sends each value with `prometheus.MustNewConstMetric`.
-- The numbers say nothing about visitors, but they say how loaded the program is. Keep the route away from the public: let the proxy in front refuse `/metrics` from outside, or check a token in the handler.
-- Before the server starts and after it stops, `tifa.Stats()` returns zeros. An app without pages has no VMs. The counts start at zero with each start of the program, which Prometheus reads as a restart.
-
-What to read, and what to change:
-
-| What you see | What it means | What to do |
-| --- | --- | --- |
-| `tifa_renders_rejected_total` grows | Renders found the queue full or waited past `ssr.wait_timeout`, and got 503 | More CPU and `ssr.vms`, or fewer renders (see [Sizing a machine](../reference/performance.md#sizing-a-machine) and [Render queue](tuning.md#render-queue)) |
-| `tifa_vms_busy` is `tifa_vms` most of the time, `tifa_renders_queued` above 0 | Every VM renders and others wait | The same: the program is at its limit |
-| `rate(tifa_render_seconds_total[5m]) / rate(tifa_renders_total[5m])` | The mean time of a render | When it grows, find the page that got slower |
-| `tifa_renders_failed_total` grows | Renders throw, run past `ssr.timeout` or use up `ssr.vm_memory` | The log has each failure |
-| `tifa_vms_memory_bytes` keeps climbing, or `tifa_vms_replaced_total` grows | The VMs hold more after each collection. A VM that holds more than half of `ssr.vm_memory` is replaced | Find what the pages keep, or the leak in the app. If VMs are replaced again within minutes, raise `ssr.vm_memory` (see [Memory](../reference/performance.md#memory)) |
-| Hits low next to misses, `tifa_memo_evictions_total` grows, `tifa_memo_bytes` near `tifa_memo_size_bytes` | The render memo drops pages before they are asked for again | A larger `ssr.memo_size` |
+`tifa.Stats()` returns the state of the VM pool and the render memo. [Watching a running app](monitoring.md) says what each count means, what to do when one looks wrong, and has a route that writes them for Prometheus.
