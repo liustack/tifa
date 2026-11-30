@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-11-30
+
 ### Changed
 
 - Server rendering runs on beastjs v0.33.8. The pages and their HTML are the same. A call into a VM from a second goroutine at the same time now panics where it was undefined, and Tifa never does that. Compiling the bundle and loading and rendering keep the memory limits and time limits Tifa already set (`ssr.vm_memory`, `ssr.timeout`), and the new defaults of beastjs (128 MiB and 10 s for a VM that sets none) do not reach them.
