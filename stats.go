@@ -46,6 +46,25 @@ type MemoStats struct {
 	Misses    uint64 // rendered by the request
 	Shared    uint64 // waited for the same page another request was rendering at the time
 	Evictions uint64 // entries dropped to make room for another, those hit only once first
+	// SamePage counts the misses whose page came out showing the same as the last render of the
+	// same URL, from other data: the data changed and the page did not. What a page shows is its
+	// HTML before the scripts that carry the data to the browser, so data only the browser uses
+	// counts too. Only a page the memo keeps counts.
+	SamePage uint64
+	// Routes holds the counts of each route by its pattern, as Ctx.Pattern gives it, with "" for
+	// URLs that match no page. sitemap.xml and its parts count as /sitemap.xml, llms.txt and
+	// llms-full.txt under their names, the Markdown of a page under the pattern of the page with
+	// .md. Hits, Misses, Shared and SamePage are their sums. Nil before the first request.
+	Routes map[string]MemoRouteStats
+}
+
+// MemoRouteStats is a route in MemoStats.Routes: its Hits, Misses, Shared and SamePage as in
+// MemoStats.
+type MemoRouteStats struct {
+	Hits     uint64
+	Misses   uint64
+	Shared   uint64
+	SamePage uint64
 }
 
 // Stats returns the state of the server now. It is cheap and safe to call from many requests at
@@ -53,7 +72,19 @@ type MemoStats struct {
 // it stops it returns the zero ServerStats. An app without pages has a zero SSR.
 func Stats() ServerStats {
 	s := core.ReadStats()
-	// The conversions of SSRStats and MemoStats compile only while the two sides have the same
-	// fields, so a field added in core and not here fails the build.
-	return ServerStats{SSR: SSRStats(s.SSR), Memo: MemoStats(s.Memo), MemoBytes: s.MemoBytes, MemoSize: s.MemoSize}
+	// The conversions of SSRStats and MemoRouteStats compile only while the two sides have the same
+	// fields, so a field added in core and not here fails the build. MemoStats holds a map, so it is
+	// copied field by field, which TestServerStatsHasTheFieldsOfCore checks.
+	return ServerStats{SSR: SSRStats(s.SSR), Memo: memoStats(s.Memo), MemoBytes: s.MemoBytes, MemoSize: s.MemoSize}
+}
+
+func memoStats(m core.MemoStats) MemoStats {
+	out := MemoStats{Entries: m.Entries, Hits: m.Hits, Misses: m.Misses, Shared: m.Shared, Evictions: m.Evictions, SamePage: m.SamePage}
+	if m.Routes != nil {
+		out.Routes = make(map[string]MemoRouteStats, len(m.Routes))
+		for route, r := range m.Routes {
+			out.Routes[route] = MemoRouteStats(r)
+		}
+	}
+	return out
 }

@@ -1,8 +1,8 @@
 ---
-summary: '渲染记忆是什么，以及它和 Cache 有什么不同：`ssr.memo_size`、ETag、查询参数、登录后的页面'
+summary: '渲染记忆是什么，以及它和 Cache 有什么不同：`ssr.memo_size`、ETag、查询参数、登录后的页面、每次请求都变的数据'
 audience: app
 order: 2
-translatedFrom: 6ad5f02ada91
+translatedFrom: 4ab0be3c49fc
 read_when:
   - '想知道为什么叫记忆而不叫缓存，或者它会不会显示旧页面'
   - '想知道 `/sitemap.xml`、`/llms.txt` 或 `.md` 文件是不是每个请求都重新生成'
@@ -11,6 +11,7 @@ read_when:
   - '给有已登录页面的应用里的页面、Load 或处理函数设置 Cache-Control'
   - '在自己的代码里读 Cookie 或 Authorization 头，而不是用 Tifa 会话'
   - '页面显示过期的时间或随机的值，或者想知道某个请求为什么命中、没有命中记忆或没有 ETag'
+  - '某个页面从不命中 memo，`SamePage` 在增长，或者 `tifa dev` 或 `tifatest.StartPages` 说某个页面拿到了不同的数据却渲染得一样'
   - '想知道等同一次渲染的请求会怎样，或者失败的渲染怎样到达 `OnError`'
   - '组件读取了查询参数，页面水合的结果不同，或者想知道跟踪参数会不会增加渲染次数'
   - '想知道为什么写入布局数据会让其他页面重新渲染，或者页面的各个部分能不能分别保存'
@@ -108,6 +109,37 @@ memo 为一个输入保存输出。下一个请求来了，它比较输入。输
 - **带渲染时钟**（`tifa.WithRenderClock`）的请求既不读也不存页面，因为它的 HTML 取决于键里没有的时间，也没有 `ETag`。
 - **`ssr.memo_size`** 是渲染 memo 的内存，默认 64 MiB。满了之后，只被命中过一次的页面先丢，最久没用的先走，所以只来一次的一批地址挤不掉被反复访问的页面。`0` 会把它关掉，同时没命中同一个页面的请求仍然共用一次渲染。见[设置](settings.zh-CN.md)。
 
+## 每次请求都变的数据 {#data-that-changes-on-every-request}
+
+键覆盖一个页面所有 `Load` 和 `Layout` 函数的数据。当其中一个返回的值每次请求都不同，每个请求都是一个新键：页面每次都渲染，也永远得不到 304。不会出错，页面只是和 `Memo = false` 时一样慢。常见原因：
+
+- 时间，比如某个字段里的 `time.Now()`，
+- 随机值、请求 ID 或计数器，
+- 遍历 Go map 拼出来的切片，它的顺序每次运行都会变，
+- 没有 `ORDER BY` 的查询返回的行，数据库不保证它们的顺序。
+
+Tifa 在三个地方找数据变了而页面没变的情况。页面显示的内容，是它的 HTML 里把数据带给浏览器的那些脚本之前的部分。
+
+- **`tifa dev`** 把 memo 会保存的每个页面，和同一个 URL、同一个会话的上一次渲染比较。数据不同而 HTML 相同时，`tifa dev` 运行期间终端对每个路由说一次，列出不同的字段和它们前后的值：
+
+  ```text
+  tifa: Two requests for /store/products/oak-tray (the route /store/products/{product}) gave other data, and the page came out the same: its HTML did not change, apart from the data it carries to the browser. What differs from the last request:
+    the Load of /store/products/product+, served: "2026-12-01T08:00:00.120Z" then "2026-12-01T08:00:01.480Z"
+  The render memo reuses a page only for the same data, ...
+  ```
+
+  它和上一次请求比较，不会再运行一次 `Load` 函数，所以只打开一次的页面不会显示这条警告：刷新一下。
+- **`tifatest.StartPages`** 对每个这样的请求把 `Load` 函数运行两次，用两份结果各渲染一次，页面相同时用同样的列表让测试失败。见[测试应用](../pages-and-data/testing-apps.zh-CN.md#what-startpages-checks)。
+- **运行中的应用**不在日志里说什么。它把这类渲染计在 `tifa.Stats().Memo.SamePage` 里，每个路由也有一份。见[观察运行中的应用](../build-and-deploy/monitoring.zh-CN.md#samepage)。
+
+这条信息说的是哪些字段不同、HTML 没有变。它不说某个字段没被用到：页面可能只在浏览器里用它，或者只在某些情况下显示它，比如库存低于 10 时才显示。改什么由你决定：
+
+- **时间：** 按页面需要取整到分钟、小时或天，或者去掉它。
+- **从 map 拼出来的切片：** 给它排序，比如用 `slices.Sorted(maps.Keys(m))` 或 `slices.SortFunc`。
+- **查询返回的行：** 给查询加一个能定下每一行顺序的 `ORDER BY`。
+- **请求 ID、计数器或随机值：** 别放进数据，需要的话在服务器上记日志。
+- **每次请求都必须有新值的页面：** 在它的 `route.go` 里写 `const Memo = false`。它为每个请求渲染，没有 `ETag`。
+
 ## 每个页面一个键 {#one-key-per-page}
 
 一个页面只有一个键，这个键同时也是它的 `ETag`。Tifa 不会把布局的数据和页面的数据分开做键，也不会保存页面的一部分。所以一个哈希同时决定渲染什么时候被复用、浏览器什么时候得到 304，应用对这两件事都不用写任何东西。
@@ -122,6 +154,6 @@ memo 对每个页面只保存一种 gzip 形式，并以每个访客接受的编
 
 - 页面上的 `X-Tifa-Render`：`vm` 是为这个请求做的一次渲染，`memo` 是一次命中，`shared` 是另一个请求同时发起的一次渲染，`none` 是 304 或没有经过 VM 的响应。
 - 带 `If-None-Match` 的请求，在键没变时得到 304，这发生在询问 memo 之前。
-- `tifa.Stats().Memo` 有 `Entries`、`Hits`、`Misses`、`Shared` 和 `Evictions`（为给别的页面腾地方而丢掉的页面，只命中过一次的先丢），`MemoBytes` 对照 `MemoSize` 能看出 memo 有多满。要看把它们写给 Prometheus 的路由，见[健康检查和指标](../build-and-deploy/deploy-by-hand.zh-CN.md#health-checks-and-metrics)。
+- `tifa.Stats().Memo` 有 `Entries`、`Hits`、`Misses`、`Shared` 和 `Evictions`（为给别的页面腾地方而丢掉的页面，只命中过一次的先丢）、`SamePage`（数据变了而页面没变的渲染，见[每次请求都变的数据](#data-that-changes-on-every-request)），以及 `Routes`，即每个路由各自的这些计数。`MemoBytes` 对照 `MemoSize` 能看出 memo 有多满。从这些数里该看什么，以及把它们写给 Prometheus 的路由，见[观察运行中的应用](../build-and-deploy/monitoring.zh-CN.md)。
 
 数字请见 [性能](performance.zh-CN.md)。

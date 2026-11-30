@@ -102,22 +102,26 @@ var startTimeout = time.Minute
 // code of its own: globalThis.startRender as the bundle left it, which a render calls even when
 // the bundle replaces it later.
 func Load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.Duration, dev bool) (*VM, error) {
-	return load(bytecode, memory, stack, timeout, dev, startTimeout, nil)
+	return load(bytecode, memory, stack, timeout, vmChecks{dev: dev, reads: dev}, startTimeout, nil)
 }
+
+// vmChecks are the checks of the app's code a VM runs: dev for those of tifa dev (Intl, console and
+// the reads of the time), reads for the reads of the time alone, which tifatest.StartPages runs.
+type vmChecks struct{ dev, reads bool }
 
 // load is Load with limit, how long the bundle's top level code may run, 0 for no limit, which the
 // finalizer callbacks after it get too, and stop, which ends the load with an interrupt once it is
 // closed. A nil stop never does.
-func load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.Duration, dev bool, limit time.Duration, stop <-chan struct{}) (*VM, error) {
+func load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.Duration, checks vmChecks, limit time.Duration, stop <-chan struct{}) (*VM, error) {
 	return loadWith(func(vm *VM) error {
 		_, err := vm.EvalSharedBytecode(bytecode)
 		return err
-	}, memory, stack, timeout, dev, limit, stop)
+	}, memory, stack, timeout, checks, limit, stop)
 }
 
 // loadWith is load with run in place of running the bundle: what defines startRender, after the
 // globals every VM has. The dev VMs of tifa dev import the server modules there, see devServer.
-func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration, dev bool, limit time.Duration, stop <-chan struct{}) (*VM, error) {
+func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration, checks vmChecks, limit time.Duration, stop <-chan struct{}) (*VM, error) {
 	js, err := beastjs.NewVM()
 	if err != nil {
 		return nil, err
@@ -184,13 +188,13 @@ func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration,
 	if err == nil {
 		err = registerAsyncContext(vm.VM)
 	}
-	if err == nil && dev {
+	if err == nil && checks.dev {
 		_, err = vm.Eval(intlCheck, beastjs.EvalGlobal)
 	}
-	if err == nil && dev {
+	if err == nil && (checks.dev || checks.reads) {
 		_, err = vm.Eval(readCheck, beastjs.EvalGlobal)
 	}
-	if err == nil && dev {
+	if err == nil && checks.dev {
 		_, err = vm.Eval(consoleCheck, beastjs.EvalGlobal)
 	}
 	if err == nil {
@@ -199,13 +203,13 @@ func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration,
 	if err == nil {
 		err = vm.takeFunctions()
 	}
-	if err == nil && dev {
-		// What the bundle read as it loaded is the same for every render, and what it printed is
-		// not printed again by each VM of the pool.
+	// What the bundle read as it loaded is the same for every render, and what it printed is not
+	// printed again by each VM of the pool.
+	if err == nil && (checks.dev || checks.reads) {
 		_, err = vm.Eval(takeReads, beastjs.EvalGlobal)
-		if err == nil {
-			_, err = vm.Eval(takeConsole, beastjs.EvalGlobal)
-		}
+	}
+	if err == nil && checks.dev {
+		_, err = vm.Eval(takeConsole, beastjs.EvalGlobal)
 	}
 	if err != nil {
 		return nil, errors.Join(err, vm.Close())

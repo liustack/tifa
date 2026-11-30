@@ -3,10 +3,13 @@ package tifatest_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/liustack/tifa"
@@ -125,5 +128,49 @@ func TestStartPagesFailsOnAFrontEndOlderThanItsSources(t *testing.T) {
 	srv := tifatest.StartPages(f, pageApp())
 	if srv != nil || !strings.Contains(f.msg, "app/page.tsx, components/gone.tsx") || !strings.Contains(f.msg, "tifa build") {
 		t.Errorf("an old build: %v, %q", srv, f.msg)
+	}
+}
+
+// errorsOf records what StartPages reports to the test in place of failing it.
+type errorsOf struct {
+	testing.TB
+	mu   sync.Mutex
+	errs []string
+}
+
+func (e *errorsOf) Errorf(format string, args ...any) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.errs = append(e.errs, fmt.Sprintf(format, args...))
+}
+
+// StartPages runs the Loads of a page twice for each request and fails the test when their data
+// differs while the page renders the same.
+func TestStartPagesFailsOnDataThatChangesEveryTime(t *testing.T) {
+	root := builtApp(t, `{"dirs": ["public", "content"], "files": {}}`)
+	// The page shows nothing of its data, which it carries in a script after the root element.
+	hidden := `globalThis.startRender = (input, ...texts) => {
+	globalThis.renderResult = '<!DOCTYPE html><div id="root"><p>page</p></div><script>data(' + JSON.stringify(texts) + ')</script>';
+};`
+	if err := os.WriteFile(filepath.Join(root, ".tifa", "dist", "ssr.js"), []byte(hidden), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var runs atomic.Int32
+	app := server.App{Routes: []server.Route{{
+		ID: "app/route", Path: "/", Page: true, SSR: true, Layouts: []string{},
+		Load: func(c *tifa.Ctx) (any, error) { return map[string]int32{"at": runs.Add(1)}, nil },
+	}}}
+	e := &errorsOf{TB: t}
+	srv := tifatest.StartPages(e, app)
+	if res := get(t, srv, "/"); res.StatusCode != 200 {
+		t.Fatalf("page: %d", res.StatusCode)
+	}
+	if runs.Load() != 2 {
+		t.Errorf("the Load ran %d times, want 2", runs.Load())
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.errs) != 1 || !strings.Contains(e.errs[0], "the Load of /, at: 1 then 2") {
+		t.Errorf("failures %q", e.errs)
 	}
 }

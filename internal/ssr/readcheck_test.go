@@ -221,3 +221,44 @@ func TestBuiltRendersWarnAboutNoReads(t *testing.T) {
 		t.Errorf("logs %q", logs)
 	}
 }
+
+// The pool of tifatest.StartPages writes down the reads of the app for a render that asks, with
+// what tifa dev would say of each read the app made itself, and logs nothing: the test decides
+// what to show.
+func TestTestPoolListsTheReadsAndLogsNothing(t *testing.T) {
+	resetReadWarnings()
+	var mu sync.Mutex
+	var logs []string
+	defer captureLogs(func(msg string) {
+		mu.Lock()
+		defer mu.Unlock()
+		logs = append(logs, msg)
+	})()
+	p, err := NewTestPool(readBundle, readMap(), testConfig(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	ctx, reads := WithReads(context.Background())
+	if _, err := p.Render(ctx, Input{URL: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := reads.Places(); len(got) != 5 {
+		t.Errorf("places %q", got)
+	}
+	// The read inside the package is the page's place, but not a read the page made itself.
+	got := reads.Warnings()
+	if len(got) != 4 || !strings.HasPrefix(got[0], "new Date() at app/page.tsx:1:1 while the server renders. ") || !strings.Contains(got[0], "useEffect") {
+		t.Errorf("warnings %q", got)
+	}
+	for _, w := range got {
+		if strings.HasPrefix(w, "Date.now()") {
+			t.Errorf("a read inside a package: %q", w)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(logs) != 0 {
+		t.Errorf("logs %q", logs)
+	}
+}

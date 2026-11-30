@@ -710,6 +710,20 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** there is data that pages which cost a lot to render but are asked for rarely are pushed out again and again. Look first at weighing by render time and size, done by Tifa itself, and not at a setting the app has to fill in.
 
+### Finding data that changes on every request
+
+**Settled (2026-12-01).** A `Load` whose data differs on every request (the time, a random value, a slice in the order of a Go map, rows without `ORDER BY`) makes its page miss the memo every time. Tifa reports it in three places, and only says what it saw: the fields that differ, their values, and that the HTML did not change. It never says a field is unused, never guesses why, and never changes the data.
+
+- `tifa dev` compares a render with the last render of the same URL for the same session, and warns once for each route while it runs. It remembers at most 1024 URLs and 16 MiB of their data, the oldest going first.
+- `tifatest.StartPages` runs the `Load` and `Layout` functions of each request of a page the memo keeps twice, renders both, and fails the test (`t.Errorf`) when the data differs and the page shows the same. It also fails on the clock check of `tifa dev` (a second render with the clock 36 hours on) and notes the time reads that left the HTML the same with `t.Logf`.
+- A running program logs nothing. `tifa.Stats().Memo` counts `Hits`, `Misses` and `Shared` for each route (by `c.Pattern()`, `""` for no route, the site files by name), and `SamePage`, the renders whose page shows the same as the last entry of the same URL in the memo. The memo keeps a hash of what each entry shows and the last entry of each URL it holds, so this costs a hash on each render that enters the memo and nothing on a hit, and its memory follows the entries.
+
+What a page shows is its HTML before the last `</div><script`, where the scripts that carry the data begin.
+
+**Why.** Running the `Load` functions again in `tifa dev` after the answer would cost every request and need the Ctx after the handler returned, which Ctx forbids. Comparing with the last request misses a page asked for once, which is why `StartPages` runs them twice in one request. A test does not compare two requests, since a write between them would fail it for a real change. Data the page shows only in the browser, or only sometimes, looks the same as data it never uses, so the message cannot say more than the facts.
+
+**Not chosen.** A log line in production: it would repeat for every request of a busy page, and the counts say the same. Counting by URL: a site with many URLs would grow the map without end.
+
 ### Fewer page switches
 
 **Kept as they are (2026-11-23).** Dropping one of `const SSR`, `const Cache` and `const Memo`, or moving them out of `route.go`.
@@ -1422,7 +1436,7 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 - Whoever can read it is whoever can log in as the user of the app, the same people who deploy and read the logs.
 
 **Turned down.**
-- A metrics route that Tifa serves: visitors could reach it, and an app that wants one writes it from `tifa.Stats()` ([Watching a running app](../build-and-deploy/deploy-by-hand.md#metrics)).
+- A metrics route that Tifa serves: visitors could reach it, and an app that wants one writes it from `tifa.Stats()` ([Watching a running app](../build-and-deploy/monitoring.md)).
 - A port on localhost: any process on the machine can read it, and ports clash.
 - A `stats.json` written every few seconds: stale numbers and a write every few seconds for something rarely read.
 - The socket on by default: a program run by hand or in a container opens nothing it was not asked to.

@@ -316,7 +316,7 @@ func (ds *devServer) load(p *Pool, limit time.Duration, stop <-chan struct{}) (*
 		}
 		link.generation, link.assets = u.Generation, u.Assets
 		return link.await(vm, "globalThis.__tifa_dev.load()")
-	}, p.memory, p.stack, p.timeout, true, limit, stop)
+	}, p.memory, p.stack, p.timeout, vmChecks{dev: true, reads: true}, limit, stop)
 }
 
 // refresh brings the modules of vm up to date before a render, see refreshTo.

@@ -2,12 +2,13 @@
 summary: '怎样用 go test 测试应用：tifatest.NewCtx、tifatest.Start、tifatest.Command、Load、OnRequest、时钟'
 audience: app
 order: 14
-translatedFrom: 7d3bdb5e6ea0
+translatedFrom: 05c0a0a27807
 read_when:
   - '为 Load、布局函数、方法处理函数或 OnRequest 写 Go 测试'
   - '在 go test 里用 tifatest.Start 或 tifatest.StartPages 测试一次完整的请求，比如登录后跟随重定向'
   - '用 tifatest.Command 测试应用在 OnCommand 里加的命令'
   - '`tifatest.Start` 失败，报错提到 `.tifa/tifaapp` 或 `.tifa/dist`'
+  - '`tifatest.StartPages` 失败，因为页面读了时间，或者它的数据变了而页面没变'
   - '测试需要在渲染里使用固定的时间，用 `tifa.WithRenderClock`'
 ---
 
@@ -89,6 +90,15 @@ func TestSignInLeadsBackToTheWorkbench(t *testing.T) {
 `tifatest.StartPages(t, tifaapp.App)` 还会把页面渲染成 HTML，用的是 `tifa build` 或 `tifa dev` 写到 `.tifa/dist` 的前端，并提供它的脚本、样式表和公开文件。`tifa check` 不打包，所以在这类测试之前要运行 `tifa build`，或者让 `tifa dev` 一直运行。`tifa dev` 默认不写 SSR 包（见 [runner 还是 bundle](../build-and-deploy/dev.zh-CN.md#runner-or-bundle)）：这时页面通过运行中的 `tifa dev` 渲染，测试期间它要一直运行，它停了之后 `StartPages` 会失败并提示运行 `tifa build`。用 `dev.ssr: bundle` 时，它写出的包在它停了之后仍然可用。`.tifa/dist` 不存在时，以及前端所用的某个文件在构建之后又改过时，`StartPages` 都会让测试失败：它会指出这些文件，比如页面、组件、样式表、`package.json`、锁文件或 Vite 配置。不管 `ssr.vms` 设成多少，页面都在两个 VM 上渲染，测试二进制里永远不会有更多。第一个 `StartPages` 会启动它们，这要花一点时间。之后构建相同的测试直接使用它们，构建不同的则关掉它们，再启动两个新的。
 
 `tifatest.Command(t, tifaapp.App, "seed", "--count", "3")` 运行应用在 `OnCommand` 里加的一个命令，方式和程序一样，只是不跑 `OnStart`，并返回它写出的内容和它的错误：见[测试](../guides/commands.zh-CN.md#test-it)。
+
+### StartPages 检查什么 {#what-startpages-checks}
+
+对[渲染记忆 memo](../reference/memo.zh-CN.md) 会保存的每个页面（状态 200，没有 `Memo = false`，也没有渲染时钟），`StartPages` 做两项和 `tifa dev` 类似的检查，其中一项发现问题时用 `t.Errorf` 让测试失败，每个路由一次：
+
+- **HTML 里的时间和随机数。** 它把页面再渲染一次，时钟拨快 36 小时。两次结果不同，说明某个组件在服务器渲染时读了时间或随机数：memo 会把这个值给后来的访客，浏览器也会水合出另一个页面。失败信息给出两次渲染分开的位置，以及你代码里读时间或随机数的位置。读了但 HTML 没变的不算失败：测试用 `t.Logf` 记下它们，`go test -v` 会打印出来。
+- **每次请求都变的数据。** 它把这次请求的 `Load` 和 `Layout` 函数再运行一次，用两份结果各渲染一次。数据不同而页面显示得一样时，失败信息列出不同的字段和它们前后的值。改法见[每次请求都变的数据](../reference/memo.zh-CN.md#data-that-changes-on-every-request)。
+
+所以在 `StartPages` 下，这类页面的 `Load` 和 `Layout` 函数每个请求运行两次。它们必须只读，在程序里一个 `Load` 也可能为一次访问运行不止一次：一个写数据、给访问计数或从队列里取东西的 `Load` 会做两次。请求接着用第一次运行的响应头和 cookie。第二次运行失败的 `Load` 会让测试失败。
 
 ## 渲染时钟 {#render-clock}
 

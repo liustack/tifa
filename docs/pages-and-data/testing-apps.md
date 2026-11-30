@@ -7,6 +7,7 @@ read_when:
   - Testing a whole request in go test, such as signing in and following the redirect, with tifatest.Start or tifatest.StartPages
   - Testing a command the app adds in OnCommand, with tifatest.Command
   - '`tifatest.Start` fails with a message about `.tifa/tifaapp` or `.tifa/dist`'
+  - '`tifatest.StartPages` fails because a page read the time, or because its data changed while the page did not'
   - A test needs a fixed time in the render, with `tifa.WithRenderClock`
 ---
 
@@ -89,6 +90,15 @@ func TestSignInLeadsBackToTheWorkbench(t *testing.T) {
 `tifatest.StartPages(t, tifaapp.App)` also renders the pages to HTML, with the front end that `tifa build` or `tifa dev` wrote to `.tifa/dist`, and serves its scripts, stylesheets and public files. `tifa check` does not bundle, so run `tifa build` before such tests, or keep `tifa dev` running. `tifa dev` writes no SSR bundle by default (see [Runner or bundle](../build-and-deploy/dev.md#runner-or-bundle)): the pages then render through the running `tifa dev`, which needs to keep running while the tests do, and once it stopped `StartPages` fails and says to run `tifa build`. With `dev.ssr: bundle` the bundle it wrote still works after it stopped. `StartPages` fails the test when `.tifa/dist` is missing, and when a file the front end was built from has changed since: it names the files, such as a page, a component, a stylesheet, `package.json`, the lock file or the Vite config. Pages render on two VMs whatever `ssr.vms` says, and the test binary never holds more. The first `StartPages` starts them, which takes a moment. Later ones with the same build use them, and one with another build closes them and starts two new ones.
 
 `tifatest.Command(t, tifaapp.App, "seed", "--count", "3")` runs a command that the app adds in `OnCommand`, as the program runs it but without `OnStart`, and returns what it wrote and its error: see [Test it](../guides/commands.md#test-it).
+
+### What StartPages checks
+
+For each page the [render memo](../reference/memo.md) would keep (a 200, without `Memo = false` and without a render clock), `StartPages` makes two checks like those of `tifa dev`, and fails the test with `t.Errorf` when one finds something, once for each route:
+
+- **The time and random numbers in the HTML.** It renders the page a second time with the clock 36 hours on. When the two differ, a component read the time or a random number while the server rendered: the memo would give that value to later visitors, and the browser would hydrate another page. The failure shows where the two renders part and the places in your code that read the time or a random number. Reads that left the HTML the same are not failures: the test notes them with `t.Logf`, which `go test -v` prints.
+- **Data that changes on every request.** It runs the `Load` and `Layout` functions of the request a second time and renders both results. When the data differs and the page shows the same, the failure lists the fields that differ, with their values before and after. The fixes are in [Data that changes on every request](../reference/memo.md#data-that-changes-on-every-request).
+
+So under `StartPages` the `Load` and `Layout` functions of such a page run twice for each request. They must only read, as a `Load` may run more than once for a visit in the program too: a `Load` that writes, counts the visits or takes from a queue would do it twice. The request goes on with the headers and cookies of the first run. A `Load` that fails the second time fails the test.
 
 ## Render clock
 

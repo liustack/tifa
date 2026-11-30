@@ -2,7 +2,7 @@
 summary: '找出 `tifa dev` 报错的原因：日志、失败的构建、浏览器里的错误和渲染失败的页面'
 audience: app
 order: 4
-translatedFrom: 7a08fa14c5ce
+translatedFrom: 210f22bf37bf
 read_when:
   - '读 `tifa dev` 的日志，或者找出在它下面某次构建、请求或渲染为什么失败'
 ---
@@ -48,6 +48,8 @@ tifa dev: 07:36:30 ready in 58.3s, open http://127.0.0.1:9527
 当一次渲染不带 locale 调用 Intl 或 `toLocale*` 方法，或者对日期不带 `timeZone` 时，应用会记一条 `tifa: ssr:` 警告，写出你源码里的位置，每个位置一次。你的代码在渲染时读取时间、本地时间或随机数时也一样，这些值在服务端渲染和浏览器里会不同。页面照常渲染。见 [`tifa dev` 里的警告](../pages-and-data/server-render.zh-CN.md#warnings-in-tifa-dev)。
 
 `tifa dev` 把每个页面渲染两次，第二次把时钟拨快 36 小时。当同样的数据两次渲染结果不同，说明页面在渲染时读了时间或随机数，渲染记忆 memo 会把这个值冻住。终端和页面上的覆盖层都会指出这一点，附上两次渲染最先分开的位置周围的 HTML，以及你代码里读时间（`Date.now()`、`new Date()`、`Date()`）或随机数（`Math.random()`、`crypto`）的位置。包内部的读取会记在调用它们的那一行你的代码上，React、TanStack Router 和 Tifa 的读取不列出。请修改组件，或者在该页面的 `route.go` 里写 `Memo = false`（见 [SSR 与缓存](../pages-and-data/ssr-and-cache.zh-CN.md#ssr-and-cache)）。这样的页面在修好之前不会被缓存。构建出来的程序不会渲染两次。
+
+同一个 URL、同一个会话的两次请求，`Load` 和 `Layout` 函数给出了不同的数据，页面却渲染得一样时，`tifa dev` 运行期间日志对每个路由警告一次。它列出不同的字段和它们前后的值，比如每次请求都变的时间，并说明渲染记忆 memo 会为每个请求重新渲染这个页面。页面照常渲染。见[每次请求都变的数据](../reference/memo.zh-CN.md#data-that-changes-on-every-request)。
 
 在 `tifa dev` 下，页面在服务器上渲染时用 `console.log` 和其他 console 方法打印的内容也会被记录，带着页面和它在你源码中的位置。见 [`tifa dev` 里的 console](../pages-and-data/server-render.zh-CN.md#console-in-tifa-dev)。想单步调试 Go 代码或某个组件，见[调试](debugging.zh-CN.md)。
 

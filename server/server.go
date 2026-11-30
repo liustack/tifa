@@ -97,6 +97,11 @@ type server struct {
 	// devErrors keeps the errors tifa dev asks for at deverrors.Path, set only by DevMain, also for
 	// an app without pages.
 	devErrors *devErrors
+	// data is what tifa dev remembers of the last render of each URL, see dataCheck.
+	data dataCheck
+	// tests is what a server of StartTest checks in its pages and where it reports it, nil
+	// otherwise.
+	tests *pageTests
 	// handler is route, wrapped by compressed when server.compress is on.
 	handler http.Handler
 	// crossSite refuses the writes a browser sends from another site, before anything else

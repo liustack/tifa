@@ -1,5 +1,5 @@
 ---
-summary: 'The render memo and how it differs from Cache: `ssr.memo_size`, ETag, query parameters, signed-in pages'
+summary: 'The render memo and how it differs from Cache: `ssr.memo_size`, ETag, query parameters, signed-in pages, data that changes on every request'
 audience: app
 order: 2
 read_when:
@@ -9,6 +9,7 @@ read_when:
   - Setting Cache-Control on a page, a Load or a handler of an app that has signed-in pages
   - Reading cookies or the Authorization header in your own code instead of using Tifa sessions
   - A page shows a stale time or random value, or you want to know why a request did or did not hit the memo or got no ETag
+  - A page never hits the memo, `SamePage` grows, or `tifa dev` or `tifatest.StartPages` says a page got other data and came out the same
   - Wondering what happens to requests that wait for one render, or how a failed render reaches `OnError`
   - A component reads a query parameter and the page hydrates differently, or you wonder whether tracking parameters cost renders
   - Wondering whether `/sitemap.xml`, `/llms.txt` or a `.md` file is built again on each request
@@ -107,6 +108,37 @@ When that shared render fails, every request that waited for it gets the same er
 - **A request with a render clock** (`tifa.WithRenderClock`) neither reads nor stores a page, because its HTML depends on a time the key does not hold. It gets no `ETag`.
 - **`ssr.memo_size`** is the memory of the render memo, 64 MiB by default. When it is full, the pages that were hit only once go first, least recently used first, so a run of addresses that come once cannot push out the pages that are asked for again and again. `0` turns it off, and requests that miss the same page at the same time still share one render. See [Settings](settings.md).
 
+## Data that changes on every request
+
+The key covers all the data of the `Load` and `Layout` functions of a page. When one of them returns a value that differs on every request, every request is a new key: the page renders each time and never gets a 304. Nothing breaks, the page is only as slow as with `Memo = false`. The usual causes:
+
+- the time, such as `time.Now()` in a field,
+- a random value, a request ID or a counter,
+- a slice built by ranging over a Go map, whose order changes from run to run,
+- the rows of a query without `ORDER BY`, whose order the database does not promise.
+
+Tifa looks for data that changed while the page did not, in three places. What a page shows is its HTML before the scripts that carry the data to the browser.
+
+- **`tifa dev`** compares each page the memo would keep with the last render of the same URL for the same session. When the data differs and the HTML does not, the terminal says so once for each route while `tifa dev` runs, with the fields that differ and their values before and after:
+
+  ```text
+  tifa: Two requests for /store/products/oak-tray (the route /store/products/{product}) gave other data, and the page came out the same: its HTML did not change, apart from the data it carries to the browser. What differs from the last request:
+    the Load of /store/products/product+, served: "2026-12-01T08:00:00.120Z" then "2026-12-01T08:00:01.480Z"
+  The render memo reuses a page only for the same data, ...
+  ```
+
+  It compares with the last request and does not run the `Load` functions again, so a page you open once does not show it: reload it.
+- **`tifatest.StartPages`** runs the `Load` functions of each such request twice, renders both results, and fails the test with the same list when the pages are the same. See [Testing your app](../pages-and-data/testing-apps.md#what-startpages-checks).
+- **A running app** says nothing in its log. It counts these renders in `tifa.Stats().Memo.SamePage`, for each route too. See [Watching a running app](../build-and-deploy/monitoring.md#samepage).
+
+The message says which fields differ and that the HTML did not change. It does not say a field is unused: the page may use it only in the browser, or show it only sometimes, such as a stock it shows below 10. You decide what to change:
+
+- **A time:** round it to the minute, the hour or the day, as the page needs, or leave it out.
+- **A slice built from a map:** sort it, such as with `slices.Sorted(maps.Keys(m))` or `slices.SortFunc`.
+- **The rows of a query:** give the query an `ORDER BY` that settles every row.
+- **A request ID, a counter or a random value:** leave it out of the data, and log it on the server if you need it.
+- **A page that must have a new value on every request:** write `const Memo = false` in its `route.go`. It renders for every request and gets no `ETag`.
+
 ## One key per page
 
 A page has one key, and that key is also its `ETag`. Tifa does not key the data of a Layout apart from the data of its page, and it does not keep parts of a page. So one hash decides both when a render is reused and when a browser gets a 304, and the app writes nothing for either.
@@ -121,6 +153,6 @@ The memo keeps one gzip form of each page and sends it in the encoding each visi
 
 - `X-Tifa-Render` on a page: `vm` is a render for this request, `memo` a hit, `shared` a render another request started at the same time, `none` a 304 or an answer that did not go through the VM.
 - A request with `If-None-Match` gets 304 when the key did not change, before the memo is asked.
-- `tifa.Stats().Memo` has `Entries`, `Hits`, `Misses`, `Shared` and `Evictions` (the pages dropped to make room for another, those hit only once first), and `MemoBytes` against `MemoSize` shows how full the memo is. See [Health checks and metrics](../build-and-deploy/deploy-by-hand.md#health-checks-and-metrics) for a route that writes them for Prometheus.
+- `tifa.Stats().Memo` has `Entries`, `Hits`, `Misses`, `Shared` and `Evictions` (the pages dropped to make room for another, those hit only once first), `SamePage` (the renders whose data changed while the page did not, see [Data that changes on every request](#data-that-changes-on-every-request)) and `Routes`, the same counts for each route. `MemoBytes` against `MemoSize` shows how full the memo is. See [Watching a running app](../build-and-deploy/monitoring.md) for what to read in them and a route that writes them for Prometheus.
 
 For numbers, see [Performance](performance.md).

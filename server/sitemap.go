@@ -210,7 +210,12 @@ func (s *server) siteAnswer(c *tifa.Ctx, file, language string, build func(sm ti
 			core.Logger().ErrorContext(c.Context(), "tifa: a site file failed and no request waits for it", "method", method, "path", path, "err", err)
 		}
 	}
-	got, err := s.memo.fetch(r.Context(), key, unheard, func(ctx context.Context) (cachedPage, keep, error) {
+	// The parts of the sitemap count as /sitemap.xml: a made-up number must not add a route.
+	route := c.Pattern()
+	if sitemapPart(route) > 0 {
+		route = "/sitemap.xml"
+	}
+	got, err := s.memo.fetch(r.Context(), key, "", s.memo.route(route), unheard, func(ctx context.Context) (cachedPage, keep, error) {
 		body, err := build(sm, s.listedPages(ctx, language, list, sm))
 		if err != nil {
 			return cachedPage{}, keepNot, err

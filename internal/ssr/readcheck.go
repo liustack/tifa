@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -22,6 +23,9 @@ const takeReads = "globalThis.__tifa_reads__()"
 type Reads struct {
 	mu     sync.Mutex
 	places []string
+	// warnings are the reads the code of the app made itself, each with what to do, as tifa dev
+	// logs them (see warnReads).
+	warnings []string
 }
 
 type readsKey struct{}
@@ -41,15 +45,29 @@ func (r *Reads) Places() []string {
 	return append([]string(nil), r.places...)
 }
 
+// Warnings lists the reads the code of the app made itself, not inside a package, each once, with
+// what to do: the text tifa dev logs for them, such as "Date.now() at app/page.tsx:4:9 while the
+// server renders. The value differs ...".
+func (r *Reads) Warnings() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.warnings...)
+}
+
 func (r *Reads) add(place string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, p := range r.places {
-		if p == place {
-			return
-		}
+	if !slices.Contains(r.places, place) {
+		r.places = append(r.places, place)
 	}
-	r.places = append(r.places, place)
+}
+
+func (r *Reads) warn(text string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !slices.Contains(r.warnings, text) {
+		r.warnings = append(r.warnings, text)
+	}
 }
 
 // read is a read readcheck.js wrote down: what was read, and the stack of the read.
@@ -77,7 +95,9 @@ func (p *Pool) takeReads(ctx context.Context, vm *beastjs.VM) error {
 	if err := json.Unmarshal([]byte(text), &reads, fromVM); err != nil {
 		return err
 	}
-	p.warnReads(reads)
+	if p.dev {
+		p.warnReads(reads)
+	}
 	sink, _ := ctx.Value(readsKey{}).(*Reads)
 	if sink == nil {
 		return nil
@@ -86,8 +106,16 @@ func (p *Pool) takeReads(ctx context.Context, vm *beastjs.VM) error {
 		if place, ok := p.sources.appPlace(r.Stack); ok {
 			sink.add(r.Call + " at " + place)
 		}
+		if place, ok := p.directPlace(r.Stack); ok {
+			sink.warn(readWarning(r, place))
+		}
 	}
 	return nil
+}
+
+// readWarning is what tifa dev says of the read r the code of the app made at place.
+func readWarning(r read, place string) string {
+	return r.Call + " at " + place + " while the server renders. " + readAdvice[r.Kind]
 }
 
 // readWarned holds the reads warnReads logged, by what was read and where. It is for the process,
@@ -119,11 +147,10 @@ func (p *Pool) warnReads(reads []read) {
 		if !ok {
 			continue
 		}
-		key := r.Call + " at " + place
-		if _, seen := readWarned.LoadOrStore(key, true); seen {
+		if _, seen := readWarned.LoadOrStore(r.Call+" at "+place, true); seen {
 			continue
 		}
-		core.Logger().Warn("tifa: ssr: "+key+" while the server renders. "+readAdvice[r.Kind], "stack", p.sources.rename(r.Stack))
+		core.Logger().Warn("tifa: ssr: "+readWarning(r, place), "stack", p.sources.rename(r.Stack))
 	}
 }
 

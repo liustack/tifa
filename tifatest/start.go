@@ -44,7 +44,7 @@ func Start(t testing.TB, app server.App) *httptest.Server {
 	if !checkTable(t, "Start", app) {
 		return nil
 	}
-	return start(t, "Start", app)
+	return start(t, "Start", app, false)
 }
 
 // StartPages is Start with the front end that tifa build or tifa dev wrote to .tifa/dist: pages
@@ -58,6 +58,15 @@ func Start(t testing.TB, app server.App) *httptest.Server {
 // since: a page, a component, a stylesheet, package.json, the lock file, the Vite config,
 // tifa.yaml, a public file or a file of content/. It also fails when the build could not list
 // every file it read, with the reason.
+//
+// It checks each page the render memo keeps (no Memo = false), as tifa dev does, and fails the
+// test with what it found. The Load and Layout functions of such a page run twice for each request,
+// as they may in the program, which is why they must only read: the test fails when the second run
+// fails, or when it gives other data while the page renders the same, since the memo would then
+// render the page on every request. The page renders a second time with the clock 36 hours on, and
+// the test fails when the two renders differ: the page read the time or a random number, which the
+// memo would keep for later visitors. A read of the time that did not change the HTML is only noted
+// in the log of the test (t.Logf). Each finding is reported once for each route.
 func StartPages(t testing.TB, app server.App) *httptest.Server {
 	t.Helper()
 	if !checkTable(t, "StartPages", app) {
@@ -92,7 +101,7 @@ func StartPages(t testing.TB, app server.App) *httptest.Server {
 		return nil
 	}
 	app.Dist = os.DirFS(dir)
-	return start(t, "StartPages", app)
+	return start(t, "StartPages", app, true)
 }
 
 // tables holds what checkTable found for each application root, as a tableCheck.
@@ -138,8 +147,9 @@ func checkTable(t testing.TB, fn string, app server.App) bool {
 	return true
 }
 
-// start serves app on a test server that stops when t ends.
-func start(t testing.TB, fn string, app server.App) *httptest.Server {
+// start serves app on a test server that stops when t ends. With checks, the server checks its pages
+// and reports to t, see StartPages.
+func start(t testing.TB, fn string, app server.App, checks bool) *httptest.Server {
 	t.Helper()
 	if inParallel(t) {
 		t.Fatalf("tifatest.%s: the app runs in the whole test binary, so a test that starts it cannot run in parallel: remove t.Parallel from this test and its parents", fn)
@@ -155,9 +165,17 @@ func start(t testing.TB, fn string, app server.App) *httptest.Server {
 	testDir.Store(&wd)
 	t.Cleanup(func() { testDir.Store(nil) })
 	t.Chdir(t.TempDir())
+	var log server.TestLog
+	if checks {
+		l := &testLog{t: t}
+		// Registered before the server stops, so it runs after: a render that goes on after its
+		// request no longer reaches t.
+		t.Cleanup(l.end)
+		log = l
+	}
 	// The server listens from here on, so every way out closes it.
 	srv := httptest.NewUnstartedServer(nil)
-	stop, err := server.StartTest(t.Context(), app, srv.Config)
+	stop, err := server.StartTest(t.Context(), app, srv.Config, log)
 	if err != nil {
 		srv.Close()
 		t.Fatalf("tifatest.%s: %v", fn, err)
@@ -188,4 +206,34 @@ func inParallel(t testing.TB) (parallel bool) {
 	}()
 	t.Setenv("TIFA_START_TEST", "1")
 	return false
+}
+
+// testLog passes what the server finds in the pages to t until the test ends. A render can go on
+// after its request, and t must not be called once the test is over.
+type testLog struct {
+	mu   sync.Mutex
+	t    testing.TB
+	done bool
+}
+
+func (l *testLog) Errorf(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.done {
+		l.t.Errorf(format, args...)
+	}
+}
+
+func (l *testLog) Logf(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.done {
+		l.t.Logf(format, args...)
+	}
+}
+
+func (l *testLog) end() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.done = true
 }
