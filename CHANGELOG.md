@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-01
+
 ### Changed
 
 - Server rendering runs on beastjs v0.33.9. The pages and their HTML are the same (160 pages of the example shop were compared byte for byte). `Math.random` starts from its own random seed in each VM, and the text and JSON a Go function of the host takes now count toward `ssr.vm_memory` while the call runs.
