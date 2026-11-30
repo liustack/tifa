@@ -910,6 +910,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Instead.** `tifatest.Start` and `tifatest.StartPages` return a `*httptest.Server`, and a test uses `net/http` and `testing` from there: [Testing apps](../pages-and-data/testing-apps.md).
 
+### A tifatest helper for the URL and status of a redirect
+
+**Turned down (2026-11-30).** `tifatest.RedirectTo(err)` and the like, which return the URL and the status of the redirect a handler returned.
+
+**Why not.** `var r *tifa.RedirectError` and `errors.As(err, &r)` is plain Go, and it is the one way to write it: a helper would be a second way, and the test would read as Tifa code and not as Go.
+
+**Instead.** [Testing apps](../pages-and-data/testing-apps.md#testing-a-function) shows the `errors.As` form.
+
 ## Configuration
 
 ### Variants of .env and names for environments
