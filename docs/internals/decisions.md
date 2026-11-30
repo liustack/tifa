@@ -1399,6 +1399,23 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 
 **Reopen when** a caller needs a plan that tells apart what Tifa can apply from what only the developer can do, as separate codes.
 
+### Reading the stats of a live program
+
+**Settled (2026-12-01), not built yet.** The program can open a Unix socket in its run folder, mode `0600`, that answers `tifa.Stats()` to `<program> stats [--json]` on the same machine. It is off unless the program is started with a flag. `tifa deploy` passes that flag, and a future `tifa deploy stats` runs `<program> stats --json` over its SSH and sums the servers.
+
+**Why this way.**
+- Visitors must never see these numbers, so there is no route under the site's address and no port.
+- Puma (`pumactl stats` through its control socket) and HAProxy (`stats socket ... mode 660`) read a running server the same way.
+- Whoever can read it is whoever can log in as the user of the app, the same people who deploy and read the logs.
+
+**Turned down.**
+- A metrics route that Tifa serves: visitors could reach it, and an app that wants one writes it from `tifa.Stats()` ([Watching a running app](../build-and-deploy/deploy-by-hand.md#metrics)).
+- A port on localhost: any process on the machine can read it, and ports clash.
+- A `stats.json` written every few seconds: stale numbers and a write every few seconds for something rarely read.
+- The socket on by default: a program run by hand or in a container opens nothing it was not asked to.
+
+**Reopen when** `tifa deploy stats` is built: settle the flag's name, the folder of the socket for several programs on one machine, and Windows (a named pipe) then.
+
 ## Coding agents
 
 ### Changing behavior when an agent is detected
