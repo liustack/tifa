@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
 ### Added
 
 - `tifa dev` now warns when your code reads the time or a random number while the server renders, which gives a different value in the browser and can cause a hydration mismatch. The warning names the place in your sources and says what to do, once per place until `tifa dev` stops. It covers `Date.now()`, `new Date()`, `performance.now()`, `Math.random()`, `crypto.randomUUID()`, `crypto.getRandomValues()` and the local time methods of a date such as `getHours()`. The render does not change, and a built program does not check.
