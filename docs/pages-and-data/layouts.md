@@ -36,10 +36,10 @@ func Layout(c *tifa.Ctx) (projects.Project, error) {
 
 ## Checking access
 
-A `Layout` function that turns visitors away, such as those who are not signed in, does not keep them from the pages below it:
+A `Layout` function that turns visitors away, such as those who are not signed in, does not keep them from the pages below it on its own:
 
-- The `Load` functions of a page run at the same time as the `Layout` functions above it, and the answer carries the data of each one that succeeded, also when a `Layout` refused. The data of the page is then in the page that shows the error of the Layout, and in the answer to a link click.
-- On a link click between pages below the Layout, the browser asks only for the data it does not have yet. It still has the data of the Layout, so its `Layout` function does not run. Anyone can send such a request for the data of one page.
+- When a `Layout` runs and refuses, the server sends no data of the routes below it: in the page that shows the error of the Layout and in the answer to a link click, each of them gets the error of the Layout. But their `Load` functions run anyway, at the same time as the `Layout` functions above, so whatever a `Load` does besides returning its data still happens: a header or a cookie it sets, a write, the time it takes. A `Load` only reads, and writes go in handlers (see [Database](../guides/database.md#use-it-in-load-and-handlers)).
+- On a link click between pages below the Layout, the browser asks only for the data it does not have yet. It still has the data of the Layout, so its `Layout` function does not run, and nothing turns the visitor away. Anyone can send such a request for the data of one page.
 
 So check where the check runs for every request of the page:
 

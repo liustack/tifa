@@ -297,13 +297,14 @@ func TestErrorFlowInTheVM(t *testing.T) {
 		if code != 403 || strings.Contains(body, "PRIVATE_SECRET") || !strings.Contains(body, "refused by the middleware") {
 			t.Errorf("data: %d %s", code, body)
 		}
-		// Passed through unchanged, the data request is answered by route.
+		// Passed through unchanged, the data request is answered by route, and the page below the
+		// failed Layout gets the Layout's result, not its data.
 		code, _, body = get(t, secretData("/secret?deny=1"))
 		var answer struct {
 			Routes map[string]struct{ Status int }
 		}
 		got := &answer.Routes
-		if err := json.Unmarshal([]byte(body), &answer); err != nil || code != 200 || (*got)["app/secret/layout"].Status != 500 || (*got)["app/secret/route"].Status != 200 {
+		if err := json.Unmarshal([]byte(body), &answer); err != nil || code != 200 || (*got)["app/secret/layout"].Status != 500 || (*got)["app/secret/route"].Status != 500 || strings.Contains(body, "PRIVATE_SECRET") {
 			t.Errorf("passed through: %d %s", code, body)
 		}
 	})

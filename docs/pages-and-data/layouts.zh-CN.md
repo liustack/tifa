@@ -2,7 +2,7 @@
 summary: 'layout.tsx 和 Layout、嵌套、tifa.Use、检查访问权限、面包屑和当前位置、layout_.tsx、代替路由分组的写法'
 audience: app
 order: 2
-translatedFrom: 1083f9a92d13
+translatedFrom: 081b49cac8d9
 read_when:
   - '编写 layout.tsx 或 route.go 里的 `Layout` 函数，或者用 `tifa.Use` 共享它的数据'
   - '在布局里拒绝访客，比如没登录的访客，或者构建因 "Layout turns visitors away by their session" 失败'
@@ -37,10 +37,10 @@ func Layout(c *tifa.Ctx) (projects.Project, error) {
 
 ## 检查访问权限 {#checking-access}
 
-拒绝访客（比如没登录的访客）的 `Layout` 函数，挡不住访客看到它下面的页面：
+拒绝访客（比如没登录的访客）的 `Layout` 函数，单靠它自己挡不住访客看到它下面的页面：
 
-- 页面的 `Load` 函数和它上面的 `Layout` 函数同时运行，响应里带着每个成功了的函数的数据，`Layout` 拒绝了也一样。于是页面的数据会出现在显示布局错误的那个页面里，也会出现在点击链接的响应里。
-- 在这个布局下面的页面之间点击链接时，浏览器只请求它还没有的数据。它还有这个布局的数据，所以布局的 `Layout` 函数不会运行。任何人都可以发这样的请求，只要一个页面的数据。
+- `Layout` 运行并且拒绝时，服务器不发送它下面任何路由的数据：在显示布局错误的页面里和点击链接的响应里，下面的每个路由拿到的都是这个布局的错误。但它们的 `Load` 函数照样会运行，和上面的 `Layout` 函数同时运行，所以 `Load` 除了返回数据以外做的事仍然会发生：它设置的响应头或 cookie、它做的写入、它花的时间。`Load` 只读，写入放在处理函数里（见[数据库](../guides/database.zh-CN.md#use-it-in-load-and-handlers)）。
+- 在这个布局下面的页面之间点击链接时，浏览器只请求它还没有的数据。它还有这个布局的数据，所以布局的 `Layout` 函数不会运行，也就没有什么拒绝访客。任何人都可以发这样的请求，只要一个页面的数据。
 
 所以要在页面的每个请求都会运行的地方检查：
 

@@ -13,12 +13,11 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 )
 
-// A Layout function that turns visitors away by their session guards nothing below it. The Loads
-// of a page run at the same time as the Layout functions of its chain, and the answer carries the
-// data of each one that succeeded, also when a Layout refused: in the boot data of the error page
-// and in the answer of a data request. A link click below the Layout asks only for the data the
-// browser does not have yet, and the server then runs the Loads below without the Layout. So the
-// build reports such a Layout with every Load below it that runs no check of its own.
+// A Layout function that turns visitors away by their session guards nothing below it. When it
+// runs and refuses, the server sends no data of the routes below it, but a link click below the
+// Layout asks only for the data the browser does not have yet, and the server then runs the Loads
+// below without the Layout. So the build reports such a Layout with every Load below it that runs
+// no check of its own.
 //
 // A Layout is reported when its function, or a function of the module it passes the Ctx to and
 // whose error it keeps, returns a refusal on a path that depends on the session: tifa.Redirect,
