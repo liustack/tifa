@@ -29,7 +29,7 @@ func TestOpenDBSetsThePragmas(t *testing.T) {
 }
 
 // A transaction that reads and then writes does not fail with "database is locked" when another
-// write comes in between: with _txlock=immediate it holds the write lock from BEGIN, and the
+// write comes in between: the driver starts it with BEGIN IMMEDIATE, so it holds the write lock from BEGIN, and the
 // other write waits for its commit.
 func TestATransactionThatReadsThenWritesHoldsTheLock(t *testing.T) {
 	useTestDB(t)

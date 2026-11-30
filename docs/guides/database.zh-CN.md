@@ -2,7 +2,7 @@
 summary: '怎样用 SQLite 保存数据：用 goose 做迁移和让回滚一直能用的规则、`database is locked`、把 `db.backup` 备份到 R2 或 S3、Postgres'
 audience: app
 order: 2
-translatedFrom: 28b44b266ba1
+translatedFrom: c0b122e9028c
 read_when:
   - '给 Tifa 应用加数据库，或者扩充 `tifa new` 写出的那个'
   - '修改一个已经在运行的应用的表'
@@ -24,7 +24,7 @@ Tifa 没有数据库层。你的应用在 `OnStart` 里打开一个数据库，�
 
 用 [`github.com/liustack/sqlite`](https://github.com/liustack/sqlite)。在服务器上不用 SQLite 的三个常见理由，它都有答案：
 
-- **`database is locked`。** SQLite 一次只让一个写入进来。驱动把应用的写入按到达顺序排队，所以有了 `_txlock=immediate`，一个写入会等它前面的写入，而不是失败。只有当写入比磁盘提交得更快的情况持续超过 `busy_timeout` 时，它才会失败。见[写入报 `database is locked` 时](#when-a-write-gets-database-is-locked)。
+- **`database is locked`。** SQLite 一次只让一个写入进来。驱动把应用的写入按到达顺序排队，所以一个写入会等它前面的写入，而不是失败。只有当写入比磁盘提交得更快的情况持续超过 `busy_timeout` 时，它才会失败。见[写入报 `database is locked` 时](#when-a-write-gets-database-is-locked)。
 - **写入速度。** 64 个 goroutine 同时插入时，它每行用 3.7 µs，cgo 驱动用 22.8 µs（linux/amd64，[它的基准测试](https://github.com/liustack/sqlite#benchmarks)）。在驱动的大多数基准测试里，它读取也比 cgo 驱动和其他纯 Go 驱动快。
 - **丢掉机器。** 它在应用内部把每次提交在大约一秒后复制到 Cloudflare R2 或其他 S3 存储，一次调用就能在新机器上把数据库找回来，可以是现在的样子，也可以是更早某个时间的样子。见[备份](#back-it-up)。
 
@@ -45,7 +45,7 @@ import (
 	"database/sql"
 	"embed"
 
-	_ "github.com/liustack/sqlite"
+	"github.com/liustack/sqlite"
 )
 
 // DB is the database of the app. OnStart opens it and OnShutdown closes it.
@@ -63,13 +63,14 @@ func OpenDB(path string) (*sql.DB, error) {
 	return open(path)
 }
 
-// open opens the database at path. The pragmas run on every connection of the pool. WAL lets
-// reads go on during a write, and SQLite checks foreign keys only when asked to. A write waits up
-// to 5s for another one by default (change it with _pragma=busy_timeout(ms)). A transaction that
-// reads first and then writes can fail with SQLITE_BUSY even with a timeout, so _txlock=immediate
-// makes every transaction take the write lock as it starts.
+// open opens the database at path, with the pool of connections that sqlite.Open sets up. The
+// driver puts the file in WAL mode, so reads go on during a write, and starts every transaction
+// with BEGIN IMMEDIATE, so writers wait their turn instead of failing halfway. A write waits up to
+// 5s for another one by default (change it with _pragma=busy_timeout(ms)). The pragmas in the name
+// run on every connection: NORMAL syncs less than the driver's FULL, and SQLite checks foreign keys
+// only when asked to.
 func open(path string) (*sql.DB, error) {
-	return sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_txlock=immediate")
+	return sqlite.Open("file:" + path + "?_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)")
 }
 ```
 
@@ -346,7 +347,7 @@ func Load(c *tifa.Ctx) (todos.Todo, error) {
 
 ### 一次执行多条语句 {#several-statements-at-once}
 
-必须一起成功或一起失败的改动，放进事务里。`OpenDB` 设置了 `_txlock=immediate`，所以事务从第一行起就持有写锁，不会因为 `SQLITE_BUSY` 在中途失败：
+必须一起成功或一起失败的改动，放进事务里。驱动用 `BEGIN IMMEDIATE` 开始事务，所以事务从第一行起就持有写锁，不会因为 `SQLITE_BUSY` 在中途失败：
 
 ```go
 tx, err := notes.DB.BeginTx(ctx, nil)
@@ -369,14 +370,15 @@ return t, tx.Commit()
 SQLite 同一时间只让一个写入进来。驱动把应用里的写入按到达顺序排队，所以一个写入会等前面的写入做完，而不是直接失败。你的代码要做的：
 
 - **单独一次写入**，也就是直接 `db.ExecContext`，什么都不用多做：驱动把它和别的写入一起排队，可能把几个合成一次提交，每个照样拿到自己的结果。
-- **先读后写的事务**，比如先读库存再扣减，需要 `_txlock=immediate`，上面的 `OpenDB` 和 `tifa new` 写出的 `db.go` 都已经加上了。这样每个事务在 `BEGIN` 时就拿写锁，在那里排队等。不加的话，`BEGIN` 不拿任何锁：事务先读，另一个请求写入并提交，这个事务接下来的第一次写入就会失败，`busy_timeout` 设多长都一样。
-- **只读的事务**用 `db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})` 开始。它不拿写锁，也不会排在写入后面等。不在事务里的查询两样都不需要。
+- **先读后写的事务**，比如先读库存再扣减，什么都不用多做：驱动用 `BEGIN IMMEDIATE` 开始每个事务，所以每个事务在 `BEGIN` 时就拿写锁，在那里排队等。用 SQLite 自己的 `BEGIN` 的话，`BEGIN` 不拿任何锁：事务先读，另一个请求写入并提交，这个事务接下来的第一次写入就会失败，`busy_timeout` 设多长都一样。
+- **只读的事务**用 `db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})` 开始。它不拿写锁，也不会排在写入后面等。直接用 `db.Begin()` 的话，即使事务只读，从 `BEGIN` 起也拿着写锁，它跑得比 `busy_timeout` 还久，排在它后面的写入就会报 `database is locked`。不在事务里的查询两样都不需要。
 
 做到这些之后，`database is locked`（`SQLITE_BUSY`）只代表下面几种情况之一：
 
 - **写入来得比磁盘提交得还快**，而且持续超过 `busy_timeout`（默认 5 秒）。这是真的过载：返回一个让对方稍后再试的错误，或者少放一些写入进来。调大这个时间只是对着同一块磁盘等得更久。
 - **另一个进程在写同一个文件**，比如脚本或者 `sqlite3` 命令行。排队只发生在一个进程内部，进程之间用的是 SQLite 自己的锁。给那个进程也设上 `busy_timeout`（命令行里是 `.timeout 5000`）。
-- **一个先读后写的事务没有用 `_txlock=immediate` 开始。** 从 `BEGIN` 起把整个事务重跑一遍，而不是只重跑失败的那条语句，更好的办法是用 `_txlock=immediate` 打开数据库。
+- **一个只读的事务用了直接的 `db.Begin()`。** 它在运行期间一直拿着写锁。改用 `sql.TxOptions{ReadOnly: true}` 开始它。
+- **数据库用 `_txlock=deferred` 打开。** 先读后写的事务，在中间有别的请求写入时就会失败。从 `BEGIN` 起把整个事务重跑一遍，而不是只重跑失败的那条语句，更好的办法是不写 `_txlock`。
 - **`busy_timeout` 是 0。** 这时只要别人拿着锁，写入就立刻失败。
 
 这样判断：
@@ -388,7 +390,7 @@ if errors.As(err, &e) && e.Code() == sqlite.BUSY {
 }
 ```
 
-`_pragma=journal_mode(WAL)` 也要保留：没有它，别的连接在读的时候写入没法提交，所以读也可能报 `database is locked`。驱动的 [database is locked](https://github.com/liustack/sqlite/blob/main/docs/database-is-locked.zh-CN.md) 对每种情况讲得更细。
+驱动会把文件设成 WAL 模式：用 `_pragma=journal_mode(delete)` 的话，别的连接在读的时候写入没法提交，所以读也可能报 `database is locked`。驱动的 [database is locked](https://github.com/liustack/sqlite/blob/main/docs/database-is-locked.zh-CN.md) 对每种情况讲得更细。
 
 ### 拒绝重复 {#reject-a-duplicate}
 

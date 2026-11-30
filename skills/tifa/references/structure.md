@@ -69,7 +69,7 @@ package myapp
 var DB *sql.DB
 
 func OpenDB(path string) (*sql.DB, error) {
-	return sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_txlock=immediate") // see the guide on SQLite
+	return sqlite.Open("file:" + path) // WAL and BEGIN IMMEDIATE come from the driver, see the guide on SQLite
 }
 ```
 
