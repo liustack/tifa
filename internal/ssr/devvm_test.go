@@ -1,7 +1,10 @@
 package ssr
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,5 +168,23 @@ func TestDevLoadsHaveALimit(t *testing.T) {
 	p.devServer = nil
 	if limit, stop := loadLimits(p); limit != 0 || stop == nil {
 		t.Errorf("a bundle VM that replaces one has the limit %v and stop %v, want none and the pool's done", limit, stop)
+	}
+}
+
+// A runner address that answers for another tifa dev (another token), or where nothing listens,
+// is a tifa dev of this app that is not running, and the error says so and names the address.
+func TestDevServerOfAnotherApp(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"error":{"message":"tifa dev: wrong token"}}`))
+	}))
+	defer other.Close()
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	for _, addr := range []string{strings.TrimPrefix(other.URL, "http://"), strings.TrimPrefix(gone.URL, "http://")} {
+		_, err := openDevServer(DevRunner{Addr: addr, Token: "stale"})
+		if err == nil || !strings.Contains(err.Error(), "the tifa dev of this app is not running") || !strings.Contains(err.Error(), addr) {
+			t.Errorf("%s: %v", addr, err)
+		}
 	}
 }
