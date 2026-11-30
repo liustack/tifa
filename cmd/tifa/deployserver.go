@@ -48,8 +48,13 @@ const (
 	// deploy.front none: plain HTTP on 80, and with a domain HTTPS on 443 as well.
 	httpPort, httpsPort = 80, 443
 	// portsConf lets the systemd of the deploy user open ports 80 and 443, see portsBody.
-	portsConf = "/etc/sysctl.d/60-tifa-ports.conf"
+	portsConfName = "60-tifa-ports.conf"
+	portsConf     = "/etc/sysctl.d/" + portsConfName
 )
+
+// serverEtc is the /etc the probe reads on the server. Tests point it at a folder of their own, so
+// the facts do not depend on the machine that runs them.
+var serverEtc = "/etc"
 
 // lowPortFile holds the first port a user other than root may listen on. Tests point it at a
 // file of their own.
@@ -653,7 +658,7 @@ ss -Hltnp | sed 's/^/listen /'
 
 // setupProbeScript is setupProbeBody.
 func setupProbeScript() string {
-	return script(setupProbeBody, "lowport_file", lowPortFile, "ufw_conf", ufwConf, "ufw_program", ufwProgram)
+	return script(setupProbeBody, "lowport_file", lowPortFile, "etc", serverEtc, "ufw_conf", ufwConf, "ufw_program", ufwProgram)
 }
 
 // listenersBody runs as root and lists the TCP ports something listens on, with the programs, which
@@ -862,7 +867,7 @@ for n in cert key; do
 	if [ -f "$d/` + tlsDir + `/$n.pem" ]; then echo "tls-$n $(sha256sum < "$d/` + tlsDir + `/$n.pem" | cut -d' ' -f1)"; fi
 done
 if [ -r "$lowport_file" ]; then echo "lowport $(cat "$lowport_file")"; fi
-if [ -f ` + portsConf + ` ]; then echo "ports-conf yes"; fi
+if [ -f "$etc/sysctl.d/` + portsConfName + `" ]; then echo "ports-conf yes"; fi
 ` + ufwProbe + `# ss names only the programs of this user. systemd names the sockets it holds for this user.
 ss -Hltnp 2>/dev/null | sed 's/^/listen /'
 if [ -e "$rt/bus" ]; then
@@ -878,30 +883,30 @@ for r in "$d"/releases/*/; do
 	if [ -d "$r" ]; then echo "release $(basename "$r")"; fi
 done
 if [ -f "$d/deploys.log" ]; then tail -n 200 "$d/deploys.log" | sed 's/^/record /'; fi
-if [ -f /etc/tifa/tunnel ]; then echo "tunnel $(cat /etc/tifa/tunnel)"; fi
+if [ -f "$etc/tifa/tunnel" ]; then echo "tunnel $(cat "$etc/tifa/tunnel")"; fi
 echo "cloudflared $(command -v cloudflared || true)"
 if systemctl is-active --quiet tifa-tunnel.service 2>/dev/null; then echo "tunnel-active yes"; fi
 if command -v apt-get >/dev/null 2>&1; then echo "apt yes"; fi
 echo "machine $(hostname -s)-$(head -c 8 /etc/machine-id 2>/dev/null)"
-for f in /etc/ssh/ssh_host_*_key.pub; do
+for f in "$etc"/ssh/ssh_host_*_key.pub; do
 	if [ -f "$f" ]; then echo "hostkey $(cut -d' ' -f1,2 "$f")"; fi
 done
 if [ -f "$HOME/.ssh/authorized_keys" ]; then
 	sed -n 's/.* tifa-github \([^ ]*\)$/ghkey \1/p' "$HOME/.ssh/authorized_keys"
 fi
-if [ -f /etc/apt/apt.conf.d/52tifa-cloudflared ]; then echo "cloudflared-tifa yes"; fi
-if [ -f /etc/tifa/nginx ]; then echo "nginx-tifa yes"; fi
+if [ -f "$etc/apt/apt.conf.d/52tifa-cloudflared" ]; then echo "cloudflared-tifa yes"; fi
+if [ -f "$etc/tifa/nginx" ]; then echo "nginx-tifa yes"; fi
 # The first PasswordAuthentication sshd reads, as the files say (the drop-ins first, when the main
 # file includes them), and yes when none sets it. A Match block ends a file: it is not for everyone.
-if [ -r /etc/ssh/sshd_config ]; then
-	files=/etc/ssh/sshd_config
-	if grep -qi '^[[:space:]]*Include' /etc/ssh/sshd_config; then files="/etc/ssh/sshd_config.d/*.conf $files"; fi
+if [ -r "$etc/ssh/sshd_config" ]; then
+	files="$etc/ssh/sshd_config"
+	if grep -qi '^[[:space:]]*Include' "$etc/ssh/sshd_config"; then files="$etc/ssh/sshd_config.d/*.conf $files"; fi
 	pw=$(for f in $files; do
 		if [ -r "$f" ]; then awk 'tolower($1)=="match"{exit} tolower($1)=="passwordauthentication"{print tolower($2); exit}' "$f"; fi
 	done | head -n 1)
 	if [ "${pw:-yes}" = yes ]; then echo "ssh-password yes"; fi
 fi
-for f in /etc/nginx/conf.d/tifa-*.conf; do
+for f in "$etc"/nginx/conf.d/tifa-*.conf; do
 	if [ -f "$f" ]; then a=$(basename "$f" .conf); echo "nginx-site ${a#tifa-}"; fi
 done
 # The zones of the purge tokens, never a token: only what comes before the first tab of a line.
@@ -918,12 +923,12 @@ exit 0
 
 // probeScript is probeBody for app.
 func probeScript(app string) string {
-	return script(probeBody, "app", app, "health", "", "lowport_file", lowPortFile, "ufw_conf", ufwConf, "ufw_program", ufwProgram)
+	return script(probeBody, "app", app, "health", "", "lowport_file", lowPortFile, "etc", serverEtc, "ufw_conf", ufwConf, "ufw_program", ufwProgram)
 }
 
 // statusScript is probeBody for app that also asks the service for healthPath.
 func statusScript(app string) string {
-	return script(probeBody, "app", app, "health", healthPath, "lowport_file", lowPortFile, "ufw_conf", ufwConf, "ufw_program", ufwProgram)
+	return script(probeBody, "app", app, "health", healthPath, "lowport_file", lowPortFile, "etc", serverEtc, "ufw_conf", ufwConf, "ufw_program", ufwProgram)
 }
 
 // uploadBody runs as the deploy user with the program, gzipped, on its input. It writes the new

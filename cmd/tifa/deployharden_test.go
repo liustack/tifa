@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -821,7 +822,15 @@ func TestHardenGuardedScriptsUndoOnSignals(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := c.Start(); err != nil {
+			// A test run under nohup (or in the background of a shell) starts with SIGHUP (or SIGINT)
+			// ignored, and the child would inherit that: a shell cannot trap a signal that was
+			// ignored when it started. While Notify holds the signal, Go has a handler for it, and
+			// exec gives the child the default again.
+			caught := make(chan os.Signal, 1)
+			signal.Notify(caught, sig)
+			err = c.Start()
+			signal.Stop(caught)
+			if err != nil {
 				t.Fatal(err)
 			}
 			defer in.Close()

@@ -15,8 +15,8 @@ import (
 // the app of tifa dev runs from exe while go build writes its next version, and Windows refuses to
 // write over or delete a program that runs, but lets it be renamed. The app keeps running from the
 // new name until tifa dev stops it, and the next call deletes that file. A file Windows refuses to
-// delete runs still or is held by another program, and is left for a later call. exe not being there is no error: the first build
-// makes it, and a failed build leaves none.
+// delete runs still or is held by another program, and is left for a later call. exe not being
+// there is no error: the first build makes it, and a failed build leaves none.
 func moveAside(exe string) error {
 	dir, name := filepath.Split(exe)
 	base := strings.TrimSuffix(name, exeSuffix)
@@ -44,7 +44,9 @@ func moveAside(exe string) error {
 const heldWait = 2 * time.Second
 
 // renameHeld is os.Rename, tried again for up to heldWait while another program has the file open
-// without sharing its deletion. Windows then refuses the rename (ERROR_SHARING_VIOLATION). Neither
+// without sharing its deletion. Windows then refuses the rename (ERROR_SHARING_VIOLATION, or "Access
+// is denied" while the file is still held for a scan, which also failed TestMoveAsideMakesRoomWhileTheProgramRuns
+// once on windows-11-arm, in the rename of a file just written). Neither
 // tifa dev nor the app opens the program, but other programs may read a new one for a moment, such
 // as a virus scanner. The rebuild after a save failed this way only in the windows-11-arm runners of
 // GitHub Actions, the ones where the real-time protection of Microsoft Defender is on. The go

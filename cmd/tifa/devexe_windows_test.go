@@ -136,3 +136,17 @@ func TestMoveAsideLeavesAnOldProgramThatAnotherProgramHolds(t *testing.T) {
 		t.Fatalf("the held program is gone: %v", err)
 	}
 }
+
+// A scanner that holds a file just written may make Windows answer "Access is denied" instead of
+// a sharing violation. Both are a file held for the moment, which renameHeld waits out.
+func TestHeldByAnotherCountsAccessDeniedAndSharingViolation(t *testing.T) {
+	for _, code := range []error{windows.ERROR_SHARING_VIOLATION, windows.ERROR_ACCESS_DENIED} {
+		err := &os.LinkError{Op: "rename", Old: "a", New: "b", Err: code}
+		if !heldByAnother(err) {
+			t.Errorf("%v is not counted as held", code)
+		}
+	}
+	if heldByAnother(&os.LinkError{Op: "rename", Old: "a", New: "b", Err: windows.ERROR_PATH_NOT_FOUND}) {
+		t.Error("a missing folder counted as held")
+	}
+}
