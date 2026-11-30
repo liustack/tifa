@@ -2,7 +2,7 @@
 summary: '`tifa build` 写到 .tifa/ 里的文件，以及应用需要的 tsconfig.json 和 vite.config.ts'
 audience: app
 order: 8
-translatedFrom: 7766d3429802
+translatedFrom: 7155ef38a869
 read_when:
   - '说不清 .tifa/ 下某个文件是从哪里来的'
   - '设置 `vite.config.ts` 或 `tsconfig.json` 的 `paths`，或者想知道 Tifa 为什么用 Vite 打包'
@@ -16,7 +16,7 @@ read_when:
 
 | 文件 | 内容 |
 | --- | --- |
-| `main.go` | 用 `go:embed` 嵌入前端输出 `dist/`，把它设为 `tifaapp.App` 的 `Dist`，并调用 `server.Main`（在 [`tifa dev`](../build-and-deploy/dev.zh-CN.md) 下是 `server.DevMain`） |
+| `main.go` | 用 `go:embed` 嵌入前端输出 `dist/`，把它设为 `tifaapp.App` 的 `Dist`，并调用 `server.Main`（在 [`tifa dev`](../build-and-deploy/dev.zh-CN.md) 下是 `server.DevMain`，它的 `main.go` 什么都不嵌入，通过 `--dist` 读 `.tifa/dist`） |
 | `tifaapp/app.go` | 包 `tifaapp`，里面只有一个变量 `App`：`tifa build` 找到的那个应用。它只填入 `app/hooks.go` 里真正存在的 hook，把 `tifa.yaml` 的运行时设置作为 Go 代码保存（`Settings`），当根包的 `options.go` 定义了设置、或它的 `content.go` 声明了集合时，会导入根包，这样即使 `app/` 里没有包导入它，这些设置和集合也已定义，并注册会话类型。每个 `Load` 和 `Layout` 函数会被包成 `func(c *tifa.Ctx) (any, error) { return tifa.Use(c, pkg.Load) }`，布局则是 `pkg.Layout`，同时还作为 `Func` 给出，服务器靠它认出这个函数的每次运行，并给每次运行它能看到的那部分请求。带输入或结果的方法处理函数会经过 `server.Input`、`server.Output` 或 `server.InputOutput`，它们用 `(*tifa.Ctx).Bind` 解码输入（GET 和 DELETE 用 `(*tifa.Ctx).BindQuery`），运行它的 `Validate`，并写出结果。`Fingerprint` 是这个文件的哈希，`tifatest.Start` 会拿它和代码核对。应用的测试以 `<module>/.tifa/tifaapp` 导入它（见[测试](../pages-and-data/testing-apps.zh-CN.md#testing)） |
 | `routes.tsx` | TanStack 路由树和 `Register` 类型注册 |
 | `session.gen.ts` | `SessionData`，即会话类型的 `Exposed` 方法返回的 JSON（它是 `Exposed` 返回的那个 Go 结构体的别名，文件里按 Go 名字声明了这个结构体），以及 `SessionEnabled`（应用调用了 `tifa.SetSession` 时为 `true`）。当应用没有会话，或它的类型没有 `Exposed` 时，`SessionData` 是 `never`。页面从 `tifa/client` 导入这个类型（见[会话](../pages-and-data/sessions.zh-CN.md)） |

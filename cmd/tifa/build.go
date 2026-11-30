@@ -101,7 +101,7 @@ Vite and compiles the executable, which embeds .tifa/dist, with CGO_ENABLED=0.`,
 			if err != nil {
 				return err
 			}
-			flags, err := buildFlags(cmd.Context(), root, settings, languagesLDFlag(m))
+			flags, err := buildFlags(cmd.Context(), root, withDebugInfoFlag(cmd, settings), languagesLDFlag(m))
 			if err != nil {
 				return err
 			}
@@ -113,6 +113,7 @@ Vite and compiles the executable, which embeds .tifa/dist, with CGO_ENABLED=0.`,
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", ".", "application root, the directory holding go.mod and app/")
+	addDebugInfoFlag(cmd)
 	cmd.Flags().StringVarP(&output, "output", "o", "", "executable path (default bin/<name of the module>, with .exe on Windows)")
 	return cmd
 }
@@ -268,6 +269,30 @@ func languagesLDFlag(m *analyze.Manifest) string {
 		list = strings.Join(m.I18n.Languages, ",")
 	}
 	return "-X " + languagesVar + "=list:" + list
+}
+
+// addDebugInfoFlag gives cmd the flag --debug-info, which sets build.debug_info for one run.
+func addDebugInfoFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("debug-info", false, "keep the DWARF debug info in the program for a debugger such as Delve, over build.debug_info of tifa.yaml (--debug-info=false leaves it out)")
+}
+
+// withDebugInfoFlag returns settings with build.debug_info replaced by --debug-info when cmd was
+// given it.
+func withDebugInfoFlag(cmd *cobra.Command, settings config.Build) config.Build {
+	if cmd.Flags().Changed("debug-info") {
+		settings.DebugInfo, _ = cmd.Flags().GetBool("debug-info")
+	}
+	return settings
+}
+
+// devBuildFlags are the flags of go build in tifa dev: those of buildFlags without -trimpath, so
+// that a panic, a debugger and an editor see the full path of a file. -w follows build.debug_info.
+func devBuildFlags(ctx context.Context, root string, settings config.Build, x string) ([]string, error) {
+	goflags, err := goEnvFlags(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	return ldflags(goflags, !settings.DebugInfo, x)
 }
 
 // buildFlags are the flags of go build in tifa build: -trimpath and the ldflags of GOFLAGS with -w,
