@@ -43,6 +43,7 @@ func createNewApp(t *testing.T, args ...string) string {
 				t.Fatalf("step %q does not enter %s", step, dir)
 			}
 		case step == install, step == "go tool tifa dev":
+		case strings.HasPrefix(step, "git init"): // the first commit needs a git identity, which the test machine may lack
 		default:
 			step = strings.ReplaceAll(step, "<path to your tifa checkout>", repoRoot(t))
 			args := strings.Fields(step)
@@ -53,7 +54,7 @@ func createNewApp(t *testing.T, args ...string) string {
 			}
 		}
 	}
-	want := []string{"cd " + dir, "go mod edit -replace github.com/liustack/tifa=<path to your tifa checkout>", "go mod tidy", install, "go tool tifa dev"}
+	want := []string{"cd " + dir, "go mod edit -replace github.com/liustack/tifa=<path to your tifa checkout>", "go mod tidy", install, `git init && git add -A && git commit -m "Initial commit from tifa new"`, "go tool tifa dev"}
 	if strings.Join(ran, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("steps %q, want %q", ran, want)
 	}
