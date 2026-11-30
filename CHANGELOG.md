@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- The `README.md` that `tifa new` writes now lists everything of the todo list to remove (`app/todos/`, `app/about/`, the links and error page text of `app/layout.tsx`, the `.todos` styles, the todo lines of `AGENTS.md`, the `todos` table) and says up front that `tifa new --empty` starts without it.
+
 ### Fixed
 
 - `<SignedIn>` and `<SignedOut>` with more than one child, or with text, now fail with a message that names the component and says to wrap the children in one element such as a `<div>`, where React's own `React.Children.only` message said nothing of what to do.

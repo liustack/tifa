@@ -996,3 +996,32 @@ func TestNewRunsNothingInCIOrFromACheckout(t *testing.T) {
 		})
 	}
 }
+
+// The README of an app with the todo list says how to take the list out, and every file that
+// keeps a trace of it is named. An app made with --empty has none of that.
+func TestNewREADMEListsWhatTheTodoListLeavesBehind(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "app")
+	if _, _, err := run(t, "new", dir); err != nil {
+		t.Fatal(err)
+	}
+	readme := readText(t, filepath.Join(dir, "README.md"))
+	for _, want := range []string{"tifa new --empty", "app/todos/", "app/about/", "app/route.go", "app/route_test.go", "app/page.tsx", "app/layout.tsx", "app/styles.css", "AGENTS.md", "migrations/002_drop_todos.sql"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README.md does not mention %s:\n%s", want, readme)
+		}
+	}
+	// The files that mention a todo must all be in that list.
+	for file, want := range map[string]string{"app/layout.tsx": "app/layout.tsx", "app/styles.css": "app/styles.css", "AGENTS.md": "AGENTS.md"} {
+		if !strings.Contains(strings.ToLower(readText(t, filepath.Join(dir, file))), "todo") || !strings.Contains(readme, want) {
+			t.Errorf("%s no longer mentions a todo, or README.md does not name it", file)
+		}
+	}
+
+	empty := filepath.Join(t.TempDir(), "empty")
+	if _, _, err := run(t, "new", empty, "--empty"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, filepath.Join(empty, "README.md")); strings.Contains(got, "app/todos") || strings.Contains(got, "app/about") {
+		t.Errorf("README.md of an empty app mentions the todo list:\n%s", got)
+	}
+}
