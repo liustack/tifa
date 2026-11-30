@@ -7,10 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-// moveAside renames the program at exe to <name>.old-<time><suffix> in the same folder, where go
+// moveAside renames the program at exe to <name>.old-<time>-<count><suffix> (see oldName) in the same folder, where go
 // build can then write the new one, and deletes the programs earlier calls moved aside. On Windows
 // the app of tifa dev runs from exe while go build writes its next version, and Windows refuses to
 // write over or delete a program that runs, but lets it be renamed. The app keeps running from the
@@ -33,7 +34,7 @@ func moveAside(exe string) error {
 			}
 		}
 	}
-	err = renameHeld(exe, filepath.Join(dir, fmt.Sprintf("%s.old-%d%s", base, time.Now().UnixNano(), exeSuffix)))
+	err = renameHeld(exe, filepath.Join(dir, oldName(base, time.Now().UnixNano())))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -61,4 +62,15 @@ func renameHeld(from, to string) error {
 		}
 		time.Sleep(wait)
 	}
+}
+
+// oldNames counts the names oldName gave.
+var oldNames atomic.Uint64
+
+// oldName is the name a program moved aside at the time now gets: <base>.old-<now>-<n><suffix>.
+// The count n keeps two calls apart that see the same time, as Windows' clock moves on only every
+// few milliseconds: a second rename onto the program the first moved aside, which still runs,
+// fails with "Access is denied" for as long as it runs.
+func oldName(base string, now int64) string {
+	return fmt.Sprintf("%s.old-%d-%d%s", base, now, oldNames.Add(1), exeSuffix)
 }
