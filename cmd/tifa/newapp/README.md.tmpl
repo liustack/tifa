@@ -1,6 +1,12 @@
 # {{.Title}}
 
-A [tifa](https://github.com/liustack/tifa) app, started with `tifa new`. {{if .Empty}}It begins as an empty skeleton: the hooks, a SQLite database with a store for sessions, a root Layout and a home page of one line. Keep the root files and the folder layout, and add your own domain under `app/`.{{else}}It begins as a small working todo list stored in SQLite, so you can see how the parts fit: a page with data from Go, a form that posts to a handler, a page per todo, a store for sessions and tests. It is a starting point, not a product. Keep the root files and the folder layout, and replace the todo list with your own domain: delete `app/todos/`, then rewrite `app/route.go` and `app/page.tsx`.{{end}}
+A [tifa](https://github.com/liustack/tifa) app, started with `tifa new`. {{if .Empty}}It begins as an empty skeleton: the hooks, a SQLite database with a store for sessions, a root Layout and a home page of one line. Keep the root files and the folder layout, and add your own domain under `app/`.{{else}}It begins as a small working todo list stored in SQLite, so you can see how the parts fit: a page with data from Go, a form that posts to a handler, a page per todo, a store for sessions and tests. It is a starting point, not a product. Keep the root files and the folder layout, and replace the todo list with your own domain. To start without it, make the app with `tifa new --empty`. To take it out of this one:
+
+- Delete `app/todos/` and `app/about/`.
+- Rewrite `app/route.go`, `app/route_test.go` and `app/page.tsx`.
+- In `app/layout.tsx`, change the Todos and About links and the "Back to the todos" link of the error pages. Remove the `.todos` rules from `app/styles.css`.
+- In `AGENTS.md`, rewrite the todo lines of the "This app" section. `tifa agents` never changes it, since it is the part that is yours.
+- To drop the `todos` table, add `migrations/002_drop_todos.sql` and run `go test -run TestSchema -update`.{{end}}
 
 | Command | What it does |
 | --- | --- |

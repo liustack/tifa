@@ -913,7 +913,8 @@ func withRelease(t *testing.T, version string) {
 // withSteps records the commands tifa new runs, and makes the one named fail fail.
 func withSteps(t *testing.T, fail string) *[]string {
 	var ran []string
-	old := runNewStep
+	old, oldProbe := runNewStep, gitProbe
+	gitProbe = func(string) (bool, bool) { return true, false }
 	runNewStep = func(dir string, out, errOut io.Writer, name string, args ...string) error {
 		step := strings.Join(append([]string{name}, args...), " ")
 		ran = append(ran, step)
@@ -925,7 +926,7 @@ func withSteps(t *testing.T, fail string) *[]string {
 		}
 		return nil
 	}
-	t.Cleanup(func() { runNewStep = old })
+	t.Cleanup(func() { runNewStep, gitProbe = old, oldProbe })
 	return &ran
 }
 
@@ -941,7 +942,7 @@ func TestNewTidiesAndInstalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"go mod tidy", "pnpm install"}; !reflect.DeepEqual(*ran, want) {
+	if want := []string{"go mod tidy", "pnpm install", "git init", "git add -A", "git commit -q -m Initial commit from tifa new"}; !reflect.DeepEqual(*ran, want) {
 		t.Errorf("ran %q, want %q", *ran, want)
 	}
 	_, next, _ := strings.Cut(out, "\nNext:\n")
@@ -957,8 +958,8 @@ func TestNewPrintsTheStepsLeftWhenOffline(t *testing.T) {
 	withPnpm(t, true)
 	withRelease(t, "v0.9.0")
 	for fail, left := range map[string]string{
-		"go mod tidy":  "  go mod tidy\n  pnpm install\n  go tool tifa dev",
-		"pnpm install": "  pnpm install\n  go tool tifa dev",
+		"go mod tidy":  "  go mod tidy\n  pnpm install\n  " + gitStep + "\n  go tool tifa dev",
+		"pnpm install": "  pnpm install\n  " + gitStep + "\n  go tool tifa dev",
 	} {
 		ran := withSteps(t, fail)
 		dir := filepath.Join(t.TempDir(), "app")
@@ -990,9 +991,135 @@ func TestNewRunsNothingInCIOrFromACheckout(t *testing.T) {
 			}
 			ran := withSteps(t, "")
 			out, _, err := run(t, "new", filepath.Join(t.TempDir(), "app"))
-			if err != nil || len(*ran) > 0 || !strings.Contains(out, "\n  go mod tidy\n  pnpm install\n") {
+			if err != nil || len(*ran) > 0 || !strings.Contains(out, "\n  go mod tidy\n  pnpm install\n  "+gitStep+"\n") {
 				t.Errorf("%v, ran %q:\n%s", err, *ran, out)
 			}
 		})
+	}
+}
+
+// The README of an app with the todo list says how to take the list out, and every file that
+// keeps a trace of it is named. An app made with --empty has none of that.
+func TestNewREADMEListsWhatTheTodoListLeavesBehind(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "app")
+	if _, _, err := run(t, "new", dir); err != nil {
+		t.Fatal(err)
+	}
+	readme := readText(t, filepath.Join(dir, "README.md"))
+	for _, want := range []string{"tifa new --empty", "app/todos/", "app/about/", "app/route.go", "app/route_test.go", "app/page.tsx", "app/layout.tsx", "app/styles.css", "AGENTS.md", "migrations/002_drop_todos.sql"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README.md does not mention %s:\n%s", want, readme)
+		}
+	}
+	// The files that mention a todo must all be in that list.
+	for file, want := range map[string]string{"app/layout.tsx": "app/layout.tsx", "app/styles.css": "app/styles.css", "AGENTS.md": "AGENTS.md"} {
+		if !strings.Contains(strings.ToLower(readText(t, filepath.Join(dir, file))), "todo") || !strings.Contains(readme, want) {
+			t.Errorf("%s no longer mentions a todo, or README.md does not name it", file)
+		}
+	}
+
+	empty := filepath.Join(t.TempDir(), "empty")
+	if _, _, err := run(t, "new", empty, "--empty"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, filepath.Join(empty, "README.md")); strings.Contains(got, "app/todos") || strings.Contains(got, "app/about") {
+		t.Errorf("README.md of an empty app mentions the todo list:\n%s", got)
+	}
+}
+
+// tifa new skips the repository, with a line that says why, when git is not on PATH or the folder
+// is inside a git work tree, and goes on with the other steps.
+func TestNewSkipsTheRepositoryWithoutGitOrInsideOne(t *testing.T) {
+	t.Setenv("CI", "")
+	withPnpm(t, true)
+	withRelease(t, "v0.9.0")
+	for name, c := range map[string]struct {
+		hasGit, inTree bool
+		say            string
+	}{
+		"no git":    {false, false, "git is not on PATH"},
+		"work tree": {true, true, "already inside a git work tree"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ran := withSteps(t, "")
+			gitProbe = func(string) (bool, bool) { return c.hasGit, c.inTree }
+			out, _, err := run(t, "new", filepath.Join(t.TempDir(), "app"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{"go mod tidy", "pnpm install"}; !reflect.DeepEqual(*ran, want) {
+				t.Errorf("ran %q, want %q", *ran, want)
+			}
+			if !strings.Contains(out, "Skipped git init: ") || !strings.Contains(out, c.say) {
+				t.Errorf("no line that says why:\n%s", out)
+			}
+		})
+	}
+}
+
+// A commit that fails, for want of user.name and user.email, leaves the repository made, says to
+// commit yourself, and exits with 0.
+func TestNewLeavesTheRepositoryWhenTheCommitFails(t *testing.T) {
+	t.Setenv("CI", "")
+	withPnpm(t, true)
+	withRelease(t, "v0.9.0")
+	ran := withSteps(t, "git commit -q -m Initial commit from tifa new")
+	out, _, err := run(t, "new", filepath.Join(t.TempDir(), "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (*ran)[len(*ran)-1] != "git commit -q -m Initial commit from tifa new" {
+		t.Errorf("ran %q", *ran)
+	}
+	if !strings.Contains(out, "git commit failed") || !strings.Contains(out, "nothing committed") || !strings.Contains(out, "user.email") {
+		t.Errorf("the output does not say to commit yourself:\n%s", out)
+	}
+}
+
+// With a real git, the first commit holds the files the .gitignore of the app lets through, and
+// nothing it hides.
+func TestNewMakesTheFirstCommit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	t.Setenv("CI", "")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	for k, v := range map[string]string{"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"} {
+		t.Setenv(k, v)
+	}
+	withPnpm(t, true)
+	withRelease(t, "v0.9.0")
+	withSteps(t, "")
+	gitProbe = realGitProbe
+	runNewStep = func(dir string, out, errOut io.Writer, name string, args ...string) error {
+		if name != "git" {
+			return nil
+		}
+		return runIn(dir, out, errOut, nil, name, args...)
+	}
+	dir := filepath.Join(t.TempDir(), "app")
+	if _, _, err := run(t, "new", dir); err != nil {
+		t.Fatal(err)
+	}
+	// Files the install would write and .gitignore hides.
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log, err := exec.Command("git", "-C", dir, "log", "--format=%s").Output()
+	if err != nil || strings.TrimSpace(string(log)) != "Initial commit from tifa new" {
+		t.Fatalf("log %q: %v", log, err)
+	}
+	files, err := exec.Command("git", "-C", dir, "ls-files").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"tifa.yaml", ".gitignore", ".gitattributes", "app/route.go"} {
+		if !strings.Contains("\n"+string(files), "\n"+want+"\n") {
+			t.Errorf("%s is not in the first commit:\n%s", want, files)
+		}
+	}
+	if status, _ := exec.Command("git", "-C", dir, "status", "--porcelain").Output(); len(status) > 0 {
+		t.Errorf("the work tree is not clean after the commit:\n%s", status)
 	}
 }

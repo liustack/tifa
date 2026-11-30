@@ -2,7 +2,7 @@
 summary: '把 Tifa 应用放到服务器上：`tifa deploy`、tifa.yaml 的 `deploy` 块、指定服务器、部署、回滚、更多开发者'
 audience: app
 order: 10
-translatedFrom: 19538b1b7f7c
+translatedFrom: 8d00322290e5
 read_when:
   - '第一次把 Tifa 应用放到 VPS 或容器里'
   - '运行 tifa deploy、tifa deploy setup 或 tifa deploy rollback，或者某次部署没通过健康检查而回退了'
@@ -16,7 +16,7 @@ read_when:
 
 # 用 tifa deploy 部署 {#deploy-with-tifa-deploy}
 
-Tifa 应用就是一个可执行文件。服务器需要这个文件、环境里的设置，以及一个可以写数据的文件夹。它不需要 Node、进程管理器和 Redis。默认的会话存储放在内存里，所以如果要运行多份程序，请给它[你自己的存储](../pages-and-data/sessions.zh-CN.md#where-to-store-sessions)。
+Tifa 应用就是一个可执行文件。服务器需要这个文件、环境里的设置，以及一个可以写数据的文件夹。它不需要 Node、进程管理器和 Redis。应用没有设置存储时，Tifa 把会话放在内存里。用 `tifa new` 做出来的应用把会话放在它的 SQLite 数据库里，所以重启不会让人退出登录。同一台机器上的多份程序可以共用这个数据库文件。多台机器上的程序需要[大家共用的存储](../pages-and-data/sessions.zh-CN.md#where-to-store-sessions)，比如 Redis 或数据库服务器。
 
 `tifa deploy` 把 Tifa 应用放到你自己的服务器上，一条命令就设置好从 push 到上线的整条 CI/CD 路径。
 

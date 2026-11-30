@@ -307,14 +307,14 @@ test('SignedIn takes exactly one element', async () => {
   } catch (error) {
     message = String(error)
   }
-  assert(/only/.test(message), `two children: ${message}`)
+  assert(/SignedIn takes one element/.test(message) && /wrap/.test(message) && /<div>/.test(message) && /display: contents/.test(message), `two children: ${message}`)
   message = ''
   try {
     SignedOut({ children: 'text' as unknown as ReactElement })
   } catch (error) {
     message = String(error)
   }
-  assert(message !== '', 'text child was accepted')
+  assert(/SignedOut takes one element/.test(message), `text child: ${message}`)
 })
 
 test('a child that sets data-session itself is an error', async () => {

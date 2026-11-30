@@ -543,6 +543,8 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Instead.** The app implements `Get`, `Put` and `Delete` and sets the store in `OnStart`: [Where to store sessions](../pages-and-data/sessions.md#where-to-store-sessions). Signing in is a guide: [Sign in and sign out](../guides/sign-in.md).
 
+**Also turned down (2026-11-30).** Sign-in code in the app `tifa new` writes (a users table, password hashing, sign-up, sign-in and sign-out, as the authentication generator of Rails 8 and `phx.gen.auth` do), and a separate generator command for it. Signing in stays the guide, [docs/guides/sign-in.md](../guides/sign-in.md).
+
 ### A CSRF token
 
 **Turned down (2026-11-02).** A token in every form.
@@ -827,6 +829,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 **Why.** The steps after `tifa new`, and `pnpm install` after a clone, were commands a beginner had to read and type, with nothing to decide. The frozen install takes the versions of the lock file, so it changes nothing that is committed. A failed download is not a failed `tifa new`: the files are right, and the steps left are what the user runs once the network works.
 
 **Reopen when** running the installs surprises people, or a step needs a choice that only the user can make.
+
+### tifa new makes a git repository
+
+**Settled (2026-11-30).** After the files are written and after `go mod tidy` and the install, `tifa new` runs `git init` in the new app and commits what `git add -A` takes, with the message `Initial commit from tifa new`, so `go.sum` and the lock file are in the first commit and the `.gitignore` of the app decides the rest. It skips both, with one line that says why, when `git` is not on PATH or the folder is already inside a git work tree. When the commit fails, most often for want of `user.name` and `user.email`, the repository stays made with nothing committed, one line says to commit yourself, and the exit status is 0, as with a failed install. In CI and from a tifa built in a checkout the step is printed with the others and not run.
+
+**Why.** The app ships `.gitattributes` and a CI workflow, which only work in a repository, and `tifa deploy` writes the git commit of each release to `deploys.log`. `create-next-app`, `rails new` and `cargo new` make the repository too, so a new user expects it.
+
+**Reopen when** the commit surprises people, for example in a folder that a parent repository tracks by a means the check does not see, or a step needs a choice that only the user can make.
 
 ### Telling Windows users to use WSL
 

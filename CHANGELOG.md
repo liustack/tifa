@@ -4,6 +4,15 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- `tifa new` now runs `git init` in the new app and makes its first commit, `Initial commit from tifa new`, after `go mod tidy` and the install, so `go.sum` and the lock file are in it and the files the `.gitignore` hides are not. It skips both, with one line that says why, when `git` is not on PATH or the folder is inside a git work tree. When the commit fails, as it does without `user.name` and `user.email`, the repository stays made with nothing committed and `tifa new` exits with 0. In CI and from a tifa built in a checkout it prints the step with the others.
+- The `README.md` that `tifa new` writes now lists everything of the todo list to remove (`app/todos/`, `app/about/`, the links and error page text of `app/layout.tsx`, the `.todos` styles, the todo lines of `AGENTS.md`, the `todos` table) and says up front that `tifa new --empty` starts without it.
+
+### Fixed
+
+- `<SignedIn>` and `<SignedOut>` with more than one child, or with text, now fail with a message that names the component and says to wrap the children in one element such as a `<div>`, where React's own `React.Children.only` message said nothing of what to do.
+
 ## [0.9.0] - 2026-11-30
 
 ### Changed

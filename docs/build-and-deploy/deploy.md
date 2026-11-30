@@ -15,7 +15,7 @@ read_when:
 
 # Deploy with tifa deploy
 
-A Tifa app is one executable. The server needs that file, the settings in its environment, and a folder it may write data to. It needs no Node, no process manager and no Redis. The default session store lives in memory, so for more than one copy of the program give it a [store of your own](../pages-and-data/sessions.md#where-to-store-sessions).
+A Tifa app is one executable. The server needs that file, the settings in its environment, and a folder it may write data to. It needs no Node, no process manager and no Redis. Tifa keeps sessions in memory unless the app sets a store, and an app made by `tifa new` keeps them in its SQLite database, so a restart signs nobody out. Several copies of the program on one machine can share that database file. Copies on more than one machine need a [store they share](../pages-and-data/sessions.md#where-to-store-sessions), such as Redis or a database server.
 
 `tifa deploy` puts a Tifa app on your own server, and one command sets up the whole CI/CD path from push to live.
 

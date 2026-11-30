@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -68,6 +69,54 @@ var runNewStep = func(dir string, out, errOut io.Writer, name string, args ...st
 	return runIn(dir, out, errOut, nil, name, args...)
 }
 
+// gitStep is the step of tifa new that makes the git repository, as it is printed when it is left
+// to you.
+const gitStep = `git init && git add -A && git commit -m "Initial commit from tifa new"`
+
+const firstCommitMessage = "Initial commit from tifa new"
+
+// gitProbe says whether git is on PATH and whether parent is already inside a git work tree. Tests
+// replace it.
+var gitProbe = realGitProbe
+
+func realGitProbe(parent string) (hasGit, inWorkTree bool) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return false, false
+	}
+	c := exec.Command("git", "rev-parse", "--is-inside-work-tree")
+	c.Dir = parent
+	out, err := c.Output()
+	return true, err == nil && strings.TrimSpace(string(out)) == "true"
+}
+
+// makeRepository runs git init and makes the first commit of the new app in dir, which holds the
+// files git add -A takes, as the .gitignore of the app decides. It skips both, with one line to
+// say why, when git is missing or dir is inside a git work tree. A commit that fails, most often
+// for want of user.name and user.email, leaves the repository made and nothing committed.
+func makeRepository(dir string, out, errOut io.Writer) {
+	hasGit, inWorkTree := gitProbe(filepath.Dir(dir))
+	switch {
+	case !hasGit:
+		fmt.Fprintln(out, "\nSkipped git init: git is not on PATH.")
+		return
+	case inWorkTree:
+		fmt.Fprintln(out, "\nSkipped git init: the folder is already inside a git work tree.")
+		return
+	}
+	fmt.Fprintln(out, "==> git init")
+	if err := runNewStep(dir, out, errOut, "git", "init"); err != nil {
+		fmt.Fprintf(out, "\ngit init failed: %v\nThe app is written. Run git init yourself.\n", err)
+		return
+	}
+	if err := runNewStep(dir, out, errOut, "git", "add", "-A"); err != nil {
+		fmt.Fprintf(out, "\ngit add failed: %v\nThe repository is made with nothing committed. Commit yourself.\n", err)
+		return
+	}
+	if err := runNewStep(dir, out, errOut, "git", "commit", "-q", "-m", firstCommitMessage); err != nil {
+		fmt.Fprintf(out, "\ngit commit failed: %v\nThe repository is made with nothing committed. Set user.name and user.email if they are missing, then commit yourself.\n", err)
+	}
+}
+
 func newNewCmd() *cobra.Command {
 	var modulePath string
 	var empty bool
@@ -78,13 +127,16 @@ func newNewCmd() *cobra.Command {
 and the options in the root package, the hooks in app/hooks.go, the todos domain next to its
 pages under app/, tests, tifa.yaml, notes for coding agents (AGENTS.md) and the Tifa skill in
 .claude/skills/tifa, the same files tifa agents writes. Then it runs go mod tidy and
-pnpm install in dir, which download the Go and npm dependencies, so go tool tifa dev is the only
-step left. Without pnpm ` + pnpmMinimum + ` or later on PATH it uses npm and says so: pnpm is
+pnpm install in dir, which download the Go and npm dependencies, and makes a git repository
+there with the first commit, "Initial commit from tifa new", of the files the .gitignore of the
+app does not hide. So go tool tifa dev is the only step left. It skips git when git is not on PATH
+or dir is inside a git work tree, and says so. When the commit fails, for want of user.name and
+user.email, the repository stays made with nothing committed. Without pnpm ` + pnpmMinimum + ` or later on PATH it uses npm and says so: pnpm is
 recommended. package.json names the one it used in packageManager.
 
 When a step fails, as it does offline, the app stays written and new prints the steps that are
-left and exits with 0. In CI (CI set), and from a tifa built in a checkout, whose go.mod needs a
-replace first, it runs nothing and prints every step.
+left, the git step included, and exits with 0. In CI (CI set), and from a tifa built in a
+checkout, whose go.mod needs a replace first, it runs nothing and prints every step.
 
 With --empty the app is a skeleton with no todo list: the same root files and the sessions
 table, a root Layout and a home page of one line.`,
@@ -127,7 +179,7 @@ table, a root Layout and a home page of one line.`,
 			fmt.Fprintf(out, "created %s in %s\n", app.Module, dir)
 			fmt.Fprintf(out, "wrote AGENTS.md and the Tifa skill in %s for coding agents\n", defaultSkillsDir)
 			install := string(app.PM) + " install"
-			left := []string{"go mod tidy", install}
+			left := []string{"go mod tidy", install, gitStep}
 			switch {
 			case app.Version == "v0.0.0":
 				fmt.Fprintf(out, "\nThis tifa is not a released version, so go.mod requires %s v0.0.0: the replace step below points it at your tifa checkout.\n", tifaModule)
@@ -140,6 +192,11 @@ table, a root Layout and a home page of one line.`,
 					return err
 				}
 				for len(left) > 0 {
+					if left[0] == gitStep {
+						makeRepository(abs, out, cmd.ErrOrStderr())
+						left = left[1:]
+						continue
+					}
 					fmt.Fprintf(out, "==> %s\n", left[0])
 					fields := strings.Fields(left[0])
 					if err := runNewStep(abs, out, cmd.ErrOrStderr(), fields[0], fields[1:]...); err != nil {

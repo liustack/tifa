@@ -133,9 +133,9 @@ cd myapp
 go tool tifa dev     # http://127.0.0.1:9527
 ```
 
-`tifa new` runs `go mod tidy` and `pnpm install` itself, which download the Go and npm packages and write the types your editor reads. On a machine that has never built a Tifa app, that and the first `tifa dev` can take a few minutes. The compile itself takes about 7 seconds on an Apple M4 (an empty build cache, the whole app). Later builds use the caches.
+`tifa new` runs `go mod tidy` and `pnpm install` itself, which download the Go and npm packages and write the types your editor reads, and makes the first git commit. On a machine that has never built a Tifa app, that and the first `tifa dev` can take a few minutes. The compile itself takes about 7 seconds on an Apple M4 (an empty build cache, the whole app). Later builds use the caches.
 
-`tifa new` writes a small todo list stored in SQLite to replace with your own domain: a home page with a Go `Load`, a `POST` the page calls from the browser, a page per todo, sessions kept in the database, tests, and a GitHub Actions workflow that runs `go tool tifa check`. The module path is the folder name unless you pass `--module example.com/myapp`.
+`tifa new` writes a small todo list stored in SQLite to replace with your own domain: a home page with a Go `Load`, a `POST` the page calls from the browser, a page per todo, sessions kept in the database, tests, and a GitHub Actions workflow that runs `go tool tifa check`. Pass `--empty` to start without the todo list. The module path is the folder name unless you pass `--module example.com/myapp`.
 
 ## Try the example
 
