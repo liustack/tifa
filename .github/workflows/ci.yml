@@ -240,6 +240,14 @@ jobs:
         run: go test -count=1 -v -timeout 20m -run '^TestDev' ./test/e2e/
         env:
           TIFA_E2E: "1"
+      # The same tests with the server render of tifa dev through Vite's module runner, the
+      # internal mode TIFA_DEV_SSR=runner. One Windows is enough: it takes about 90 seconds.
+      - name: Run the end-to-end tests of tifa dev with the module runner
+        if: matrix.os == 'windows-2022'
+        run: go test -count=1 -v -timeout 20m -run '^TestDev' ./test/e2e/
+        env:
+          TIFA_E2E: "1"
+          TIFA_DEV_SSR: runner
       # Last, since it changes the git config of the runner as git on a Windows desktop has it.
       - name: Build a new app from a clone made with core.autocrlf true
         run: |
