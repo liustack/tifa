@@ -658,14 +658,7 @@ func (p *Pool) Close() error {
 }
 
 func openVM(p *Pool) (*pooledVM, error) {
-	// The first VMs load under startTimeout, which stops a bundle that never ends. Once they have
-	// loaded, the bundle ends, and a VM that replaces one has no limit: on a machine short of CPU
-	// its load can take longer, and a limit would throw that work away on every try and leave the
-	// pool without the VM until the machine eases. Close interrupts it instead.
-	limit, stop := startTimeout, (<-chan struct{})(nil)
-	if p.started {
-		limit, stop = 0, p.done
-	}
+	limit, stop := loadLimits(p)
 	select {
 	case <-stop:
 		// A VM loaded now would only be closed.
@@ -690,6 +683,23 @@ func openVM(p *Pool) (*pooledVM, error) {
 	size := vm.MemorySize()
 	p.held.Add(int64(size))
 	return &pooledVM{VM: vm, live: size, baseline: size, threshold: vm.GCThreshold()}, nil
+}
+
+// loadLimits returns how long a VM of p may take to load, 0 for no limit, and what interrupts the
+// load. The first VMs of a bundle load under startTimeout, which stops a bundle that never ends.
+// Once they have loaded, the bundle ends, and a VM that replaces one has no limit: on a machine
+// short of CPU its load can take longer, and a limit would throw that work away on every try and
+// leave the pool without the VM until the machine eases. Close interrupts it instead. The modules
+// of a dev VM change with every edit, so that each load may never end: every dev load has the
+// limit, and Close interrupts it, also the first, which may wait for the dev server.
+func loadLimits(p *Pool) (time.Duration, <-chan struct{}) {
+	switch {
+	case p.devServer != nil:
+		return startTimeout, p.done
+	case p.started:
+		return 0, p.done
+	}
+	return startTimeout, nil
 }
 
 // load loads a VM for refill and replaceGrown, which retry a Go panic, from the engine, as they

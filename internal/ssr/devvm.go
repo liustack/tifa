@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,9 +86,10 @@ type devServer struct {
 	script  string
 	modules *devSources
 
-	mu     sync.Mutex
+	mu sync.Mutex
+	// latest is the last update Pool.Update could bring a VM to, which renders bring their VMs to.
 	latest DevUpdate
-	// since is the generation the epoch last changed at: a VM loaded before it is replaced.
+	// since is the generation the epoch of latest changed at: a VM loaded before it is replaced.
 	since int
 	// changed holds the changed modules of the last devHistory updates, by generation.
 	changed map[int][]string
@@ -117,26 +119,33 @@ func NewDevPool(runner DevRunner, u DevUpdate, cfg config.SSR) (*Pool, error) {
 
 // Update tells the dev pool of a new bundle step: each VM brings its modules up to date before
 // its next render.
+//
+// An idle VM brings its modules up to date now: an error of the code a module runs as it is
+// imported fails the update, as one of an SSR bundle fails NewPool, and the next render finds the
+// VM ready. After a failed update the renders keep the modules of the update before, as the front
+// end served keeps its build, so the render memo never holds the HTML of new modules under the key
+// of the old build. The next update brings the VMs past both.
 func (p *Pool) Update(u DevUpdate) error {
 	if p.devServer == nil {
 		return errors.New("ssr: Update of a pool that loads an SSR bundle")
 	}
-	p.devServer.update(u)
-	// An idle VM brings its modules up to date now: an error of the code a module runs as it is
-	// imported fails the update, as one of an SSR bundle fails NewPool, and the next render finds
-	// the VM ready.
+	p.devServer.record(u)
 	p.mu.Lock()
 	n := len(p.idle)
 	if n == 0 {
 		p.mu.Unlock()
+		p.devServer.commit(u)
 		return nil
 	}
 	vm := p.idle[n-1]
 	p.idle[n-1] = nil
 	p.idle = p.idle[:n-1]
 	p.mu.Unlock()
-	vm, err := p.refresh(vm)
+	vm, err := p.refreshTo(vm, u)
 	p.putIdle(vm)
+	if err == nil {
+		p.devServer.commit(u)
+	}
 	return err
 }
 
@@ -213,35 +222,58 @@ func (ds *devServer) ask(ctx context.Context, method, target string, body []byte
 	return text, res.Header.Get("X-Tifa-Epoch"), nil
 }
 
-// update keeps u, see Pool.Update.
+// update records u and makes it the latest.
 func (ds *devServer) update(u DevUpdate) {
+	ds.record(u)
+	ds.commit(u)
+}
+
+// record keeps the modules u changed, see Pool.Update.
+func (ds *devServer) record(u DevUpdate) {
+	ds.mu.Lock()
+	defer ds.mu.Unlock()
+	ds.changed[u.Generation] = u.Changed
+	delete(ds.changed, u.Generation-devHistory)
+}
+
+// commit makes u, recorded, the update renders bring their VMs to.
+func (ds *devServer) commit(u DevUpdate) {
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
 	if u.Epoch != ds.latest.Epoch {
 		ds.since = u.Generation
 	}
-	ds.changed[u.Generation] = u.Changed
-	delete(ds.changed, u.Generation-devHistory)
 	ds.latest = u
 }
 
-// plan says what vm needs before it renders: nothing, to drop the modules of changed and import
-// the entry again, or, with fresh, to be replaced.
-func (ds *devServer) plan(link *devLink) (u DevUpdate, changed []string, fresh bool) {
+// current returns the latest update.
+func (ds *devServer) current() DevUpdate {
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
-	u = ds.latest
-	if link.mixed || link.generation < ds.since {
-		return u, nil, true
+	return ds.latest
+}
+
+// plan says what vm needs to have the modules of u, recorded: nothing, to drop the modules of
+// changed and import the entry again, or, with fresh, to be replaced.
+func (ds *devServer) plan(link *devLink, u DevUpdate) (changed []string, fresh bool) {
+	ds.mu.Lock()
+	defer ds.mu.Unlock()
+	since := ds.since
+	if u.Epoch != ds.latest.Epoch {
+		since = u.Generation
 	}
+	if link.mixed || link.generation < since {
+		return nil, true
+	}
+	changed = slices.Clone(link.pending)
 	for g := link.generation + 1; g <= u.Generation; g++ {
 		ids, ok := ds.changed[g]
 		if !ok {
-			return u, nil, true
+			return nil, true
 		}
 		changed = append(changed, ids...)
 	}
-	return u, changed, false
+	return changed, false
 }
 
 // load loads a dev VM: the globals every VM has, the module runner, then the server entry. Its
@@ -270,33 +302,51 @@ func (ds *devServer) load(p *Pool, limit time.Duration, stop <-chan struct{}) (*
 	}, p.memory, p.stack, p.timeout, true, limit, stop)
 }
 
-// refresh brings the modules of vm up to date before a render, and returns the VM to render in
-// and give back to the pool: vm, or a fresh VM loaded in its place after vm was closed. An error
-// is what the render fails with, and the VM it returns stays behind: the next render tries again,
-// with the changes made meanwhile, so a broken module fails each render until it is fixed.
+// refresh brings the modules of vm up to date before a render, see refreshTo.
 func (p *Pool) refresh(vm *pooledVM) (*pooledVM, error) {
-	link := vm.link
-	u, changed, fresh := p.devServer.plan(link)
+	return p.refreshTo(vm, p.devServer.current())
+}
+
+// refreshTo brings the modules of vm to those of u, and returns the VM to render in and give back
+// to the pool: vm, or a fresh VM loaded in its place after vm was closed. An error is what the
+// render fails with, and the VM it returns stays behind with the modules it could not update kept
+// as pending: the next refresh tries again, with the changes made meanwhile, so a broken module
+// fails each render until it is fixed. A Go panic retires the VM it held, so the pool keeps its
+// size, and goes on up.
+func (p *Pool) refreshTo(vm *pooledVM, u DevUpdate) (*pooledVM, error) {
+	held, done := vm, false
+	defer func() {
+		if !done {
+			p.retire(held)
+		}
+	}()
+	changed, fresh := p.devServer.plan(vm.link, u)
 	if fresh {
 		next, err := loadVM(p)
 		if err != nil {
+			done = true
 			return vm, p.sources.explain(err, true)
 		}
+		held = next
 		p.closeVM(vm)
-		return next, nil
-	}
-	if link.generation < u.Generation {
-		if err := link.update(vm.VM, changed); err != nil {
+		// The fresh VM has the modules the dev server has now, those of u or newer.
+		vm, next.link.generation = next, max(next.link.generation, u.Generation)
+	} else if len(changed) > 0 || vm.link.generation < u.Generation {
+		if err := vm.link.update(vm.VM, changed); err != nil {
+			vm.link.pending = changed
+			done = true
 			return vm, p.sources.explain(err, true)
 		}
-		link.generation = u.Generation
+		vm.link.generation, vm.link.pending = u.Generation, nil
 	}
-	if link.assets != u.Assets {
+	if vm.link.assets != u.Assets {
 		if err := vm.setAssets(u.Assets); err != nil {
+			done = true
 			return vm, err
 		}
-		link.assets = u.Assets
+		vm.link.assets = u.Assets
 	}
+	done = true
 	return vm, nil
 }
 
@@ -322,9 +372,11 @@ type devLink struct {
 	epoch string
 	mixed bool
 	// generation is the update the modules of the VM are from, and assets the __TIFA_ASSETS__ it
-	// has.
+	// has. pending are the modules an update failed to bring up to date, which the next one drops
+	// too.
 	generation int
 	assets     string
+	pending    []string
 }
 
 type devReply struct {
@@ -603,8 +655,13 @@ type devSources struct {
 	modules map[string]*sources
 }
 
-// modulePlace matches a place in a module in a beastjs stack trace: its name, line and column.
-var modulePlace = regexp.MustCompile(`([^\s()]+):(\d+):(\d+)`)
+// modulePlace matches a frame of a beastjs stack trace, "at name (module:line:column)", one a line:
+// the place is all that is between the parentheses, so a module whose path has a space or a
+// parenthesis is matched whole. placeParts splits a place into the module, its line and column.
+var (
+	modulePlace = regexp.MustCompile(`(?m)\((.+:\d+:\d+)\)\r?$`)
+	placeParts  = regexp.MustCompile(`^(.+):(\d+):(\d+)$`)
+)
 
 func (d *devSources) set(name, code string, sourceMap []byte) {
 	d.mu.Lock()
@@ -612,9 +669,9 @@ func (d *devSources) set(name, code string, sourceMap []byte) {
 	d.modules[name] = &sources{code: code, raw: sourceMap}
 }
 
-// source returns the file, line and column, from 0, of a match of modulePlace.
+// source returns the file, line and column, from 0, of a place modulePlace matched.
 func (d *devSources) source(place string) (string, int, int, bool) {
-	m := modulePlace.FindStringSubmatch(place)
+	m := placeParts.FindStringSubmatch(place)
 	if m == nil {
 		return "", 0, 0, false
 	}
@@ -663,20 +720,27 @@ func (d *devSources) explain(err error, _ bool) error {
 }
 
 func (d *devSources) rename(stack string) string {
-	return modulePlace.ReplaceAllStringFunc(stack, d.name)
+	var b strings.Builder
+	last := 0
+	for _, m := range modulePlace.FindAllStringSubmatchIndex(stack, -1) {
+		b.WriteString(stack[last:m[2]])
+		b.WriteString(d.name(stack[m[2]:m[3]]))
+		last = m[3]
+	}
+	return b.String() + stack[last:]
 }
 
 func (d *devSources) first(frame string) (string, bool) {
-	place := modulePlace.FindString(frame)
-	if place == "" {
+	m := modulePlace.FindStringSubmatch(frame)
+	if m == nil {
 		return "", false
 	}
-	return d.name(place), true
+	return d.name(m[1]), true
 }
 
 func (d *devSources) appPlace(stack string) (string, bool) {
-	for _, place := range modulePlace.FindAllString(stack, maxFrames) {
-		file, line, column, ok := d.source(place)
+	for _, m := range modulePlace.FindAllStringSubmatch(stack, maxFrames) {
+		file, line, column, ok := d.source(m[1])
 		if !ok || frameworkFile(file) {
 			continue
 		}
