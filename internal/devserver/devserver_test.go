@@ -53,6 +53,8 @@ type buildPipeline struct {
 	hasContent  bool
 	// loaded records the number of Contents at each ContentLoaded.
 	loaded []int
+	// stop, when set, is what Analyze returns, wrapped as a step does.
+	stop *Stop
 }
 
 func (p *buildPipeline) step(name string) error {
@@ -102,7 +104,12 @@ func (p *buildPipeline) setFail(name string) {
 func (p *buildPipeline) Analyze(context.Context) (string, error) {
 	p.mu.Lock()
 	manifest := cmp.Or(p.manifest, "routes")
+	stop := p.stop
 	p.mu.Unlock()
+	if stop != nil {
+		p.step("Analyze")
+		return "", fmt.Errorf("the check before the analysis: %w", stop)
+	}
 	return manifest, p.step("Analyze")
 }
 func (p *buildPipeline) Generate(context.Context) error { return p.step("Generate") }
@@ -158,6 +165,10 @@ type devRun struct {
 	// stop cancels Run and returns what it returned, or an error when it did not return within
 	// 10s. Later calls return the same.
 	stop func() error
+	// ended is closed once Run returned.
+	ended chan struct{}
+	// allowed is an error Run may return without failing the test.
+	allowed error
 }
 
 // startDev runs Run on a small app with the fake pipeline and the fake app until the test ends.
@@ -203,27 +214,32 @@ func startDevWith(t *testing.T, failFirst string, options func(*Options), setup 
 		options(&o)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- Run(ctx, ln, o) }()
+	ended := make(chan struct{})
+	var result error
+	go func() {
+		result = Run(ctx, ln, o)
+		close(ended)
+	}()
 	var once sync.Once
 	var runErr error
 	stop := func() error {
 		once.Do(func() {
 			cancel()
 			select {
-			case runErr = <-done:
+			case <-ended:
+				runErr = result
 			case <-time.After(10 * time.Second):
 				runErr = errors.New("Run did not return within 10s after cancel")
 			}
 		})
 		return runErr
 	}
+	d := &devRun{dir: dir, url: "http://" + ln.Addr().String(), p: p, out: out, outside: outside, stop: stop, ended: ended}
 	t.Cleanup(func() {
-		if err := stop(); err != nil {
+		if err := stop(); err != nil && (d.allowed == nil || !errors.Is(err, d.allowed)) {
 			t.Errorf("Run: %v", err)
 		}
 	})
-	d := &devRun{dir: dir, url: "http://" + ln.Addr().String(), p: p, out: out, outside: outside, stop: stop}
 	d.events = connectEvents(t, d.url+eventsPath)
 	return d
 }
@@ -760,6 +776,33 @@ func TestRunRecoversFromAFailedFirstBuild(t *testing.T) {
 	writeFile(t, d.dir, "app/store.go", "package app // fixed")
 	d.waitVersionAfter(t, "")
 	expectPage(t, d.url+"/", "build 1")
+}
+
+// A step that returns a *Stop ends Run instead of showing the error in the page: the app shuts
+// down and Run returns the *Stop, for tifa dev to act on.
+func TestRunEndsOnAStop(t *testing.T) {
+	d := startDev(t, "")
+	d.waitVersionAfter(t, "")
+	stop := &Stop{Err: errors.New("Tifa changed from v0.1.0 to v0.2.0 while tifa dev ran")}
+	d.allowed = stop
+	d.p.mu.Lock()
+	d.p.stop = stop
+	d.p.mu.Unlock()
+	writeFile(t, d.dir, "app/store.go", "package app // edited")
+	select {
+	case <-d.ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not end after a step returned a *Stop")
+	}
+	if err := d.stop(); !errors.Is(err, stop) {
+		t.Fatalf("Run returned %v, want the *Stop", err)
+	}
+	if !strings.Contains(d.out.String(), "shutdown done") {
+		t.Fatalf("the app did not shut down cleanly, output %q", d.out.String())
+	}
+	if strings.Contains(d.out.String(), "build failed") {
+		t.Fatalf("the *Stop was shown as a failed build:\n%s", d.out.String())
+	}
 }
 
 // The overlay and the page say why the app did not start, as the app wrote it to stderr.
