@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/liustack/tifa/internal/config"
 	"github.com/liustack/tifa/internal/ssr"
@@ -236,8 +237,20 @@ func TestDevRunnerPreloadsOnlyWhatStillHolds(t *testing.T) {
 	if got, want := render(t, restarted), "<p>label two</p>"; !strings.HasPrefix(got, want) {
 		t.Fatalf("a VM that loaded after the change renders %q, want %q", got, want)
 	}
-	if !hasValue() {
-		t.Error("the new module is not kept for the next VM")
+	// The test gives Build the changed file itself, so Vite's own watcher can see the write later, on
+	// macOS above all, and drop the transform once more, and the answer with it. The next VM that loads
+	// fetches the module again, and its answer is kept.
+	for deadline := time.Now().Add(5 * time.Second); !hasValue(); {
+		if time.Now().After(deadline) {
+			t.Fatalf("the new module is not kept for the next VM: %q", preloaded(t, runner))
+		}
+		time.Sleep(100 * time.Millisecond)
+		again, err := ssr.NewDevPool(runner, update, config.Default().SSR)
+		if err != nil {
+			t.Fatal(err)
+		}
+		render(t, again)
+		again.Close()
 	}
 }
 
