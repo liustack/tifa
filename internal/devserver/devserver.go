@@ -78,7 +78,7 @@ var firstBuildWait = 2 * time.Second
 // go to the application, a file change rebuilds it and restarts it or reloads its SSR bundle. A failed build leaves the
 // running application alone and shows the error in the browser. When ctx is done Run stops the
 // application and returns. Errors from builds are reported to the browser, Run only returns
-// errors that stop tifa dev itself, such as the file watcher failing.
+// errors that stop tifa dev itself, such as the file watcher failing, or the *Stop of a step.
 func Run(ctx context.Context, ln net.Listener, o Options) error {
 	defer ln.Close()
 	if !supported {
@@ -129,6 +129,10 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 	// Done once Run stops, for whatever reason: page requests stop waiting for rebuilds then.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	d.end = func(s *Stop) {
+		d.stopped = s
+		cancel()
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("GET "+eventsPath, d.hub)
@@ -297,7 +301,14 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 	if serveErr := <-served; !errors.Is(serveErr, http.ErrServerClosed) {
 		err = errors.Join(err, serveErr)
 	}
-	return errors.Join(<-watched, err)
+	err = errors.Join(<-watched, err)
+	if d.stopped != nil && err == nil {
+		return d.stopped // as is, not wrapped by errors.Join
+	}
+	if d.stopped != nil {
+		return errors.Join(d.stopped, err)
+	}
+	return err
 }
 
 // Outside brings Run the files outside its Dir that changed. Vite's dev server watches them, as
@@ -393,6 +404,10 @@ type dev struct {
 	building chan struct{}
 	// started counts the rebuilds started, the first build included.
 	started int
+	// end ends Run with a *Stop that a step returned, and stopped keeps it for Run to return. Both
+	// are used on the goroutine of the rebuilds only.
+	end     func(*Stop)
+	stopped *Stop
 }
 
 // publicDir returns the public folder, empty before the first analysis or when there is none.
@@ -546,6 +561,11 @@ func (d *dev) rebuild(ctx context.Context, s steps, began func()) {
 	d.forgetErrors(ctx)
 	ran, err := d.b.build(ctx, s, holdPages)
 	if err != nil {
+		var stop *Stop
+		if errors.As(err, &stop) {
+			d.end(stop)
+			return
+		}
 		if ctx.Err() == nil {
 			d.fail("Build failed", err)
 		}

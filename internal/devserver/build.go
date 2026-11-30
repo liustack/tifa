@@ -12,7 +12,8 @@ import (
 
 // Pipeline is the build work tifa dev drives. The tifa CLI implements it with static analysis,
 // code generation, Vite and go build. Each method works on the whole application. A returned
-// error is shown to the developer as is, in the terminal and in the browser overlay.
+// error is shown to the developer as is, in the terminal and in the browser overlay, unless it
+// wraps a *Stop.
 type Pipeline interface {
 	// Analyze runs static analysis and returns a fingerprint of the route manifest:
 	// the same routes give the same fingerprint, any change to the manifest gives a new one.
@@ -75,6 +76,14 @@ type Pipeline interface {
 	// from any goroutine, also while a step runs.
 	Warnings() []string
 }
+
+// Stop is the error of a Pipeline step that ends Run instead of showing in the page: what the step
+// found makes every later build wrong, such as a tifa dev that no longer is the Tifa the app builds
+// with. Run stops the app as it does when its context is done, and returns the *Stop.
+type Stop struct{ Err error }
+
+func (s *Stop) Error() string { return s.Err.Error() }
+func (s *Stop) Unwrap() error { return s.Err }
 
 type op int
 
