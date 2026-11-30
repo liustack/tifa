@@ -219,3 +219,31 @@ func TestDevRunnerTakesAnUpgradedPackage(t *testing.T) {
 		t.Fatalf("render after the upgrade gives %q, want %q", got, want)
 	}
 }
+
+// A read of import.meta.env.VITE_* is one warning of tifa dev, which Warnings lists, and Vite's dev
+// server does not print it again as its ssr environment ends, as it does when it restarts.
+func TestDevRunnerWarnsOnceOfAViteEnvRead(t *testing.T) {
+	root := runnerApp(t)
+	writeTree(t, root, map[string]string{"app/page/value.ts": "export const value = import.meta.env.VITE_SHOP_KEY\n"})
+	output := &slowOutput{}
+	d, err := NewDev(root, freePort(t), output, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	runnerBuild(t, d, root)
+	warned := func(when string) {
+		t.Helper()
+		if got := d.Warnings(); len(got) != 1 || !strings.Contains(got[0], "import.meta.env.VITE_SHOP_KEY is fixed when the build runs") {
+			t.Fatalf("%s: Warnings %q", when, got)
+		}
+	}
+	warned("first build")
+	// A package.json that appears restarts the dev server.
+	writeTree(t, root, map[string]string{"package.json": `{"name": "app", "private": true, "type": "module"}` + "\n"})
+	runnerBuild(t, d, root, "package.json")
+	warned("after the restart")
+	if out := output.String(); strings.Contains(out, "VITE_SHOP_KEY") {
+		t.Fatalf("Vite printed the warning too:\n%s", out)
+	}
+}

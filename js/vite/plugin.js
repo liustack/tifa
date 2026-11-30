@@ -3164,9 +3164,11 @@ for (const name of ['renderToString', 'renderToStaticMarkup']) {
     },
     buildEnd() {
       // One warning for the build, with every name, at the first read of them in the order of the
-      // files (the modules are transformed in no fixed order).
+      // files (the modules are transformed in no fixed order). Under tifa dev with the module runner
+      // the ssr environment of the dev server ends here as it restarts: tifa dev has the warning from
+      // devWarnings already.
       const env = viteEnvWarning([...viteEnvFound.values()].flat())
-      if (env) this.warn(env)
+      if (env && this.environment.mode !== 'dev') this.warn(env)
       // React writes the key of the state of useActionState with a server action from the key path
       // of the component, see dropKeyPathNames.
       if (namesDropped && serverActions.size > 0) {
