@@ -168,7 +168,7 @@ The full table of changes and steps is in [What each change triggers](../build-a
 
 ## The VM pool
 
-`ssr.NewPool` loads up to 4 VMs before the program listens, and the pool loads more, one at a time, while every VM is busy and renders wait, up to `ssr.vms`. Loaded VMs stay. A VM renders one page at a time.
+`ssr.NewPool` loads up to 4 VMs before the program listens (1 under `tifa dev`), and the pool loads more, one at a time, while every VM is busy and renders wait, up to `ssr.vms`. Loaded VMs stay. A VM renders one page at a time.
 
 ```mermaid
 stateDiagram-v2
