@@ -543,6 +543,8 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Instead.** The app implements `Get`, `Put` and `Delete` and sets the store in `OnStart`: [Where to store sessions](../pages-and-data/sessions.md#where-to-store-sessions). Signing in is a guide: [Sign in and sign out](../guides/sign-in.md).
 
+**Also turned down (2026-11-30).** Sign-in code in the app `tifa new` writes (a users table, password hashing, sign-up, sign-in and sign-out, as the authentication generator of Rails 8 and `phx.gen.auth` do), and a separate generator command for it. Signing in stays the guide, [docs/guides/sign-in.md](../guides/sign-in.md).
+
 ### A CSRF token
 
 **Turned down (2026-11-02).** A token in every form.
