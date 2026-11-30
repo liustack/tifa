@@ -1173,6 +1173,87 @@ async function crawl(env) {
   return { ids, modules: [...modules].sort(), stylesheets, plainStyles: plain }
 }
 
+// mapMarker starts the comment with the source map that Vite ends the code of a module with, inline.
+const mapMarker = '\n//# sourceMappingURL=data:application/json;'
+
+// maps holds the source map of each module a fetchModule answered with, by module ID: the one of the
+// last answer, with the number of that answer (rev). The answers carry the number and not the map:
+// the map is megabytes of base64 that the VM never reads, so the app's Go side asks for it when it
+// names a place of the module in the sources (GET /sourcemap).
+const maps = new Map()
+let mapRevs = 0
+
+// moduleAnswer makes the answer of a fetchModule: json, the Buffer of {"result": ...} with the code
+// cut off the source map that Vite ended it with, inline. id and rev name the map, which maps keeps,
+// and rev is 0 for a module without one.
+function moduleAnswer(result) {
+  const code = result?.code
+  const at = typeof code === 'string' ? code.lastIndexOf(mapMarker) : -1
+  const base64 = at < 0 ? -1 : code.indexOf('base64,', at)
+  const moduleId = typeof result?.id === 'string' ? result.id : null
+  if (base64 < 0 || moduleId === null) return { json: Buffer.from(JSON.stringify({ result })), id: '', rev: 0, moduleId, external: result?.externalize !== undefined }
+  const rev = ++mapRevs
+  maps.set(moduleId, { rev, map: code.slice(base64 + 'base64,'.length).trim() })
+  return { json: Buffer.from(JSON.stringify({ result: { ...result, code: code.slice(0, at) } })), id: moduleId, rev, moduleId, external: false }
+}
+
+// answered holds the answers to the fetchModule requests of the dev VMs, by the JSON of the
+// request, and answeredEpoch the epoch they are from. A VM that loads takes them in one request
+// (preloadFrame) in place of asking for each module, as the app restarts after an edit of Go code,
+// when no module changed. Each answer keeps the transform of its module that it came from (ref), and
+// it is given only while the module still has that one: a module that changed since, whoever
+// dropped its transform (see transformed), is asked for again.
+const answered = new Map()
+let answeredEpoch = ''
+
+// rememberAnswer keeps answer for the next VM. The requests a VM answers from its own modules
+// (cached) are not kept.
+function rememberAnswer(env, data, answer) {
+  if (data[2]?.cached) return
+  const current = epoch()
+  if (answeredEpoch !== current) {
+    answered.clear()
+    answeredEpoch = current
+  }
+  let ref = null
+  if (answer.moduleId !== null) {
+    ref = env.moduleGraph.getModuleById(answer.moduleId)?.transformResult ?? null
+    if (ref === null) return
+  } else if (!answer.external) {
+    return
+  }
+  answered.set(JSON.stringify(data), { ...answer, ref })
+}
+
+// preloadFrame returns what the VM that loads can take: the answers that still hold, as
+// [4 bytes: length, then the bytes] of the request, the JSON, the module ID and the number of its
+// source map, one entry after the other.
+function preloadFrame(env) {
+  const current = epoch()
+  if (answeredEpoch !== current) {
+    answered.clear()
+    answeredEpoch = current
+  }
+  const parts = []
+  const part = (value) => {
+    const bytes = Buffer.from(value)
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(bytes.length)
+    parts.push(length, bytes)
+  }
+  for (const [key, entry] of answered) {
+    if (entry.ref !== null && env.moduleGraph.getModuleById(entry.moduleId)?.transformResult !== entry.ref) {
+      answered.delete(key)
+      continue
+    }
+    part(key)
+    part(entry.json)
+    part(entry.id)
+    part(String(entry.rev))
+  }
+  return Buffer.concat(parts)
+}
+
 // runnerEndpoint starts the HTTP server the dev VMs of the app reach Vite's dev server through,
 // on 127.0.0.1 and a free port, and returns its address, its token and close. A request without
 // the token, which only tifa dev and its app have, gets 403. It outlives restarts of the dev server
@@ -1181,6 +1262,10 @@ async function crawl(env) {
 //	POST /invoke {name, data}   what the module runner asks the server: fetchModule with its
 //	                            arguments, or getBuiltins. The answer is {result} or {error},
 //	                            which the runner's transport hands on
+//	GET /preload                the answers to the fetchModule requests that still hold, for a VM that
+//	                            loads to take at once, see preloadFrame
+//	GET /sourcemap?id=&rev=     the source map of a module in base64: the one an answer named with its
+//	                            rev, 404 when the module was fetched again since
 //	GET /boot                   {runner, runnerFile, root}: the source of the module runner of
 //	                            the app's Vite (vite/module-runner), its path, and the root with
 //	                            forward slashes, which the ids of modules start with
@@ -1195,6 +1280,17 @@ async function runnerEndpoint() {
     res.writeHead(status, { 'content-type': 'application/json', 'x-tifa-epoch': server ? epoch() : '' })
     res.end(JSON.stringify(value))
   }
+  // replyModule sends the answer of a fetchModule, see moduleAnswer. The headers name the source map
+  // of the module, which the app's Go side asks for (GET /sourcemap) when it names a place in it.
+  const replyModule = (res, answer) => {
+    const headers = { 'content-type': 'application/json', 'content-length': answer.json.length, 'x-tifa-epoch': epoch() }
+    if (answer.rev !== 0) {
+      headers['x-tifa-module-id'] = encodeURIComponent(answer.id)
+      headers['x-tifa-map-rev'] = String(answer.rev)
+    }
+    res.writeHead(200, headers)
+    res.end(answer.json)
+  }
   const http_ = http.createServer(async (req, res) => {
     if (!authorized(req)) return reply(res, 403, { error: { message: 'tifa dev: wrong token' } })
     try {
@@ -1206,6 +1302,22 @@ async function runnerEndpoint() {
           root: vite.normalizePath(root),
         })
       }
+      if (req.method === 'GET' && req.url === '/preload') {
+        const frame = await afterRestarts(async () => {
+          if (!server) throw new Error("Vite's dev server is not running")
+          return preloadFrame(server.environments.ssr)
+        })
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': frame.length, 'x-tifa-epoch': epoch() })
+        return res.end(frame)
+      }
+      if (req.method === 'GET' && req.url.startsWith('/sourcemap?')) {
+        const query = new URL(req.url, 'http://localhost').searchParams
+        const kept = maps.get(query.get('id'))
+        // A module fetched again since has another map: the one of the code the VM has is gone.
+        if (kept?.rev !== Number(query.get('rev'))) return reply(res, 404, { error: { message: 'tifa dev: no such source map' } })
+        res.writeHead(200, { 'content-type': 'text/plain', 'content-length': Buffer.byteLength(kept.map) })
+        return res.end(kept.map)
+      }
       if (req.method !== 'POST' || req.url !== '/invoke') return reply(res, 404, { error: { message: `tifa dev: no ${req.method} ${req.url}` } })
       let body = ''
       req.setEncoding('utf8')
@@ -1215,14 +1327,18 @@ async function runnerEndpoint() {
         if (!server) throw new Error("Vite's dev server is not running")
         const env = server.environments.ssr
         switch (name) {
-          case 'fetchModule':
-            return env.fetchModule(...data)
+          case 'fetchModule': {
+            const answer = moduleAnswer(await env.fetchModule(...data))
+            rememberAnswer(env, data, answer)
+            return answer
+          }
           case 'getBuiltins':
             return env.config.resolve.builtins.map((b) => (typeof b === 'string' ? { type: 'string', value: b } : { type: 'RegExp', source: b.source, flags: b.flags }))
           default:
             throw new Error(`tifa dev: the module runner asked for ${name}, which tifa does not know`)
         }
       })
+      if (name === 'fetchModule') return replyModule(res, result)
       reply(res, 200, { result })
     } catch (err) {
       reply(res, 200, { error: { name: err?.name ?? 'Error', message: message(err), stack: err?.stack } })
