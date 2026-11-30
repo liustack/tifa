@@ -133,9 +133,7 @@ func (n *Node) start() error {
 	cmd.Dir = dir
 	// Vite and @vitejs/plugin-react pick the React build and the JSX transform by NODE_ENV, so
 	// tifa sets it rather than take it from the shell.
-	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, "NODE_ENV=")
-	}), "NODE_ENV="+n.mode)
+	cmd.Env = nodeEnv(os.Environ(), n.mode)
 	cmd.Env = append(cmd.Env, ch.env()...)
 	cmd.Stdout, cmd.Stderr = n.output, n.output
 	// A process Node starts may keep stdout and stderr open after Node exits.
@@ -448,4 +446,22 @@ func (n *Node) Foreign(files []string) (map[string]*foreign.Facts, error) {
 		}
 	}
 	return out, nil
+}
+
+// nodeEnv returns environ for the Node process, with NODE_ENV set to mode and the memory of
+// Rolldown given back at once.
+//
+// MIMALLOC_PURGE_DELAY is the setting of mimalloc, the allocator of Rolldown (the bundler of Vite
+// 8). By default mimalloc returns freed memory to the system 4 seconds late and only when the
+// program allocates again, so after an SSR build Node holds about 1 GB for nothing. If Rolldown
+// changes its allocator this setting silently does nothing. A value the user set stays.
+func nodeEnv(environ []string, mode string) []string {
+	env := slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
+		return strings.HasPrefix(kv, "NODE_ENV=")
+	})
+	env = append(env, "NODE_ENV="+mode)
+	if !slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "MIMALLOC_PURGE_DELAY=") }) {
+		env = append(env, "MIMALLOC_PURGE_DELAY=0")
+	}
+	return env
 }

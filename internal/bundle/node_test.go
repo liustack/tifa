@@ -387,3 +387,29 @@ func TestForeignIdiomsInTypeScriptAreFoundAndLookAlikesAreNot(t *testing.T) {
 		t.Errorf("tsclean has findings: %q", got)
 	}
 }
+
+// Rolldown gives back freed memory only on its next allocation and 4 seconds late, so Node holds
+// about 1 GB after an SSR build. The Node process runs with MIMALLOC_PURGE_DELAY=0, unless the
+// shell sets it.
+func TestNodeEnvPurgesAllocatorMemoryAtOnce(t *testing.T) {
+	get := func(env []string, key string) []string {
+		var found []string
+		for _, kv := range env {
+			if strings.HasPrefix(kv, key+"=") {
+				found = append(found, kv)
+			}
+		}
+		return found
+	}
+	env := nodeEnv([]string{"PATH=/bin", "NODE_ENV=development"}, "production")
+	if got := get(env, "MIMALLOC_PURGE_DELAY"); !slices.Equal(got, []string{"MIMALLOC_PURGE_DELAY=0"}) {
+		t.Errorf("MIMALLOC_PURGE_DELAY = %q, want 0", got)
+	}
+	if got := get(env, "NODE_ENV"); !slices.Equal(got, []string{"NODE_ENV=production"}) {
+		t.Errorf("NODE_ENV = %q, want production", got)
+	}
+	env = nodeEnv([]string{"MIMALLOC_PURGE_DELAY=500"}, "development")
+	if got := get(env, "MIMALLOC_PURGE_DELAY"); !slices.Equal(got, []string{"MIMALLOC_PURGE_DELAY=500"}) {
+		t.Errorf("a value of the shell is kept: MIMALLOC_PURGE_DELAY = %q", got)
+	}
+}

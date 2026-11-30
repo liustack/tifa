@@ -432,9 +432,9 @@ func TestDevPrintsAllTheSSRWorkerPrinted(t *testing.T) {
 }
 
 // A thread that builds the SSR bundle again and again keeps memory of every build, so tifa dev
-// builds it on a new worker thread after ssrWorkerBuilds (10) builds, in js/vite/driver.mjs. The
+// builds every bundle on a new worker thread (replaceSSRWorker in js/vite/driver.mjs). The
 // builds go on as before, also when a plugin keeps the old thread alive, which is then stopped.
-func TestDevBuildsOnANewWorkerAfterTenBuilds(t *testing.T) {
+func TestDevBuildsOnANewWorkerEveryBuild(t *testing.T) {
 	shortCloseTimeout(t)
 	root := devApp(t)
 	threads := filepath.Join(root, "threads.txt")
@@ -451,7 +451,7 @@ func TestDevBuildsOnANewWorkerAfterTenBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	for i := 1; i <= 12; i++ {
+	for i := 1; i <= 4; i++ {
 		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
 			t.Fatalf("build %d: %v", i, err)
 		}
@@ -461,16 +461,13 @@ func TestDevBuildsOnANewWorkerAfterTenBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := strings.Fields(string(text))
-	if len(ids) != 12 {
-		t.Fatalf("%d SSR builds ran on a worker, want 12: %v", len(ids), ids)
+	if len(ids) != 4 {
+		t.Fatalf("%d SSR builds ran on a worker, want 4: %v", len(ids), ids)
 	}
-	for i, id := range ids {
-		if want := ids[i/10*10]; id != want {
-			t.Errorf("build %d ran on thread %s, want %s: %v", i+1, id, want, ids)
+	for i := 1; i < len(ids); i++ {
+		if ids[i] == ids[i-1] {
+			t.Errorf("builds %d and %d ran on the same thread %s: %v", i, i+1, ids[i], ids)
 		}
-	}
-	if ids[9] == ids[10] {
-		t.Errorf("builds 10 and 11 ran on the same thread %s", ids[10])
 	}
 }
 

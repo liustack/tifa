@@ -7,6 +7,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 ### Changed
 
 - Server rendering runs on beastjs v0.33.8. The pages and their HTML are the same. A call into a VM from a second goroutine at the same time now panics where it was undefined, and Tifa never does that. Compiling the bundle and loading and rendering keep the memory limits and time limits Tifa already set (`ssr.vm_memory`, `ssr.timeout`), and the new defaults of beastjs (128 MiB and 10 s for a VM that sets none) do not reach them.
+- `tifa dev` uses about half the memory in its Node process. On the example shop, after 20 rebuilds the process tree held 730 MB where it held 1432 MB, and its peak fell from 2663 MB to 1797 MB. Each SSR build now runs in a new worker thread, and the Node process gives memory back at once (`MIMALLOC_PURGE_DELAY=0`, unless you set it). Rebuilds take as long as before.
 
 ### Fixed
 
