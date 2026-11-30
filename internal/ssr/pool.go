@@ -253,7 +253,14 @@ func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, 
 	if p.bytecode, err = Compile(source, p.memory, startTimeout); err != nil {
 		return nil, fmt.Errorf("ssr: compile bundle: %w", p.sources.explain(err, true))
 	}
-	if err := p.prewarm(min(cfg.VMs, startVMs)); err != nil {
+	start := min(cfg.VMs, startVMs)
+	if dev {
+		// tifa dev starts the app again after each edit of its Go code, and each VM takes about
+		// 20 ms of the restart. A page edit renders one page at a time, and a render that finds no
+		// idle VM loads one (see grow), as the dev pool of the module runner does.
+		start = 1
+	}
+	if err := p.prewarm(start); err != nil {
 		return nil, errors.Join(fmt.Errorf("ssr: prewarm VM: %w", err), p.Close())
 	}
 	return p, nil

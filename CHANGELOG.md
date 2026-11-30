@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- `tifa dev` loads one VM, not four, before the app answers after a change of Go code, and loads the next ones as renders need them. On the example shop on an M4 Mac the restart from the end of `go build` to the first answer takes 0.47 s where it took 0.57 s. Pages render the same.
+
 ## [0.9.4] - 2026-11-30
 
 ## [0.9.3] - 2026-11-30
