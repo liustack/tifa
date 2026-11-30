@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
 ### Changed
 
 - The hooks and the front-end setup code moved into `app/`: `app/hooks.go`, in package `app`, and `app/setup.ts`. The root package is now the bottom layer: options, content collections and the clients the whole app shares, and it imports nothing of `app/`. `app/hooks.go` may import every domain, so `OnStart` registers what a domain offers, such as `jobs.Handle("issue-digest", issues.Digest)`, where a domain used to register itself in an `init` that a blank import pulled in. A `hooks.go` or `setup.ts` at the root stops `tifa build`, `tifa check` and `tifa dev` with the place to move it to, and an import cycle through the root package says where the code goes. `tifa new` writes the new layout. See [Structuring an app](docs/start/structure.md). Upgrading: run `git mv hooks.go app/hooks.go` and `git mv hooks_test.go app/hooks_test.go` when you have them, change their package clause to `package app`, import the root package (`"example.com/myapp"`) and write its names with the package name, such as `myapp.DB`, `myapp.OpenDB(myapp.DBPath)` and `myapp.Session`. Export the names of the root package the hooks use: in an app made by `tifa new`, `migrateCmd` becomes `MigrateCmd` in `db.go`, and `sessionStore` with its field `db` becomes `SessionStore` with `DB` in `sessions.go` and `sessions_test.go`. Run `git mv setup.ts app/setup.ts`. A domain that registers a job handler in `init` gets an exported handler that `OnStart` registers, and the blank import of the domain goes.
