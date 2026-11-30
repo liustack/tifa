@@ -1416,6 +1416,32 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 
 **Reopen when** `tifa deploy stats` is built: settle the flag's name, the folder of the socket for several programs on one machine, and Windows (a named pipe) then.
 
+### Stats an app adds, and the default sections
+
+**Settled (2026-12-01), not built yet.** An app adds a section to `tifa.Stats()` with one call in OnStart:
+
+```go
+tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.Stats(), nil })
+```
+
+- Tifa calls the function only when the stats are read (`<program> stats`, `tifa deploy stats`, a route of the app), never per request, with a deadline of about a second. An error, a panic or a missed deadline goes into that section only, and the other sections still come back.
+- A name used twice, or one of Tifa's own (`ssr`, `memo`, `runtime`, `process`), fails at the call.
+- The result is grouped by name and written as JSON. Metrics in the Prometheus format stay a route the app writes from `tifa.Stats()`.
+- Libraries do not import Tifa: they give a function that returns a plain Go value, and the app wires it. liustack/sqlite gives `sqlite.Stats()`, the whole process, with no SQL and no blocking.
+- Two default sections join `ssr` and `memo`: `runtime` (goroutines, GOMAXPROCS, live heap and heap goal, total memory, GC count and pauses, GOGC and GOMEMLIMIT, CPU time), read from `runtime/metrics`, and `process` (build info, uptime).
+- `tifa deploy stats` sums `ssr` and `memo` over the servers and shows the sections of the app per server.
+
+**Why this way.** Prometheus's `NewDBStatsCollector(db, name)` has the same shape: the app wires a library into the stats, and the library knows nothing of them. Reading on demand keeps the cost at zero between reads. `runtime/metrics` reads in microseconds without stopping the program.
+
+**Turned down.**
+- `expvar`: one global map for the whole process, a panic on a name used twice, and its default `memstats` calls `runtime.ReadMemStats`, which stops the program on every read.
+- `runtime.ReadMemStats` in the `runtime` section, for the same reason.
+- Libraries registering themselves with a metrics package (Micrometer's binders, Phoenix's telemetry events): every library would depend on that package.
+- A counter or gauge type for each field: the numbers are read by people and `tifa deploy stats`, and counters only grow, which is enough to tell them apart.
+- The resident memory and open files of the process in `process`: Go has no portable way to read them.
+
+**Reopen when** the stats socket is built: settle whether the socket also serves `net/http/pprof`, as a path of its own beside the stats.
+
 ## Coding agents
 
 ### Changing behavior when an agent is detected
