@@ -1,0 +1,31 @@
+# The system disk C: of the GitHub Windows runners is slow: liustack/sqlite measured a flush there
+# waiting up to 5.6 seconds, against under 50 ms on D:. This puts what a job writes most, its
+# temporary files, the Go caches and the pnpm store and npm cache, on D: when the runner has one
+# (windows-2025). Use it after actions/checkout and before actions/setup-go, pnpm/action-setup and
+# actions/setup-node, so that their caches are restored there. The checkout stays where the runner
+# puts it.
+#
+# The Arm runner (windows-11-arm) has only C:, and the work stays there: liustack/sqlite measured a
+# Dev Drive (a ReFS disk in a file on C:) and its tests got slower on it.
+#
+# The same file as .github/actions/windows-disk of liustack/sqlite, plus the pnpm store and the npm
+# cache.
+name: Windows work disk
+description: "Puts TEMP, TMP, GOTMPDIR, GOCACHE, GOMODCACHE, the pnpm store and the npm cache on D: when the runner has one."
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $d = Get-Volume -DriveLetter D -ErrorAction SilentlyContinue
+        if (-not ($d -and $d.DriveType -eq 'Fixed')) {
+          Write-Output "No D:, the work stays on C:"
+          exit 0
+        }
+        $dirs = @{ TEMP = 'tmp'; TMP = 'tmp'; GOTMPDIR = 'gotmp'; GOCACHE = 'go-build'; GOMODCACHE = 'gomod'; npm_config_store_dir = 'pnpm-store'; npm_config_cache = 'npm-cache' }
+        foreach ($name in $dirs.Keys) {
+          $dir = Join-Path 'D:\work' $dirs[$name]
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          "$name=$dir" >> $env:GITHUB_ENV
+          Write-Output "$name=$dir"
+        }
