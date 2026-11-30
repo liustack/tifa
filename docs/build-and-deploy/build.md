@@ -18,7 +18,7 @@ read_when:
 tifa build [--dir app-root] [-o output-path]
 ```
 
-1. Statically analyzes `app/` and the root `hooks.go`. If a convention is broken, it prints `file:line: reason` for each problem and exits.
+1. Statically analyzes `app/`, `app/hooks.go` included, and the root package. If a convention is broken, it prints `file:line: reason` for each problem and exits.
 2. Writes the generated code into `.tifa/`. Only files whose content changed are rewritten, and files no longer generated are deleted.
 3. Bundles with the app's own Vite, which runs on Node, and writes the output to `.tifa/dist/`. See [Frontend output](../reference/build-output.md#frontend-output). Tifa runs one Node process for the whole build, with `NODE_ENV=production` whatever the shell sets, so the build always uses the production build of React. It also reads the exports of `page.tsx` and `layout.tsx` with Vite's parser for step 2. An app without pages builds without Node, unless its content collections have entries (see [Content](../pages-and-data/content.md#markdown-to-html)). The executable never needs Node.
 4. Runs `CGO_ENABLED=0 go build -o <output> -trimpath -ldflags=-w ./.tifa`. The default output is `bin/<last segment of the module path>`, not counting a major version suffix such as `/v2`, with `.exe` added when the build is for Windows (the `GOOS` of the environment, see below). A build for any other system writes the bare name, and `-o` is used as given. The generated main embeds `.tifa/dist/` into the executable with `//go:embed all:dist`. `-trimpath` and `-w` leave out the folders of the build machine and the debug info, see "Debug info" below.

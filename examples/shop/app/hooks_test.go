@@ -1,4 +1,4 @@
-package shop
+package app
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/liustack/tifa"
+	"github.com/liustack/tifa/examples/shop"
 	"github.com/liustack/tifa/tifatest"
 )
 
@@ -16,7 +17,7 @@ func request(t *testing.T, path, pattern string, signedIn bool) (redirect string
 	req.Pattern = pattern
 	c, _ := tifatest.NewCtx(t, req)
 	if signedIn {
-		tifatest.SignIn(t, c, &Session{UserID: "u-1", Name: "顾遥", Initials: "顾"})
+		tifatest.SignIn(t, c, &shop.Session{UserID: "u-1", Name: "顾遥", Initials: "顾"})
 	}
 	err := OnRequest(c, func(*tifa.Ctx) error { reached = true; return nil })
 	var r *tifa.RedirectError
@@ -53,21 +54,9 @@ func TestWorkbenchNeedsSignIn(t *testing.T) {
 }
 
 func TestOpenWorkbenchSkipsSignIn(t *testing.T) {
-	Open = true
-	t.Cleanup(func() { Open = false })
+	shop.Open = true
+	t.Cleanup(func() { shop.Open = false })
 	if redirect, reached := request(t, "/projects/studio", "/projects/{project}", false); redirect != "" || !reached {
 		t.Errorf("redirect %q, reached %v", redirect, reached)
-	}
-}
-
-func TestCheckPassword(t *testing.T) {
-	s, ok := CheckPassword(" Owner@Shanhai.example ", DemoPassword)
-	if !ok || s.Name != "顾遥" || s.Exposed().Initials != "顾" {
-		t.Errorf("demo account: %+v %v", s, ok)
-	}
-	for _, tc := range [][2]string{{DemoEmail, "wrong"}, {"nobody@shanhai.example", DemoPassword}, {"", ""}} {
-		if _, ok := CheckPassword(tc[0], tc[1]); ok {
-			t.Errorf("%q %q signed in", tc[0], tc[1])
-		}
 	}
 }

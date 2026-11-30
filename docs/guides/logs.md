@@ -55,12 +55,12 @@ func POST(c *tifa.Ctx) error {
 var LogLevel = tifa.String("log.level", "info", "Log level: debug, info, warn or error")
 ```
 
-`hooks.go`:
+`app/hooks.go`, which imports the root package, here `myapp`:
 
 ```go
 func OnStart(ctx context.Context) error {
 	var level slog.Level
-	if err := level.UnmarshalText([]byte(LogLevel)); err != nil {
+	if err := level.UnmarshalText([]byte(myapp.LogLevel)); err != nil {
 		return fmt.Errorf("log.level: %w", err)
 	}
 	opts := &slog.HandlerOptions{Level: level}

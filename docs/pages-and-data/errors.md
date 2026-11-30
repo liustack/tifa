@@ -48,7 +48,7 @@ func POST(c *tifa.Ctx, in ShipInput) (Shipment, error) {
 
 ### OnError
 
-`OnError` in `hooks.go` gets every unexpected error once, a panic in `Load`, a handler or `OnRequest` included. It returns the `tifa.Error` the visitor sees. Report to your error tracker and write the log there (see [Hooks](hooks.md#hooksgo)). Without it, Tifa logs the error and answers 500. When `OnError` returns a status outside 400 to 599, the answer is 500, and an empty `Message` becomes the status text.
+`OnError` in `app/hooks.go` gets every unexpected error once, a panic in `Load`, a handler or `OnRequest` included. It returns the `tifa.Error` the visitor sees. Report to your error tracker and write the log there (see [Hooks](hooks.md#hooksgo)). Without it, Tifa logs the error and answers 500. When `OnError` returns a status outside 400 to 599, the answer is 500, and an empty `Message` becomes the status text.
 
 ### What the browser gets
 

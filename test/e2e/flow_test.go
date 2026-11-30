@@ -17,7 +17,7 @@ import (
 // that refuses on any error of next.
 var flowFiles = map[string]string{
 	"tifa.yaml": "ssr:\n  timeout: 1s\n",
-	"hooks.go": `package pagestest
+	"app/hooks.go": `package app
 
 import (
 	"fmt"

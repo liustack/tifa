@@ -41,7 +41,7 @@ go tool tifa check
 | --- | --- |
 | `owner@shanhai.example` | `shanhai-demo` |
 
-没登录的访客会被 `hooks.go` 里的 `OnRequest` 带到 `/login?next=...`，登录后回到原来要看的页面。顶栏和侧栏显示名字（Layout 的数据对所有人一样，名字来自浏览器里的会话），顶栏有退出按钮或登录链接，都用 `tifa/client` 的 `SignedIn`、`SignedOut` 和 `useSession`。应用没有调用 `tifa.SetSessionStore`，会话放在进程内存里，重启后所有人要重新登录。密码和 `session.go` 里的 bcrypt 哈希比对，真实的店铺会从数据库里读它。
+没登录的访客会被 `app/hooks.go` 里的 `OnRequest` 带到 `/login?next=...`，登录后回到原来要看的页面。顶栏和侧栏显示名字（Layout 的数据对所有人一样，名字来自浏览器里的会话），顶栏有退出按钮或登录链接，都用 `tifa/client` 的 `SignedIn`、`SignedOut` 和 `useSession`。应用没有调用 `tifa.SetSessionStore`，会话放在进程内存里，重启后所有人要重新登录。密码和 `session.go` 里的 bcrypt 哈希比对，真实的店铺会从数据库里读它。
 
 想不登录就看工作台，用 `SHOP_OPEN=1` 启动程序。和 Next.js、TanStack Start 的对比以及页面压测不能登录，用的就是它。它放行整个工作台，包括发货这类写操作，只给对比和压测用，不要在服务器上设置。
 
@@ -49,13 +49,13 @@ go tool tifa check
 
 ```text
 options.go                     选项 shop.open
-setup.ts                       店面文本的货币和日期格式，在服务器和浏览器里第一次渲染之前运行
-hooks.go                       OnStart 设好站点地图，OnRequest 把没登录的访客挡在工作台和指标外，OnError 记录意外错误
-sitemap.go                     给 /sitemap.xml 和 /llms.txt 列出商品、手记文章和店面栏目，不含工作台、购物车和结账
 session.go                     会话类型、演示账号和密码校验
 components/                    shadcn/ui 组件在 ui/，它们用到的 hook 在 hooks/，用 @/components/... 引用
 public/robots.txt              在 /robots.txt 提供：不让爬虫进搜索结果和带筛选的商品列表
 app/
+  hooks.go                     OnStart 设好站点地图，OnRequest 把没登录的访客挡在工作台和指标外，OnError 记录意外错误
+  setup.ts                     店面文本的货币和日期格式，在服务器和浏览器里第一次渲染之前运行
+  sitemap.go                   给 /sitemap.xml 和 /llms.txt 列出商品、手记文章和店面栏目，不含工作台、购物车和结账
   route.go  layout.tsx         工作台的根 Layout：侧栏、顶栏、文档外壳和全站 404，还有把 / 跳到第一家店铺的 GET
   account.tsx                  顶栏里显示谁登录了，以及退出按钮
   login/                       /login：不带工作台的 layout_.tsx、登录表单，和负责登录的 POST

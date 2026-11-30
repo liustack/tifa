@@ -102,7 +102,7 @@ Limit public pages the same way. A query parameter that no `Load` or Layout decl
 A limiter you can copy needs `go get golang.org/x/time/rate`. It keeps a token bucket for each address, forgets the table when it gets too big, limits only the routes that cost the most (every write, and the search page whose `q` has no bound), and answers 429 over the limit. Change `"/search"` to your own routes, and the key to the header of your proxy when there is one.
 
 ```go
-// hooks.go
+// app/hooks.go
 import (
 	"net"
 	"net/http"

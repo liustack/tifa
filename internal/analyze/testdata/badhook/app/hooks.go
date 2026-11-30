@@ -1,4 +1,4 @@
-package badhook
+package app
 
 import "github.com/liustack/tifa"
 

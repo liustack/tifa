@@ -73,17 +73,17 @@ func open(path string) (*sql.DB, error) {
 ```
 
 ```go
-// hooks.go
+// app/hooks.go
 func OnStart(ctx context.Context) error {
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	if err != nil {
 		return err
 	}
-	DB = db
+	notes.DB = db
 	return nil
 }
 
-func OnShutdown(ctx context.Context) error { return DB.Close() }
+func OnShutdown(ctx context.Context) error { return notes.DB.Close() }
 ```
 
 The parameters after `?` are read by the driver ([its README](https://github.com/liustack/sqlite#readme)). `_pragma=name(value)` runs `PRAGMA name = value` on every new connection. `OnShutdown` runs after the requests in flight have finished, so nothing uses `DB` while it closes.
@@ -269,7 +269,7 @@ PRAGMA foreign_keys = ON;
 A deploy can run the migrations at one of two moments. Both run the same `migrate` of `db.go`.
 
 - **At start, the default.** `OnStart` of the new release runs them through `OpenDB`. `tifa deploy` has stopped the old program by then, so the site pauses while they run: requests wait on the socket and get their answer once the new release listens, none is lost. A short migration adds little to the pause of the restart itself.
-- **Before the switch, with `deploy.release_command: migrate` in `tifa.yaml`.** The deploy runs the command `migrate`, which `tifa new` writes into `hooks.go`, with the new release once, before it starts it, while the old release keeps serving (see [The release command](../build-and-deploy/deploy.md#the-release-command)). When it fails, nothing is switched. `OnStart` of the new release then finds nothing to run, so the pause is only the restart. On SQLite this keeps reads going during a long migration, but not writes: a migration holds the write lock until its file commits, so the writes of the old release wait `busy_timeout` (5 seconds) and then fail with `database is locked`. Split a long migration into short files, or run it at a quiet time.
+- **Before the switch, with `deploy.release_command: migrate` in `tifa.yaml`.** The deploy runs the command `migrate`, which `tifa new` writes into `db.go` and adds in `OnCommand` of `app/hooks.go`, with the new release once, before it starts it, while the old release keeps serving (see [The release command](../build-and-deploy/deploy.md#the-release-command)). When it fails, nothing is switched. `OnStart` of the new release then finds nothing to run, so the pause is only the restart. On SQLite this keeps reads going during a long migration, but not writes: a migration holds the write lock until its file commits, so the writes of the old release wait `busy_timeout` (5 seconds) and then fail with `database is locked`. Split a long migration into short files, or run it at a quiet time.
 
 The rules are the same for both:
 
@@ -441,7 +441,7 @@ The first start with `DB_BACKUP` uploads the whole database, and from then on on
 
 ### What the app does with it
 
-`db.go` and `hooks.go` from `tifa new` hold all of it:
+`db.go` and `app/hooks.go` from `tifa new` hold all of it:
 
 - **At start**, before the database opens: when the file at `db.path` does not exist, the app first restores it from the bucket. An empty bucket means a first start, and the app goes on with an empty database. Then it starts the copy.
 - **While it runs**, each commit is in the bucket about a second later. `notes.Backup.Sync(ctx)` waits until everything committed so far is there, for a write that must be safe before you answer.
@@ -494,26 +494,26 @@ func StartBackup(ctx context.Context, path, url string) (*replica.Replica, error
 }
 ```
 
-In `hooks.go`, start it before `OpenDB` and close it after the database:
+In `app/hooks.go`, start it before `OpenDB` and close it after the database:
 
 ```go
 func OnStart(ctx context.Context) error {
-	if DBBackup != "" {
-		b, err := StartBackup(ctx, DBPath, DBBackup)
+	if notes.DBBackup != "" {
+		b, err := notes.StartBackup(ctx, notes.DBPath, notes.DBBackup)
 		if err != nil {
 			return err
 		}
-		Backup = b
+		notes.Backup = b
 	}
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	// ... as before
 }
 
 func OnShutdown(ctx context.Context) error {
-	err := DB.Close()
-	if Backup != nil {
-		err = errors.Join(err, Backup.Close())
-		Backup = nil
+	err := notes.DB.Close()
+	if notes.Backup != nil {
+		err = errors.Join(err, notes.Backup.Close())
+		notes.Backup = nil
 	}
 	return err
 }

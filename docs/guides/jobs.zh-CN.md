@@ -2,13 +2,13 @@
 summary: '怎样在 Tifa 应用里做请求之外的工作：OnStart 里的循环、OnShutdown、定时器、SQLite jobs 表'
 audience: app
 order: 6
-translatedFrom: fcd2667842b5
+translatedFrom: ff1ba032b93f
 read_when:
   - '发邮件、调用慢的服务，或者做任何不该让访客等待的工作'
   - '在 Tifa 应用里每分钟、每小时或每天运行某件事'
   - '在 Tifa 应用里启动 goroutine，并希望它在部署时干净地停下'
   - '程序重启时工作不能丢，失败要重试'
-  - '某个任务需要 app/ 下某个领域的代码，go 命令报告导入循环'
+  - '某个任务需要 app/ 下某个领域的代码'
 ---
 
 # 后台任务 {#background-work}
@@ -25,43 +25,55 @@ Tifa 应用就是一个程序，所以后台任务就是这个程序里的一个
 
 ## 简单的情况：一个循环 {#the-simple-case-one-loop}
 
-大多数应用只需要情况 1：每分钟做点什么，比如删除过期的预订。不需要表，也不需要队列。有三点要紧：函数放在一个把数据库作为参数传入、并且不 import 根包的包里，根包在 `OnStart` 里用一个自己的 context 启动循环，`OnShutdown` 在关闭数据库之前先停掉循环并等它结束。
+大多数应用只需要情况 1：每分钟做点什么，比如删除过期的预订。不需要表，也不需要队列。有三点要紧：函数放在它的业务域里，`app/hooks.go` 在 `OnStart` 里用一个自己的 context 启动循环，`OnShutdown` 在关闭数据库之前先停掉循环并等它结束。
 
 ```go
-// bookings/purge.go: a package next to the root, not under app/. It imports nothing of the app,
-// so the root may import it.
+// app/bookings/purge.go
 package bookings
 
 import (
 	"context"
-	"database/sql"
 	"time"
+
+	"example.com/notes"
 )
 
 // Purge deletes the bookings that ended before now.
-func Purge(ctx context.Context, db *sql.DB, now time.Time) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM bookings WHERE ends_at < ?`, now.Unix())
+func Purge(ctx context.Context, now time.Time) error {
+	_, err := notes.DB.ExecContext(ctx, `DELETE FROM bookings WHERE ends_at < ?`, now.Unix())
 	return err
 }
 ```
 
 ```go
-// hooks.go, in the root package
+// app/hooks.go
+package app
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"example.com/notes"
+	"example.com/notes/app/bookings"
+)
+
 var (
 	loops     sync.WaitGroup
 	stopLoops context.CancelFunc
 )
 
 func OnStart(ctx context.Context) error {
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	if err != nil {
 		return err
 	}
-	DB = db
+	notes.DB = db
 	var loopCtx context.Context
 	loopCtx, stopLoops = context.WithCancel(context.Background())
 	loops.Go(func() {
-		every(loopCtx, time.Minute, func(ctx context.Context) error { return bookings.Purge(ctx, DB, time.Now()) })
+		every(loopCtx, time.Minute, func(ctx context.Context) error { return bookings.Purge(ctx, time.Now()) })
 	})
 	return nil
 }
@@ -69,7 +81,7 @@ func OnStart(ctx context.Context) error {
 func OnShutdown(ctx context.Context) error {
 	stopLoops()
 	loops.Wait()
-	return DB.Close()
+	return notes.DB.Close()
 }
 
 // every calls fn each time d has passed, until ctx ends. A panic in your own goroutine ends the
@@ -96,9 +108,7 @@ func every(ctx context.Context, d time.Duration, fn func(context.Context) error)
 }
 ```
 
-测试的是函数，不是定时器：在临时数据库上，用一个过去的预订和一个未来的预订调用 `bookings.Purge(ctx, db, now)`，检查只有过去的那个被删掉。测试 `every` 时，把几毫秒作为 `d` 传进去，然后取消 context。
-
-如果这个函数需要 `app/` 下某个业务域的代码，根包就不能 import 那个业务域（[原因](#a-job-that-needs-code-of-a-domain)）。把函数需要的东西挪到像上面那样的包里，或者用下面的队列，让业务域注册它自己的处理函数。
+测试的是函数，不是定时器：把 `notes.DB` 设成一个临时数据库，里面放一个过去的预订和一个未来的预订，调用 `bookings.Purge(ctx, now)`，检查只有过去的那个被删掉。测试 `every` 时，把几毫秒作为 `d` 传进去，然后取消 context。
 
 ## Tifa 停止时做什么 {#what-tifa-does-when-it-stops}
 
@@ -118,13 +128,13 @@ Tifa 对你启动的 goroutine 一无所知。由此得出两点：
 ### 在 hook 里启动和停止 {#start-and-stop-in-the-hooks}
 
 ```go
-// hooks.go
+// app/hooks.go
 func OnStart(ctx context.Context) error {
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	if err != nil {
 		return err
 	}
-	DB = db
+	notes.DB = db
 	startBackground(db) // last, so an error above leaves nothing running
 	return nil
 }
@@ -132,13 +142,15 @@ func OnStart(ctx context.Context) error {
 // OnShutdown runs after a stop signal, once the requests in flight have finished. Stop the
 // goroutines and wait for them before the database closes.
 func OnShutdown(ctx context.Context) error {
-	return errors.Join(stopBackground(ctx), DB.Close())
+	return errors.Join(stopBackground(ctx), notes.DB.Close())
 }
 ```
 
+`app/worker.go` 和 hooks 一样在 `package app` 里，所以它可以 import 每一个业务域：
+
 ```go
-// worker.go
-package notes
+// app/worker.go
+package app
 
 import (
 	"context"
@@ -147,6 +159,8 @@ import (
 	"sync"
 	"time"
 
+	"example.com/notes"
+	"example.com/notes/app/issues"
 	"example.com/notes/jobs"
 )
 
@@ -161,8 +175,9 @@ var (
 func startBackground(db *sql.DB) {
 	var ctx context.Context
 	ctx, cancelBackground = context.WithCancel(context.Background())
-	jobs.Handle("mail", mailJob) // see the guide on email
+	jobs.Handle("mail", notes.MailJob) // see the guide on email
 	jobs.Handle("digest", digestJob)
+	jobs.Handle("issue-digest", issues.Digest) // see a job that needs code of a domain
 
 	background.Go(func() { jobs.Run(ctx, db) })
 	// Once a minute: if it is past 08:00 UTC and today's digest is not queued yet, queue it. The
@@ -250,7 +265,7 @@ var (
 	PollEvery = time.Second
 )
 
-// Handle sets the handler of a kind of job. Call it in OnStart or in an init, before Run.
+// Handle sets the handler of a kind of job. Call it in OnStart, before Run.
 func Handle(kind string, h Handler) { handlers[kind] = h }
 
 // Execer is what Enqueue writes through: a *sql.DB, or a *sql.Tx to queue the job in the same
@@ -438,9 +453,10 @@ if err := jobs.Enqueue(ctx, tx, "mail", notes.Mail{To: "me@example.com", Subject
 处理函数是应用里的一个函数，以 JSON 形式接收 payload：
 
 ```go
+// app/worker.go
 func digestJob(ctx context.Context, _ []byte) error {
 	var open int
-	if err := DB.QueryRowContext(ctx, `SELECT count(*) FROM todos WHERE NOT done`).Scan(&open); err != nil {
+	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM todos WHERE NOT done`).Scan(&open); err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "daily digest", "open_todos", open)
@@ -452,7 +468,7 @@ func digestJob(ctx context.Context, _ []byte) error {
 
 ### 需要业务域代码的任务 {#a-job-that-needs-code-of-a-domain}
 
-`worker.go` 在根包里。假设有个任务需要业务域 `app/issues` 的代码，而 `app/issues` 为了 `DB` 要 import 根包。根包就不能 import `issues`：go 命令会以 `import cycle not allowed` 停下（[import 的方向](../start/structure.zh-CN.md#which-way-imports-go)）。所以由业务域注册它自己的处理函数。`jobs.Handle` 只是把一个函数放进 map，不读取任何资源，所以它可以在 `init` 里运行，就像 `database/sql` 驱动注册自己的方式：
+业务域把它的处理函数作为一个普通的导出函数提供出来，由 `app/worker.go` 里的 `startBackground` 和其他处理函数一起注册：`app/worker.go` 位于业务域之上，所以可以 import 它们（[组织一个应用](../start/structure.zh-CN.md#3-apphooksgo-wires-the-app)）。
 
 ```go
 // app/issues/digest.go
@@ -463,13 +479,10 @@ import (
 	"log/slog"
 
 	"example.com/notes"
-	"example.com/notes/jobs"
 )
 
-func init() { jobs.Handle("issue-digest", digest) }
-
-// digest runs after OnStart, so it may use notes.DB.
-func digest(ctx context.Context, _ []byte) error {
+// Digest is the handler of the job issue-digest. It runs after OnStart, so it may use notes.DB.
+func Digest(ctx context.Context, _ []byte) error {
 	var open int
 	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE NOT closed`).Scan(&open); err != nil {
 		return err
@@ -479,15 +492,16 @@ func digest(ctx context.Context, _ []byte) error {
 }
 ```
 
-`worker.go` 没有列出这种任务类型。`jobs.Run` 按任务的 kind 找到处理函数，任何代码都可以用 `jobs.Enqueue(ctx, notes.DB, "issue-digest", ...)` 排入这个任务。
+```go
+// app/worker.go, in startBackground
+jobs.Handle("issue-digest", issues.Digest)
+```
 
-Tifa 只链接路由 import 的包。如果某个页面 import 了 `issues`，它的 `init` 就会运行。如果只有任务用到它，就没有东西 import 它，处理函数永远不会被注册，任务会以 `no handler for "issue-digest"` 失败，直到被标记为失败。请在某个路由包里（比如 `app/route.go`）为了它的副作用而 import 它：`import _ "example.com/notes/app/issues"`。
-
-另一种办法，是把 `DB` 从根包里拿出来，放进它自己的包，比如 `example.com/notes/db`，业务域 import 它而不是根包。这样 `app/` 下就没有东西 import 根包了，根包可以 import `app/issues`，并在 `startBackground` 里自己调用 `jobs.Handle`。这打破了「共享资源放在根包」的规则，所以只在你不想用 `init` 时才这样做。
+任何代码都可以用 `jobs.Enqueue(ctx, notes.DB, "issue-digest", ...)` 排入这个任务，`jobs.Run` 按任务的 kind 找到处理函数。所有处理函数都在同一个地方注册，所以不管有没有页面 import 这个业务域，程序里都有它。不要在业务域的 `init` 里注册处理函数：程序只链接被 import 的包，没有页面 import 的业务域，它的任务就会没有处理函数。
 
 ## 定时任务 {#scheduled-work}
 
-`jobs.Every(ctx, d, fn)` 每过 `d` 就调用一次 `fn`。对可以被跳过的工作，这就够了，比如 `worker.go` 里每小时一次的清理。程序重启时定时器会从零重新开始，所以在 07:59 部署，会让「每天 08:00」的任务整整等上一天。
+`jobs.Every(ctx, d, fn)` 每过 `d` 就调用一次 `fn`。对可以被跳过的工作，这就够了，比如 `app/worker.go` 里每小时一次的清理。程序重启时定时器会从零重新开始，所以在 07:59 部署，会让「每天 08:00」的任务整整等上一天。
 
 对于必须每天运行一次、重启也不例外的工作，让定时器去问一个由数据库来回答的问题。`queueDigest` 每分钟运行一次，一旦过了 08:00 UTC，就排入今天的摘要。这个任务有一个由日期组成的 key，用同一个 key 再次排队什么也不会发生：
 
@@ -497,7 +511,7 @@ func queueDigest(ctx context.Context) error {
 	if now.Hour() < 8 {
 		return nil
 	}
-	_, err := jobs.EnqueueOnce(ctx, DB, "digest-"+now.Format("2006-01-02"), "digest", struct{}{})
+	_, err := jobs.EnqueueOnce(ctx, notes.DB, "digest-"+now.Format("2006-01-02"), "digest", struct{}{})
 	return err
 }
 ```

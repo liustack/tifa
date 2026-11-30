@@ -1,6 +1,7 @@
-// This file goes into the root package of an app made with tifa new (TestNewAppBacksUpItsDatabase
-// copies it there). It runs the backup of db.go and hooks.go against a fake S3 store.
-package hello
+// This file goes into package app of an app made with tifa new, beside app/hooks.go
+// (TestNewAppBacksUpItsDatabase copies it there). It runs the backup of db.go and app/hooks.go
+// against a fake S3 store.
+package app
 
 import (
 	"bytes"
@@ -23,6 +24,8 @@ import (
 	"time"
 
 	"github.com/liustack/sqlite/replica"
+
+	"hello"
 )
 
 // fakeS3 is an S3 store in memory with what the replica package asks of one: objects with
@@ -189,10 +192,12 @@ func startBackupStore(t *testing.T) (url, dir string) {
 
 	dir = t.TempDir()
 	url = "s3://backups/app.db?endpoint=" + srv.URL + "&region=auto"
-	path, backup, id, secret := DBPath, DBBackup, AWSAccessKeyID, AWSSecretAccessKey
-	DBPath, DBBackup = filepath.Join(dir, "app.db"), url
-	AWSAccessKeyID, AWSSecretAccessKey = "test-key", "test-secret"
-	t.Cleanup(func() { DBPath, DBBackup, AWSAccessKeyID, AWSSecretAccessKey = path, backup, id, secret })
+	path, backup, id, secret := hello.DBPath, hello.DBBackup, hello.AWSAccessKeyID, hello.AWSSecretAccessKey
+	hello.DBPath, hello.DBBackup = filepath.Join(dir, "app.db"), url
+	hello.AWSAccessKeyID, hello.AWSSecretAccessKey = "test-key", "test-secret"
+	t.Cleanup(func() {
+		hello.DBPath, hello.DBBackup, hello.AWSAccessKeyID, hello.AWSSecretAccessKey = path, backup, id, secret
+	})
 	return url, dir
 }
 
@@ -228,11 +233,11 @@ func notesIn(t *testing.T, db *sql.DB) []string {
 
 func addNotes(t *testing.T, notes ...string) {
 	t.Helper()
-	if _, err := DB.Exec(`CREATE TABLE IF NOT EXISTS notes (text TEXT)`); err != nil {
+	if _, err := hello.DB.Exec(`CREATE TABLE IF NOT EXISTS notes (text TEXT)`); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range notes {
-		if _, err := DB.Exec(`INSERT INTO notes (text) VALUES (?)`, n); err != nil {
+		if _, err := hello.DB.Exec(`INSERT INTO notes (text) VALUES (?)`, n); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -254,15 +259,15 @@ func restoreNotes(t *testing.T, url string, opt replica.RestoreOptions) []string
 }
 
 func backupCredentials() replica.CredentialsProvider {
-	return replica.StaticCredentials(replica.Credentials{AccessKeyID: AWSAccessKeyID, SecretAccessKey: AWSSecretAccessKey})
+	return replica.StaticCredentials(replica.Credentials{AccessKeyID: hello.AWSAccessKeyID, SecretAccessKey: hello.AWSSecretAccessKey})
 }
 
 // removeDatabase removes the database at DBPath with the files beside it, as on a new machine.
 func removeDatabase(t *testing.T) {
 	t.Helper()
-	files, err := filepath.Glob(DBPath + "*")
+	files, err := filepath.Glob(hello.DBPath + "*")
 	if err != nil || len(files) == 0 {
-		t.Fatalf("no database files at %s: %v", DBPath, err)
+		t.Fatalf("no database files at %s: %v", hello.DBPath, err)
 	}
 	for _, f := range files {
 		if err := os.RemoveAll(f); err != nil {
@@ -296,12 +301,12 @@ func TestBackupCopiesCommitsAndRestoresThem(t *testing.T) {
 	if err := OnStart(ctx); err != nil {
 		t.Fatalf("a start without the database: %v", err)
 	}
-	if got := notesIn(t, DB); !slices.Equal(got, want) {
+	if got := notesIn(t, hello.DB); !slices.Equal(got, want) {
 		t.Errorf("after the restore: %q, want %q", got, want)
 	}
 	// The backup goes on from the restored database.
 	addNotes(t, "four")
-	if err := Backup.Sync(ctx); err != nil {
+	if err := hello.Backup.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := OnShutdown(ctx); err != nil {
@@ -322,16 +327,16 @@ func TestBackupGoesBackToAnEarlierTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	addNotes(t, "kept")
-	if err := Backup.Sync(ctx); err != nil {
+	if err := hello.Backup.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
 	before := time.Now()
 	time.Sleep(10 * time.Millisecond)
-	if _, err := DB.Exec(`DELETE FROM notes`); err != nil {
+	if _, err := hello.DB.Exec(`DELETE FROM notes`); err != nil {
 		t.Fatal(err)
 	}
 	addNotes(t, "wrong")
-	if err := Backup.Sync(ctx); err != nil {
+	if err := hello.Backup.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := OnShutdown(ctx); err != nil {
@@ -367,7 +372,7 @@ func TestBackupGoesBackToAnEarlierTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer OnShutdown(ctx)
-	if got, want := notesIn(t, DB), []string{"kept"}; !slices.Equal(got, want) {
+	if got, want := notesIn(t, hello.DB), []string{"kept"}; !slices.Equal(got, want) {
 		t.Errorf("after going back: %q, want %q", got, want)
 	}
 }
@@ -375,7 +380,7 @@ func TestBackupGoesBackToAnEarlierTime(t *testing.T) {
 // db.backup without the keys stops the start with what to set.
 func TestBackupNeedsTheKeys(t *testing.T) {
 	startBackupStore(t)
-	AWSAccessKeyID, AWSSecretAccessKey = "", ""
+	hello.AWSAccessKeyID, hello.AWSSecretAccessKey = "", ""
 	err := OnStart(context.Background())
 	if err == nil {
 		OnShutdown(context.Background())

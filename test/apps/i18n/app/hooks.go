@@ -1,10 +1,12 @@
-package i18ntest
+package app
 
 import (
 	"context"
 	"time"
 
 	"github.com/liustack/tifa"
+
+	"example.com/i18ntest"
 )
 
 // OnStart lists the journal pages, which have a parameter, for the sitemap: hello, whose slug is
@@ -16,7 +18,7 @@ func OnStart(context.Context) error {
 		// The page leave only sends its visitors elsewhere.
 		sm := tifa.Sitemap{Name: "I18n Store", Summary: "A store in two languages.", Exclude: []string{"/store/leave", "/store/trap"}}
 		for _, version := range hello {
-			e, err := Journal.Get(version.Language, "hello")
+			e, err := i18ntest.Journal.Get(version.Language, "hello")
 			if err != nil {
 				return tifa.Sitemap{}, err
 			}

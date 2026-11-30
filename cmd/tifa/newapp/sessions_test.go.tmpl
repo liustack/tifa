@@ -10,14 +10,14 @@ import (
 
 func TestSessionStoreIsAValidStore(t *testing.T) {
 	useTestDB(t)
-	tifatest.TestSessionStore(t, sessionStore{DB})
+	tifatest.TestSessionStore(t, SessionStore{DB: DB})
 }
 
 // A sign-in removes the records that have expired, so the table does not grow without end.
 func TestPutRemovesExpiredSessions(t *testing.T) {
 	useTestDB(t)
 	ctx := context.Background()
-	store := sessionStore{DB}
+	store := SessionStore{DB: DB}
 	if err := store.Put(ctx, "old", []byte("x"), time.Now().Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}

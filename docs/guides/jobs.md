@@ -7,7 +7,7 @@ read_when:
   - Running something every minute, hour or day in a Tifa app
   - Starting a goroutine in a Tifa app and wanting it to stop cleanly on deploy
   - Work must not be lost when the program restarts, and a failure must be tried again
-  - A job needs code of a domain under app/, and the go command reports an import cycle
+  - A job needs code of a domain under app/
 ---
 
 # Background work
@@ -24,43 +24,55 @@ The code is from a scratch app made with `tifa new` (module `example.com/notes`)
 
 ## The simple case: one loop
 
-Most apps only need case 1: do something every minute, such as deleting past bookings. No table and no queue. Three things matter: the function lives in a package that takes the database as an argument and does not import the root package, the root starts the loop in `OnStart` on a context of its own, and `OnShutdown` stops the loop and waits for it before it closes the database.
+Most apps only need case 1: do something every minute, such as deleting past bookings. No table and no queue. Three things matter: the function lives in its domain, `app/hooks.go` starts the loop in `OnStart` on a context of its own, and `OnShutdown` stops the loop and waits for it before it closes the database.
 
 ```go
-// bookings/purge.go: a package next to the root, not under app/. It imports nothing of the app,
-// so the root may import it.
+// app/bookings/purge.go
 package bookings
 
 import (
 	"context"
-	"database/sql"
 	"time"
+
+	"example.com/notes"
 )
 
 // Purge deletes the bookings that ended before now.
-func Purge(ctx context.Context, db *sql.DB, now time.Time) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM bookings WHERE ends_at < ?`, now.Unix())
+func Purge(ctx context.Context, now time.Time) error {
+	_, err := notes.DB.ExecContext(ctx, `DELETE FROM bookings WHERE ends_at < ?`, now.Unix())
 	return err
 }
 ```
 
 ```go
-// hooks.go, in the root package
+// app/hooks.go
+package app
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"example.com/notes"
+	"example.com/notes/app/bookings"
+)
+
 var (
 	loops     sync.WaitGroup
 	stopLoops context.CancelFunc
 )
 
 func OnStart(ctx context.Context) error {
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	if err != nil {
 		return err
 	}
-	DB = db
+	notes.DB = db
 	var loopCtx context.Context
 	loopCtx, stopLoops = context.WithCancel(context.Background())
 	loops.Go(func() {
-		every(loopCtx, time.Minute, func(ctx context.Context) error { return bookings.Purge(ctx, DB, time.Now()) })
+		every(loopCtx, time.Minute, func(ctx context.Context) error { return bookings.Purge(ctx, time.Now()) })
 	})
 	return nil
 }
@@ -68,7 +80,7 @@ func OnStart(ctx context.Context) error {
 func OnShutdown(ctx context.Context) error {
 	stopLoops()
 	loops.Wait()
-	return DB.Close()
+	return notes.DB.Close()
 }
 
 // every calls fn each time d has passed, until ctx ends. A panic in your own goroutine ends the
@@ -95,9 +107,7 @@ func every(ctx context.Context, d time.Duration, fn func(context.Context) error)
 }
 ```
 
-Test the function, not the timer: call `bookings.Purge(ctx, db, now)` on a temporary database with a past and a future booking, and check that only the past one is gone. A test of `every` passes a few milliseconds as `d` and cancels the context.
-
-If the function needs code of a domain under `app/`, the root cannot import that domain ([why](#a-job-that-needs-code-of-a-domain)). Move what the function needs into a package like the one above, or use the queue below, where a domain registers its own handler.
+Test the function, not the timer: call `bookings.Purge(ctx, now)` with `notes.DB` set to a temporary database that holds a past and a future booking, and check that only the past one is gone. A test of `every` passes a few milliseconds as `d` and cancels the context.
 
 ## What Tifa does when it stops
 
@@ -117,13 +127,13 @@ Tifa knows nothing of the goroutines you start. Two things follow:
 ### Start and stop in the hooks
 
 ```go
-// hooks.go
+// app/hooks.go
 func OnStart(ctx context.Context) error {
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	if err != nil {
 		return err
 	}
-	DB = db
+	notes.DB = db
 	startBackground(db) // last, so an error above leaves nothing running
 	return nil
 }
@@ -131,13 +141,15 @@ func OnStart(ctx context.Context) error {
 // OnShutdown runs after a stop signal, once the requests in flight have finished. Stop the
 // goroutines and wait for them before the database closes.
 func OnShutdown(ctx context.Context) error {
-	return errors.Join(stopBackground(ctx), DB.Close())
+	return errors.Join(stopBackground(ctx), notes.DB.Close())
 }
 ```
 
+`app/worker.go` is in `package app` with the hooks, so it may import every domain:
+
 ```go
-// worker.go
-package notes
+// app/worker.go
+package app
 
 import (
 	"context"
@@ -146,6 +158,8 @@ import (
 	"sync"
 	"time"
 
+	"example.com/notes"
+	"example.com/notes/app/issues"
 	"example.com/notes/jobs"
 )
 
@@ -160,8 +174,9 @@ var (
 func startBackground(db *sql.DB) {
 	var ctx context.Context
 	ctx, cancelBackground = context.WithCancel(context.Background())
-	jobs.Handle("mail", mailJob) // see the guide on email
+	jobs.Handle("mail", notes.MailJob) // see the guide on email
 	jobs.Handle("digest", digestJob)
+	jobs.Handle("issue-digest", issues.Digest) // see a job that needs code of a domain
 
 	background.Go(func() { jobs.Run(ctx, db) })
 	// Once a minute: if it is past 08:00 UTC and today's digest is not queued yet, queue it. The
@@ -249,7 +264,7 @@ var (
 	PollEvery = time.Second
 )
 
-// Handle sets the handler of a kind of job. Call it in OnStart or in an init, before Run.
+// Handle sets the handler of a kind of job. Call it in OnStart, before Run.
 func Handle(kind string, h Handler) { handlers[kind] = h }
 
 // Execer is what Enqueue writes through: a *sql.DB, or a *sql.Tx to queue the job in the same
@@ -437,9 +452,10 @@ if err := jobs.Enqueue(ctx, tx, "mail", notes.Mail{To: "me@example.com", Subject
 A handler is a function of the app that takes the payload as JSON:
 
 ```go
+// app/worker.go
 func digestJob(ctx context.Context, _ []byte) error {
 	var open int
-	if err := DB.QueryRowContext(ctx, `SELECT count(*) FROM todos WHERE NOT done`).Scan(&open); err != nil {
+	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM todos WHERE NOT done`).Scan(&open); err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "daily digest", "open_todos", open)
@@ -451,7 +467,7 @@ func digestJob(ctx context.Context, _ []byte) error {
 
 ### A job that needs code of a domain
 
-`worker.go` is in the root package. Say a job needs code of the domain `app/issues`, which imports the root for `DB`. The root cannot import `issues`: the go command stops with `import cycle not allowed` ([which way imports go](../start/structure.md#which-way-imports-go)). So the domain registers its own handler. `jobs.Handle` only puts a function in a map and reads no resource, so it may run in `init`, the way a `database/sql` driver registers itself:
+A domain offers its handler as a plain exported function, and `startBackground` in `app/worker.go` registers it with the others: `app/worker.go` sits above the domains, so it may import them ([Structuring an app](../start/structure.md#3-apphooksgo-wires-the-app)).
 
 ```go
 // app/issues/digest.go
@@ -462,13 +478,10 @@ import (
 	"log/slog"
 
 	"example.com/notes"
-	"example.com/notes/jobs"
 )
 
-func init() { jobs.Handle("issue-digest", digest) }
-
-// digest runs after OnStart, so it may use notes.DB.
-func digest(ctx context.Context, _ []byte) error {
+// Digest is the handler of the job issue-digest. It runs after OnStart, so it may use notes.DB.
+func Digest(ctx context.Context, _ []byte) error {
 	var open int
 	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE NOT closed`).Scan(&open); err != nil {
 		return err
@@ -478,15 +491,16 @@ func digest(ctx context.Context, _ []byte) error {
 }
 ```
 
-`worker.go` does not list this kind. `jobs.Run` finds the handler by its kind, and any code queues the job with `jobs.Enqueue(ctx, notes.DB, "issue-digest", ...)`.
+```go
+// app/worker.go, in startBackground
+jobs.Handle("issue-digest", issues.Digest)
+```
 
-Tifa links only the packages that a route imports. If a page imports `issues`, its `init` runs. If only jobs use it, nothing imports it, the handler is never registered, and the job fails with `no handler for "issue-digest"` until it is marked failed. Import it for its effect in a route package, such as `app/route.go`: `import _ "example.com/notes/app/issues"`.
-
-The other way is to take `DB` out of the root into a package of its own, such as `example.com/notes/db`, which the domains import instead of the root. Then nothing under `app/` imports the root, and the root may import `app/issues` and call `jobs.Handle` itself in `startBackground`. It breaks the rule that shared resources live in the root, so use it only when you do not want an `init`.
+Any code queues the job with `jobs.Enqueue(ctx, notes.DB, "issue-digest", ...)`, and `jobs.Run` finds the handler by its kind. Every handler is registered in one place, so the program has it whether or not a page imports the domain. Do not register a handler in an `init` of the domain: the program links a package only when something imports it, so a domain that no page imports would leave its jobs with no handler.
 
 ## Scheduled work
 
-`jobs.Every(ctx, d, fn)` calls `fn` each time `d` has passed. That is enough for work that can be skipped, like the hourly clean-up in `worker.go`. A timer starts again from zero when the program restarts, so a deploy at 07:59 can make a "daily at 08:00" task wait a whole day.
+`jobs.Every(ctx, d, fn)` calls `fn` each time `d` has passed. That is enough for work that can be skipped, like the hourly clean-up in `app/worker.go`. A timer starts again from zero when the program restarts, so a deploy at 07:59 can make a "daily at 08:00" task wait a whole day.
 
 For work that must run once per day even across restarts, let the timer ask a question that the database answers. `queueDigest` runs every minute and queues today's digest once it is past 08:00 UTC. The job has a key made of the date, and a second queue attempt with the same key does nothing:
 
@@ -496,7 +510,7 @@ func queueDigest(ctx context.Context) error {
 	if now.Hour() < 8 {
 		return nil
 	}
-	_, err := jobs.EnqueueOnce(ctx, DB, "digest-"+now.Format("2006-01-02"), "digest", struct{}{})
+	_, err := jobs.EnqueueOnce(ctx, notes.DB, "digest-"+now.Format("2006-01-02"), "digest", struct{}{})
 	return err
 }
 ```

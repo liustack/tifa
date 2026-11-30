@@ -54,7 +54,7 @@ pnpm dlx shadcn@latest add button card
 
 `init` installs the packages the components need (`radix-ui`, `class-variance-authority`, `lucide-react` and others), writes `components.json`, `lib/utils.ts` and the theme into the stylesheet that imports Tailwind. `add button` writes `components/ui/button.tsx` in the app root, and page code imports it from `@/components/ui/button`. Both work before the first build.
 
-Then point the aliases of `components.json` into `components/`, so the app root keeps only `hooks.go`, `app/` and `components/`, and the folder of React hooks is not taken for `hooks.go`:
+Then point the aliases of `components.json` into `components/`, so what shadcn writes stays in one folder and the app root gets no `hooks/` or `lib/` beside its Go files:
 
 ```json
 "aliases": {

@@ -478,7 +478,7 @@ func TestDevExitsWhileOutsideFilesChange(t *testing.T) {
 	route := filepath.Join(dir, "app", "page.tsx")
 	// The app takes its time to shut down, so the change outside arrives while it does.
 	started := filepath.Join(dir, "shutdown.started")
-	write(filepath.Join(dir, "hooks.go"), fmt.Sprintf(`package pagestest
+	write(filepath.Join(dir, "app", "hooks.go"), fmt.Sprintf(`package app
 
 import (
 	"context"

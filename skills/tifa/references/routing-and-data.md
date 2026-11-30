@@ -1,6 +1,6 @@
 # Routing and data
 
-Contents: URLs from folders, `route.go`, `Load`, Layouts and `tifa.Use`, method handlers, `Ctx`, what `Load` may do with `Ctx`, the page side (`route.gen`), JSON rules, `hooks.go` and commands of the app, sessions.
+Contents: URLs from folders, `route.go`, `Load`, Layouts and `tifa.Use`, method handlers, `Ctx`, what `Load` may do with `Ctx`, the page side (`route.gen`), JSON rules, `app/hooks.go` and commands of the app, sessions.
 
 Full docs (in the folder `go tool tifa docs` prints): `docs/start/app.md`, `docs/pages-and-data/routing.md`, `docs/pages-and-data/layouts.md`, `docs/pages-and-data/loading-data.md`, `docs/pages-and-data/handlers.md`, `docs/pages-and-data/navigation.md`, `docs/pages-and-data/head.md`, `docs/reference/ctx.md`, `docs/reference/json.md`, `docs/pages-and-data/hooks.md`.
 
@@ -245,7 +245,7 @@ If the build rejects a type, the error names the file and line. Convert to a pla
 
 ## hooks.go
 
-`hooks.go` sits in the root package. All five functions are optional:
+`app/hooks.go` is in package `app`, and imports the root package and any domain it needs. All five functions are optional:
 
 ```go
 func OnStart(ctx context.Context) error         // before listening: open the database, etc.
@@ -270,8 +270,8 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 ```
 
 - `next(c)` returns the outermost `Load` error. Return it unchanged (or wrapped once with `%w`) to let the framework handle it. Returning another error makes the middleware win.
-- Use `OnStart` for background goroutines too (jobs, mail queues) and stop them in `OnShutdown`. Do not use `init()`.
-- One-off work (seed data, make a user an admin, fix rows) is a command: `OnCommand` adds plain `*cobra.Command` values with `root.AddCommand`, each made inside the function (not in a package-level variable). A command gets the flags and settings of `serve`, so options such as `DBPath` have their values, and `cmd.Context()` ends on Ctrl-C. `OnStart` and `OnShutdown` do not run: open what the command needs, such as `db, err := OpenDB(DBPath)` with `defer db.Close()`. Return errors (printed once, exit 1), and write with `fmt.Fprintln(cmd.OutOrStdout(), ...)`. `serve`, `config`, `version`, `help`, `completion` and flags of the settings are taken. Run it as `./bin/<app> seed` after `go tool tifa build`, in a test with `tifatest.Command(t, tifaapp.App, "seed", "--count", "3")`, and on the server with `go tool tifa deploy run seed` (arguments and flags after the command go to it). See `docs/guides/commands.md`.
+- Use `OnStart` for background goroutines too (jobs, mail queues) and stop them in `OnShutdown`. Register what a domain offers there too, such as `jobs.Handle("issue-digest", issues.Digest)`. Do not use `init()`.
+- One-off work (seed data, make a user an admin, fix rows) is a command: `OnCommand` adds plain `*cobra.Command` values with `root.AddCommand`, each made inside the function (not in a package-level variable). A command gets the flags and settings of `serve`, so options such as `DBPath` have their values, and `cmd.Context()` ends on Ctrl-C. `OnStart` and `OnShutdown` do not run: open what the command needs, such as `db, err := myapp.OpenDB(myapp.DBPath)` with `defer db.Close()`. Return errors (printed once, exit 1), and write with `fmt.Fprintln(cmd.OutOrStdout(), ...)`. `serve`, `config`, `version`, `help`, `completion` and flags of the settings are taken. Run it as `./bin/<app> seed` after `go tool tifa build`, in a test with `tifatest.Command(t, tifaapp.App, "seed", "--count", "3")`, and on the server with `go tool tifa deploy run seed` (arguments and flags after the command go to it). See `docs/guides/commands.md`.
 
 ## Sessions
 
@@ -302,7 +302,7 @@ func POST(c *tifa.Ctx, in Login) error {
 // app/logout/route.go
 func POST(c *tifa.Ctx) error { return tifa.ClearSession(c) }
 
-// hooks.go: keep visitors out of a part of the site
+// app/hooks.go: keep visitors out of a part of the site
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 	if strings.HasPrefix(c.Request().URL.Path, "/admin") && tifa.Session[auth.Session](c) == nil {
 		return tifa.Redirect("/login?next="+url.QueryEscape(c.Request().URL.RequestURI()), 302)

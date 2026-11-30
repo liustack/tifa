@@ -16,7 +16,7 @@ import (
 // A guard in OnRequest asks which route matched, c.Pattern() == "/account". After a folder of app/
 // is renamed the string names a route that is gone, the guard stops matching without a word, and
 // the build passes. The build warns where the code compares c.Pattern() with a string constant
-// that no route of the app can have, in the package of hooks.go, in these forms only:
+// that no route of the app can have, in the package of app/hooks.go, which holds the home route too, in these forms only:
 //
 //   - c.Pattern() == "x" and !=, on either side
 //   - switch c.Pattern() { case "x": }
@@ -103,7 +103,7 @@ func (g guardPatterns) nearest(lit string, prefix bool) []string {
 }
 
 func (a *analyzer) guardWarnings(routes []*route) []Warning {
-	pk := a.rootPk
+	pk := a.hooksPk
 	if pk == nil || pk.TypesInfo == nil || len(a.broken) > 0 || len(routes) == 0 {
 		return nil
 	}

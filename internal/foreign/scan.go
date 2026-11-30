@@ -198,7 +198,8 @@ func goRule(name string, fw goFramework) Rule {
 }
 
 // SourceFiles lists the TypeScript and JavaScript files of the app that the check reads: those
-// under app/ and setup.ts, as absolute paths. Declaration files, tests and node_modules are left out.
+// under app/, app/setup.ts among them, as absolute paths. Declaration files, tests and node_modules
+// are left out.
 func SourceFiles(root string) ([]string, error) {
 	var files []string
 	add := func(p string, d fs.DirEntry) {
@@ -212,9 +213,6 @@ func SourceFiles(root string) ([]string, error) {
 			return
 		}
 		files = append(files, p)
-	}
-	if setup, err := os.Stat(filepath.Join(root, "setup.ts")); err == nil && !setup.IsDir() {
-		files = append(files, filepath.Join(root, "setup.ts"))
 	}
 	appDir := filepath.Join(root, "app")
 	if info, err := os.Stat(appDir); err != nil || !info.IsDir() {

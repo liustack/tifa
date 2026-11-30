@@ -84,12 +84,12 @@ func appSource(m *analyze.Manifest, settings map[string]string, fingerprint stri
 	imports := goImports{byPath: map[string]string{}}
 
 	var app strings.Builder
-	app.WriteString("// App is the application as tifa build found it: the hooks of hooks.go, the Layouts and\n// routes, the session type and the runtime settings of tifa.yaml. The main of .tifa serves it,\n// and the tests of the app start it with tifatest.Start.\n")
+	app.WriteString("// App is the application as tifa build found it: the hooks of app/hooks.go, the Layouts and\n// routes, the session type and the runtime settings of tifa.yaml. The main of .tifa serves it,\n// and the tests of the app start it with tifatest.Start.\n")
 	app.WriteString("var App = server.App{\n")
 	if len(m.Hooks) > 0 {
 		app.WriteString("Hooks: server.Hooks{\n")
 		for _, h := range m.Hooks {
-			fmt.Fprintf(&app, "%s: hooks.%s,\n", h, h)
+			fmt.Fprintf(&app, "%s: %s.%s,\n", h, imports.alias(m.Module+"/app", "app"), h)
 		}
 		app.WriteString("},\n")
 	}
@@ -179,11 +179,9 @@ func appSource(m *analyze.Manifest, settings map[string]string, fingerprint stri
 		src.WriteString("\"github.com/liustack/tifa\"\n")
 	}
 	src.WriteString("\"github.com/liustack/tifa/server\"\n")
-	if len(m.Hooks) > 0 {
-		fmt.Fprintf(&src, "\nhooks %q\n", m.Module)
-	} else if len(m.Settings) > 0 || m.Content != nil {
+	if len(m.Settings) > 0 || m.Content != nil {
 		// options.go defines the options of the app when the package starts, and content.go
-		// declares its content collections.
+		// declares its content collections. The packages of app/ need not import the root.
 		fmt.Fprintf(&src, "\n_ %q\n", m.Module)
 	}
 	if m.Session != nil {
@@ -201,8 +199,8 @@ func appSource(m *analyze.Manifest, settings map[string]string, fingerprint stri
 }
 
 // goImports names the imported packages of tifaapp/app.go after their directory IDs, such as
-// app_projects_list for app/projects/list, so names never clash with tifa, server, hooks or
-// sessiontype: a directory ID starts with app.
+// app_projects_list for app/projects/list, so names never clash with tifa, server or
+// sessiontype: a directory ID starts with app. Package app holds the hooks and the home route.
 type goImports struct {
 	byPath map[string]string
 	order  []string // import paths in first-use order, which follows the manifest order

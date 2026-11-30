@@ -10,13 +10,13 @@ import (
 	"os"
 	"sync"
 	"time"
-
-	"github.com/liustack/tifa"
 )
 
-type fileStore struct {
+// FileStore keeps the sessions in the file at Path, so that a second process finds the sessions of
+// the first.
+type FileStore struct {
 	mu   sync.Mutex
-	path string
+	Path string
 }
 
 type fileRecord struct {
@@ -25,9 +25,9 @@ type fileRecord struct {
 }
 
 // load reads the records. A file that does not exist yet holds none.
-func (s *fileStore) load() (map[string]fileRecord, error) {
+func (s *FileStore) load() (map[string]fileRecord, error) {
 	records := map[string]fileRecord{}
-	data, err := os.ReadFile(s.path)
+	data, err := os.ReadFile(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return records, nil
 	}
@@ -40,15 +40,15 @@ func (s *fileStore) load() (map[string]fileRecord, error) {
 	return records, nil
 }
 
-func (s *fileStore) save(records map[string]fileRecord) error {
+func (s *FileStore) save(records map[string]fileRecord) error {
 	data, err := json.Marshal(records)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.path, data, 0o600)
+	return os.WriteFile(s.Path, data, 0o600)
 }
 
-func (s *fileStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
+func (s *FileStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -65,7 +65,7 @@ func (s *fileStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	return r.Data, true, nil
 }
 
-func (s *fileStore) Put(ctx context.Context, key string, data []byte, expiry time.Time) error {
+func (s *FileStore) Put(ctx context.Context, key string, data []byte, expiry time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func (s *fileStore) Put(ctx context.Context, key string, data []byte, expiry tim
 	return s.save(records)
 }
 
-func (s *fileStore) Delete(ctx context.Context, key string) error {
+func (s *FileStore) Delete(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -91,12 +91,4 @@ func (s *fileStore) Delete(ctx context.Context, key string) error {
 	}
 	delete(records, key)
 	return s.save(records)
-}
-
-// OnStart keeps the sessions in the file named by SESSION_FILE when it is set.
-func OnStart(ctx context.Context) error {
-	if path := os.Getenv("SESSION_FILE"); path != "" {
-		tifa.SetSessionStore(&fileStore{path: path})
-	}
-	return nil
 }

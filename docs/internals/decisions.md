@@ -424,7 +424,7 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Why not.** A `layout_.tsx` drops the root Layout, the root Layout may be left out, and a reader could not tell the code of the Layout from the code of the app.
 
-**Instead.** [`setup.ts`](../pages-and-data/hooks.md#setupts).
+**Instead.** [`app/setup.ts`](../pages-and-data/hooks.md#setupts).
 
 ### One head export in the root Layout
 
@@ -440,7 +440,7 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Why not.** Next to `hooks.go` it reads as the same thing, and `hooks` in a `.ts` file reads as React hooks.
 
-**Instead.** `setup.ts`: plain top-level code with nothing to export.
+**Instead.** `app/setup.ts`: plain top-level code with nothing to export.
 
 ## Hooks and wiring
 
@@ -456,17 +456,34 @@ A redirect from the handler to the address the page already has does load it aga
 
 ### A rule on what the root package imports
 
-**Turned down.** A convention that the root package of an app imports nothing from `app/`.
+**Turned down, then taken (2026-11-30).** A convention that the root package of an app imports nothing from `app/`.
 
-**Why not.** How an app arranges its own imports is the app's business, not the framework's.
+**Why it was turned down.** How an app arranges its own imports seemed the app's business, not the framework's.
+
+**Why it was taken.** With the hooks in the root package, `OnStart` could not register what a domain offers without an import cycle, and apps worked around it with `init` and blank imports. The rule is now part of [the layout of the root package and app/](#the-layout-of-the-root-package-and-app). The build checks no rule of its own: an import that closes a cycle fails as Go fails it, with a message that says where the code goes.
 
 ### Another name for hooks.go, or hooks in any file
 
-**Turned down (2026-11-01).** `middleware.go`, `server.go` or `app.go` in place of `hooks.go`.
+**Turned down (2026-11-01).** `middleware.go`, `server.go` or `app.go` in place of `hooks.go`. On 2026-11-30 the file moved to `app/hooks.go` (see [the layout of the root package and app/](#the-layout-of-the-root-package-and-app)). The name stays.
 
 **Why not.** `middleware.go` fits only `OnRequest`, `server.go` says too little, and `app.go` reads as `app/`. `hooks` is the one name that holds start, shutdown, every request and every error, as `hooks.server.ts` does in SvelteKit. A fixed file name also tells a reader, and the build, where to look.
 
-**Instead.** `hooks.go`, `options.go`, `content.go` and `setup.ts` at the root of the app, each with one job: [Hooks](../pages-and-data/hooks.md).
+**Instead.** `app/hooks.go` and `app/setup.ts`, with `options.go` and `content.go` at the root, each with one job: [Hooks](../pages-and-data/hooks.md).
+
+### The layout of the root package and app/
+
+**Settled (2026-11-30).** Three layers. The root package is the bottom: `options.go`, `content.go`, `db.go`, `sessions.go`, `migrations/` and the other clients the whole app shares, each a file with a package variable and its open and close functions. It imports nothing of `app/`. A shared client that grows moves to its own package at the module root, named after its job (`cache/`, `queue/`, `mail/`). The domains under `app/` import the root package. `app/hooks.go`, in package `app`, is the top: `OnStart` opens the shared clients in order and registers what the domains offer, `OnShutdown` closes them in reverse, and `OnCommand`, `OnRequest` and `OnError` sit beside them. `app/setup.ts` sits next to it. A `hooks.go` or a `setup.ts` at the root fails the build and names the new place.
+
+**Why.** Go refuses import cycles. Domains import the root package for `DB` and the options, so hooks in the root package could not import a domain: registering the job handlers of a domain took an `init` in the domain and a blank import, which links the package only when something imports it and hides the wiring. Wiring at the top, with shared things at the bottom, is how others lay out the same problem: Phoenix keeps each shared resource as one file, `repo.ex` and `mailer.ex`, and `application.ex` starts them in order and stops them in reverse ([Directory structure](https://hexdocs.pm/phoenix/directory_structure.html)). Ben Johnson's [Standard Package Layout](https://www.gobeyond.dev/standard-package-layout/) puts each dependency in a package named after it and wires them together in `main`, and Gitea keeps the database in [`models/db`](https://github.com/go-gitea/gitea/blob/main/models/db/context.go), a package the models import.
+
+**Turned down.**
+- Hooks at the root: the cycle above.
+- A catch-all package such as `infra/` or `middleware/`: it names a kind of code, not a job, and grows into what nobody owns. A client gets a package named after its job, and `OnRequest` is the middleware.
+- Reading a root `hooks.go` or `setup.ts` as before, or with a warning: two places for one thing. The build error says where to move it.
+
+**Instead.** [Structuring an app](../start/structure.md) and [Hooks](../pages-and-data/hooks.md).
+
+**Reopen when** Go accepts import cycles between packages, or apps show a shared client that cannot sit below the domains.
 
 ### Names in hooks.go that are not events
 
@@ -481,7 +498,7 @@ A redirect from the handler to the address the page already has does load it aga
 
 ### Commands of the app
 
-**Settled (2026-11-27).** `func OnCommand(root *cobra.Command)` in `hooks.go`. The app adds plain Cobra commands to the root command of the program before the program reads its command line. A command gets the flags of the settings, the settings loaded as `serve` loads them, a context that ends on SIGINT and SIGTERM, and its error printed once with exit status 1. It runs no `OnStart` and no `OnShutdown`, and starts no server and no VMs: it opens what it needs, such as `OpenDB(DBPath)`. A name of the program (`serve`, `config`, `version`, `help`, `completion`) or a flag of the settings stops the program at start. `tifa deploy run` runs a command on the server as the service runs, and `tifatest.Command` runs one in a test.
+**Settled (2026-11-27).** `func OnCommand(root *cobra.Command)` in `app/hooks.go`. The app adds plain Cobra commands to the root command of the program before the program reads its command line. A command gets the flags of the settings, the settings loaded as `serve` loads them, a context that ends on SIGINT and SIGTERM, and its error printed once with exit status 1. It runs no `OnStart` and no `OnShutdown`, and starts no server and no VMs: it opens what it needs, such as `OpenDB(DBPath)`. A name of the program (`serve`, `config`, `version`, `help`, `completion`) or a flag of the settings stops the program at start. `tifa deploy run` runs a command on the server as the service runs, and `tifatest.Command` runs one in a test.
 
 **Why.** Not every command needs the database or the setup of serving, so a command comes before `OnStart` and not after it. Cobra is already a dependency of Tifa, and agents and Go developers know it, so subcommands, flags, help, required arguments and completion need no API of Tifa's.
 

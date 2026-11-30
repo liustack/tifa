@@ -196,7 +196,7 @@ pnpm dlx shadcn@latest init
 pnpm dlx shadcn@latest add button card
 ```
 
-Then point the aliases in `components.json` into `components/` so the app root keeps only `hooks.go`, `app/` and `components/` (a React hooks folder at the root would be mistaken for `hooks.go`):
+Then point the aliases in `components.json` into `components/` so what shadcn writes stays in one folder and the app root gets no `hooks/` or `lib/` beside its Go files:
 
 ```json
 "aliases": {

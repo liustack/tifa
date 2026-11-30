@@ -1,6 +1,7 @@
-// Package pagecachetest is the root of the app that tests pages with Cache. Its hook records
-// what the code of an app sees on a page with Cache, and sets a cookie on every answer.
-package pagecachetest
+// The hook of the app that tests pages with Cache records what the code of an app sees on a page
+// with Cache, and sets a cookie on every answer.
+
+package app
 
 import (
 	"net/http"

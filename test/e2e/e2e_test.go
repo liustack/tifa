@@ -539,7 +539,7 @@ func TestPagesApp(t *testing.T) {
 			t.Errorf("page lacks %s:\n%s", want, body)
 		}
 	}
-	// setup.ts at the app root runs before any route module evaluates: the root Layout reads at its
+	// app/setup.ts runs before any route module evaluates: the root Layout reads at its
 	// own top level what it set, in the VM and in the browser.
 	_, _, body = get(t, base+"/")
 	if !strings.Contains(body, `<nav data-setup="ran">`) {

@@ -2,7 +2,7 @@
 summary: '应用的设置从哪里来：tifa.yaml、参数、环境变量、.env、PORT、应用的选项、值的格式、配置错误'
 audience: app
 order: 17
-translatedFrom: ff5fbda210ef
+translatedFrom: ab3b24a02906
 read_when:
   - '用 tifa.String 之类的函数定义应用的选项，或者在 OnStart 里读取它'
   - '浏览器需要一个只有程序运行时才知道的值（比如公钥或 API 基础地址），而 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -124,7 +124,7 @@ var (
 - 值都是单个值。结构化的数据放进应用的一个文件里，选项只保存它的路径。
 - 无效的值会得到默认值，程序会把它和其他无效的设置和选项一起列出来，并在 `OnStart` 之前停止。
 - 在 `go test` 里，不管参数、变量和 `.env` 是什么，选项都保持默认值。
-- 根包导入的包读不到这些变量（那会造成导入循环）：由 `OnStart` 把值传给它们，比如 `store.Open(DBURL)`。
+- 根包导入的包（比如客户端包 `store/`）读不到这些变量（那会造成导入循环）：由 `app/hooks.go` 里的 `OnStart` 把值传给它们，比如 `store.Open(myapp.DBURL)`。`app/` 下的包导入根包，直接读它们。
 - 需要更多的应用，可以在 `OnStart` 里运行它自己的配置。
 
 `tifa build` 在这些情况下会失败，并写出文件和行号：`tifa.String` 之类在根目录 `options.go` 里的包级 `var` 的值之外的任何地方被调用，键不是字符串字面量或不符合[命名](#names)的规则，两项设置（应用的或 Tifa 的）会有同样的参数或环境变量（比如 `a.b_c` 和 `a_b.c`），以及一个键是另一个键的上级（比如 `db.url` 旁边有 `db.url.timeout`，或者 Tifa 的 `server.addr` 旁边有 `server.addr.port`）。如果这些错误漏过了构建，程序会在同样的错误上 panic。

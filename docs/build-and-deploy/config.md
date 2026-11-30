@@ -123,7 +123,7 @@ var (
 - Values are single values. Structured data goes into a file of the app, and an option holds its path.
 - An invalid value gives the default, and the program lists it with the other invalid settings and options and stops before `OnStart`.
 - In `go test` the options keep their defaults, whatever the flags, variables and `.env` are.
-- The packages that the root package imports cannot read these variables (it would be an import cycle): `OnStart` passes the values to them, such as `store.Open(DBURL)`.
+- The packages that the root package imports, such as a client package `store/`, cannot read these variables (it would be an import cycle): `OnStart` in `app/hooks.go` passes the values to them, such as `store.Open(myapp.DBURL)`. The packages under `app/` import the root package and read them directly.
 - An app that needs more can run its own configuration in `OnStart`.
 
 `tifa build` fails, naming the file and line, when `tifa.String` and the like are called anywhere but as the value of a package-level `var` in `options.go` at the root, when a key is not a string literal or does not follow the rule of [Names](#names), and when two settings, of the app or of Tifa, would have the same flag or environment variable, such as `a.b_c` and `a_b.c`, and when one key is a section of another, such as `db.url` next to `db.url.timeout`, or `server.addr.port` next to `server.addr` of Tifa. The program panics on the same mistakes if they get past the build.

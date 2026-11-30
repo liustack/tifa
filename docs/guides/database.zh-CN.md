@@ -2,7 +2,7 @@
 summary: '怎样用 SQLite 保存数据：用 goose 做迁移和让回滚一直能用的规则、`database is locked`、把 `db.backup` 备份到 R2 或 S3、Postgres'
 audience: app
 order: 2
-translatedFrom: 40700e060335
+translatedFrom: 28b44b266ba1
 read_when:
   - '给 Tifa 应用加数据库，或者扩充 `tifa new` 写出的那个'
   - '修改一个已经在运行的应用的表'
@@ -74,17 +74,17 @@ func open(path string) (*sql.DB, error) {
 ```
 
 ```go
-// hooks.go
+// app/hooks.go
 func OnStart(ctx context.Context) error {
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	if err != nil {
 		return err
 	}
-	DB = db
+	notes.DB = db
 	return nil
 }
 
-func OnShutdown(ctx context.Context) error { return DB.Close() }
+func OnShutdown(ctx context.Context) error { return notes.DB.Close() }
 ```
 
 `?` 之后的参数由驱动读取（[它的 README](https://github.com/liustack/sqlite#readme)）。`_pragma=name(value)` 在每个新连接上运行 `PRAGMA name = value`。`OnShutdown` 在正在处理的请求都完成之后运行，所以关闭 `DB` 时没有任何东西在用它。
@@ -270,7 +270,7 @@ PRAGMA foreign_keys = ON;
 部署可以在两个时间点之一运行迁移。两种方式运行的都是 `db.go` 里同一个 `migrate`。
 
 - **启动时，这是默认方式。** 新发布的 `OnStart` 通过 `OpenDB` 运行迁移。这时 `tifa deploy` 已经停掉了旧程序，所以迁移运行期间站点会停顿：请求在 socket 上等着，新发布开始监听后得到回答，一个都不会丢。一个短迁移只给重启本身的停顿多加一点点时间。
-- **切换前，在 `tifa.yaml` 里写 `deploy.release_command: migrate`。** 部署用新发布运行一次 `migrate` 命令（`tifa new` 把它写进了 `hooks.go`），在启动新发布之前，这时旧发布继续服务（见[发布命令](../build-and-deploy/deploy.zh-CN.md#the-release-command)）。命令失败时，什么都不切换。之后新发布的 `OnStart` 找不到要运行的迁移，所以停顿只剩重启。在 SQLite 上，这样做能让长迁移期间的读照常进行，但写不行：迁移在它的文件提交之前一直占着写锁，所以旧发布的写入会等 `busy_timeout`（5 秒），然后以 `database is locked` 失败。把长迁移拆成短文件，或者在空闲的时候运行。
+- **切换前，在 `tifa.yaml` 里写 `deploy.release_command: migrate`。** 部署用新发布运行一次 `migrate` 命令（`tifa new` 把它写在 `db.go` 里，并在 `app/hooks.go` 的 `OnCommand` 里加上），在启动新发布之前，这时旧发布继续服务（见[发布命令](../build-and-deploy/deploy.zh-CN.md#the-release-command)）。命令失败时，什么都不切换。之后新发布的 `OnStart` 找不到要运行的迁移，所以停顿只剩重启。在 SQLite 上，这样做能让长迁移期间的读照常进行，但写不行：迁移在它的文件提交之前一直占着写锁，所以旧发布的写入会等 `busy_timeout`（5 秒），然后以 `database is locked` 失败。把长迁移拆成短文件，或者在空闲的时候运行。
 
 两种方式的规则相同：
 
@@ -442,7 +442,7 @@ bucket 后面的路径（上面的 `app.db`）是这份副本在 bucket 里的�
 
 ### 应用拿它做什么 {#what-the-app-does-with-it}
 
-全部都在 `tifa new` 写出的 `db.go` 和 `hooks.go` 里：
+全部都在 `tifa new` 写出的 `db.go` 和 `app/hooks.go` 里：
 
 - **启动时**，在数据库打开之前：如果 `db.path` 指向的文件不存在，应用先从 bucket 恢复它。bucket 是空的，说明这是第一次启动，应用就用一个空数据库继续。然后它开始复制。
 - **运行时**，每次提交大约一秒后就在 bucket 里了。`notes.Backup.Sync(ctx)` 会等到目前为止提交的所有内容都到了那里，用在回答请求之前必须保存好的写入上。
@@ -495,26 +495,26 @@ func StartBackup(ctx context.Context, path, url string) (*replica.Replica, error
 }
 ```
 
-在 `hooks.go` 里，在 `OpenDB` 之前启动它，在数据库之后关闭它：
+在 `app/hooks.go` 里，在 `OpenDB` 之前启动它，在数据库之后关闭它：
 
 ```go
 func OnStart(ctx context.Context) error {
-	if DBBackup != "" {
-		b, err := StartBackup(ctx, DBPath, DBBackup)
+	if notes.DBBackup != "" {
+		b, err := notes.StartBackup(ctx, notes.DBPath, notes.DBBackup)
 		if err != nil {
 			return err
 		}
-		Backup = b
+		notes.Backup = b
 	}
-	db, err := OpenDB(DBPath)
+	db, err := notes.OpenDB(notes.DBPath)
 	// ... as before
 }
 
 func OnShutdown(ctx context.Context) error {
-	err := DB.Close()
-	if Backup != nil {
-		err = errors.Join(err, Backup.Close())
-		Backup = nil
+	err := notes.DB.Close()
+	if notes.Backup != nil {
+		err = errors.Join(err, notes.Backup.Close())
+		notes.Backup = nil
 	}
 	return err
 }

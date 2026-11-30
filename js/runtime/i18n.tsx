@@ -16,7 +16,7 @@ const defaultNS = 'translation'
 const namespaces = [...new Set(Object.values(locales).flatMap((byNamespace) => Object.keys(byNamespace)))]
 
 // i18n is the instance of the app. Every string is bundled, so init finishes at once and a server
-// render has them all. Formatters go at the top level of setup.ts, for example
+// render has them all. Formatters go at the top level of app/setup.ts, for example
 //
 //	i18n.services.formatter?.addCached('currency', (lng, options) => { ... })
 //

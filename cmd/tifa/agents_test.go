@@ -21,7 +21,7 @@ func existingApp(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/shop-front\n\ngo 1.27.0\n")
-	writeFile(t, filepath.Join(dir, "hooks.go"), "package shopfront\n")
+	writeFile(t, filepath.Join(dir, "db.go"), "package shopfront\n")
 	for name, content := range files {
 		writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), content)
 	}

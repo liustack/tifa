@@ -1,4 +1,4 @@
-package guardroutes
+package app
 
 import (
 	"strings"

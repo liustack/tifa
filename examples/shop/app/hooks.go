@@ -1,5 +1,7 @@
-// Package shop is the demonstration shop workspace built with tifa. This file holds its hooks.
-package shop
+// The hooks of the shop: the sitemap at start, the sign-in guard of the workbench, and the error
+// page.
+
+package app
 
 import (
 	"context"
@@ -8,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/liustack/tifa"
+	"github.com/liustack/tifa/examples/shop"
 )
 
 // OnStart lists the products and the journal posts for sitemap.xml and llms.txt.
@@ -21,7 +24,7 @@ func OnStart(context.Context) error {
 // It asks which route matched, not what the URL says, since one route has many spellings.
 func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 	route := c.Pattern()
-	if !Open && (strings.HasPrefix(route, "/projects/") || route == "/metrics") && tifa.Session[Session](c) == nil {
+	if !shop.Open && (strings.HasPrefix(route, "/projects/") || route == "/metrics") && tifa.Session[shop.Session](c) == nil {
 		return tifa.Redirect("/login?next="+url.QueryEscape(c.Request().URL.RequestURI()), 302)
 	}
 	return next(c)

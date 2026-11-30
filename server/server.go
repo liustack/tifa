@@ -30,7 +30,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Hooks are the optional functions of the application's hooks.go.
+// Hooks are the optional functions of the application's app/hooks.go.
 type Hooks struct {
 	OnStart    func(ctx context.Context) error
 	OnShutdown func(ctx context.Context) error

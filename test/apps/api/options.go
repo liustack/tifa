@@ -1,3 +1,5 @@
+// Package apitest is the root of an application with interface routes only, built and run by
+// test/e2e: its options.
 package apitest
 
 import "github.com/liustack/tifa"

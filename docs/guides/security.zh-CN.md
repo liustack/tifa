@@ -2,7 +2,7 @@
 summary: 'Tifa 默认替你防住了什么（跨站写入、会话 cookie、上限、响应头），以及你必须自己做的事'
 audience: app
 order: 12
-translatedFrom: 9280175c3fce
+translatedFrom: e368e0400e85
 read_when:
   - '准备上线，想知道 Tifa 已经防了什么、还有什么留给你'
   - '检查一个应用，或者 coding agent 写的代码，看有没有安全漏洞'
@@ -103,7 +103,7 @@ Tifa 没有限流器。`OnRequest` 能看到每个请求的方法和路径，所
 想要一个能直接抄的限流器，先 `go get golang.org/x/time/rate`。它给每个地址记一个令牌桶，表太大时就清空，只限最贵的那些路由（所有写操作，和 `q` 没有上限的搜索页），超限时答 429。把 `"/search"` 改成你自己的路由，有代理时把键换成你的代理设的头。
 
 ```go
-// hooks.go
+// app/hooks.go
 import (
 	"net"
 	"net/http"
