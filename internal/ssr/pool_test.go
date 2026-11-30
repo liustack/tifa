@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"os"
 	"regexp"
@@ -517,9 +518,15 @@ func (h logSink) WithGroup(string) slog.Handler      { return h }
 
 // captureLogs sends what the pool logs to f until the returned func runs.
 func captureLogs(f func(string)) (restore func()) {
-	old := slog.Default()
+	old, oldWriter, oldFlags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(logSink{f}))
-	return func() { slog.SetDefault(old) }
+	// slog.SetDefault points the output of package log at the sink, and putting the old logger back
+	// does not undo that, so a later warning would reach a sink of a test that is over.
+	return func() {
+		slog.SetDefault(old)
+		log.SetOutput(oldWriter)
+		log.SetFlags(oldFlags)
+	}
 }
 
 func swap[T any](target *T, value T) (restore func()) {
