@@ -505,3 +505,35 @@ func TestBindIgnoresFormTags(t *testing.T) {
 		t.Fatalf("%v %+v", err, got)
 	}
 }
+
+// LoadAgain runs each Load once more for the same request, those that ran before it included. The
+// headers, cookies and versions in other languages the second runs set are dropped, and after it
+// the request has the results of the first runs again.
+func TestLoadAgainRunsTheLoadsOnceMore(t *testing.T) {
+	c, w := newCtx("GET", "", "", 1024)
+	var calls atomic.Int32
+	load := func(c *Ctx) (int32, error) {
+		n := calls.Add(1)
+		c.SetHeader("X-Run", strconv.Itoa(int(n)))
+		c.SetCookie(&http.Cookie{Name: "seen", Value: strconv.Itoa(int(n))})
+		c.SetAlternates([]Alternate{{Language: "en-US", Path: "/" + strconv.Itoa(int(n))}})
+		return n, nil
+	}
+	if v, _ := use(c, load); v != 1 {
+		t.Fatalf("first run %d", v)
+	}
+	var again int32
+	LoadAgain(c, func() { again, _ = use(c, load) })
+	if again != 2 {
+		t.Errorf("second run %d, want 2", again)
+	}
+	if v, _ := use(c, load); v != 1 || calls.Load() != 2 {
+		t.Errorf("after LoadAgain %d, %d calls", v, calls.Load())
+	}
+	if h := w.Header(); h.Get("X-Run") != "1" || len(h.Values("Set-Cookie")) != 1 || h.Get("Set-Cookie") != "seen=1" {
+		t.Errorf("headers %v", h)
+	}
+	if list, _ := AlternatesOf(c); len(list) != 1 || list[0].Path != "/1" {
+		t.Errorf("alternates %v", list)
+	}
+}

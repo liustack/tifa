@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"runtime/debug"
 	"time"
@@ -84,6 +85,28 @@ func useKeyed[T any](c *Ctx, key uintptr, load func(*Ctx) (T, error)) (T, error)
 	}
 	value, _ := call.value.(T) // a nil interface result stays the zero value
 	return value, nil
+}
+
+// LoadAgain runs run with every Load and Layout of the request forgotten, so that each one run
+// asks for through Use runs once more, for tifatest.StartPages, which runs the Loads of a page twice
+// to compare their data. Once run returns, the request has the results of the first runs again, and
+// the response headers and versions in other languages it had before: what the second runs set
+// is dropped. The caller makes sure no Load of the request runs at the time.
+func LoadAgain(c *Ctx, run func()) {
+	c.req.mu.Lock()
+	loads, alternates, altSet := c.req.loads, c.req.alternates, c.req.altSet
+	c.req.loads = map[uintptr]*loadCall{}
+	c.req.mu.Unlock()
+	header := c.w.Header()
+	kept := header.Clone()
+	defer func() {
+		clear(header)
+		maps.Copy(header, kept)
+		c.req.mu.Lock()
+		c.req.loads, c.req.alternates, c.req.altSet = loads, alternates, altSet
+		c.req.mu.Unlock()
+	}()
+	run()
 }
 
 // startLoad notes that a Load of the request starts now, unless one started before. The caller

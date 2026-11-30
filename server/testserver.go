@@ -48,7 +48,11 @@ var tests struct {
 // closeServer, which waits for it, and puts the process back. One server runs at a time:
 // StartTest fails while another has not stopped, or a handler of one still runs, as the session
 // store, SetHTTPHandler and the content are those of the process.
-func StartTest(ctx context.Context, app App, srv *http.Server) (stop func(closeServer func()) error, err error) {
+//
+// log is where the checks of the pages report, nil for none: a page the render memo keeps renders a
+// second time with the clock moved on, and its Loads run a second time for each request, see
+// renderTwice and checkAgain.
+func StartTest(ctx context.Context, app App, srv *http.Server, log TestLog) (stop func(closeServer func()) error, err error) {
 	tests.mu.Lock()
 	if tests.held {
 		tests.mu.Unlock()
@@ -87,6 +91,9 @@ func StartTest(ctx context.Context, app App, srv *http.Server) (stop func(closeS
 	cfg.Server.RequestLog = false
 	cfg.SSR.VMs = min(cfg.SSR.VMs, testVMs)
 	s := newServer(cfg, app.Hooks)
+	if log != nil {
+		s.tests = &pageTests{log: log, warned: map[string]bool{}}
+	}
 	s.setI18n(app.I18n)
 	s.setSite(app.SiteURL)
 	s.register(app.Layouts, app.Routes)
@@ -214,7 +221,7 @@ func (s *server) openSharedFront(dist fs.FS, cfg config.SSR) error {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if pool, err = ssr.NewPool(string(source), sourceMap, cfg, false); err != nil {
+		if pool, err = ssr.NewTestPool(string(source), sourceMap, cfg); err != nil {
 			return err
 		}
 		tests.pool, tests.poolKey = pool, key

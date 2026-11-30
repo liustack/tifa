@@ -725,7 +725,13 @@ func (s *server) pageHandler(r Route, chain []load) func(*tifa.Ctx) error {
 		if !r.SSR {
 			return s.dataOnly(c, items, http.StatusOK, r.Path)
 		}
-		return s.renderPage(c, items, loads, http.StatusOK, !r.NoMemo, r.Path)
+		// tifatest.StartPages runs the Loads of a page the memo keeps twice, to find data that
+		// differs while the page does not (checkAgain).
+		var again map[string]routeResult
+		if s.tests != nil && !r.NoMemo && core.RenderClock(c.Context()) == nil {
+			again = s.loadAgain(c, chain)
+		}
+		return s.renderPage(c, items, loads, http.StatusOK, !r.NoMemo, r.Path, again)
 	}
 }
 
@@ -938,8 +944,9 @@ func hashString(h hash.Hash, s string) {
 // render that other requests for the same page wait for at the time (renderCached). With
 // server.compress the ETag is weak: the page goes out in several encodings under it, and the 304,
 // which is answered before the encoding is known, carries the same ETag as the 200. key is the key
-// of the page's preloads (see front.preload).
-func (s *server) renderPage(c *tifa.Ctx, items map[string]routeResult, since time.Time, status int, cache bool, key string) error {
+// of the page's preloads (see front.preload). again holds the results of a second run of the Loads
+// under tifatest.StartPages, nil otherwise (see checkAgain).
+func (s *server) renderPage(c *tifa.Ctx, items map[string]routeResult, since time.Time, status int, cache bool, key string, again map[string]routeResult) error {
 	r := c.Request()
 	data, texts, pageTexts, err := renderInput(items)
 	if err != nil {
@@ -1004,6 +1011,9 @@ func (s *server) renderPage(c *tifa.Ctx, items map[string]routeResult, since tim
 			s.dropPagePolicy(c.Writer().Header())
 			return c.NoContent(http.StatusNotModified)
 		}
+	}
+	if again != nil && cache && status == http.StatusOK {
+		s.checkAgain(c, f, in, again, key)
 	}
 	failed.start = time.Now()
 	if cache {
@@ -1080,13 +1090,13 @@ var errClientGone = fmt.Errorf("tifa: the client went away: %w", context.Cancele
 // server.compress the render compresses the page into both its forms once, so no request
 // compresses it again, whatever encoding the request that started the render takes.
 func (s *server) renderCached(c *tifa.Ctx, f *front, in ssr.Input, key string, status int, failed *renderError, since time.Time) error {
-	method, path := c.Request().Method, c.Request().URL.Path
+	method, path, pattern := c.Request().Method, c.Request().URL.Path, c.Pattern()
 	// A render that fails once no request waits has no OnError to go to, so it is logged.
 	unheard := func(err error) {
 		core.Logger().ErrorContext(c.Context(), "tifa: a render failed and no request waits for it", "method", method, "path", path, "err", &renderError{err: err, f: f, in: in})
 	}
 	got, err := s.memo.fetch(c.Request().Context(), key, in.URL, s.memo.route(c.Pattern()), unheard, func(ctx context.Context) (cachedPage, keep, error) {
-		return s.renderOne(ctx, f, in, status == http.StatusOK, method, path)
+		return s.renderOne(ctx, f, in, status == http.StatusOK, method, path, pattern)
 	})
 	if err != nil {
 		if clientLeft(c.Request(), err, false) {
@@ -1109,10 +1119,11 @@ func (s *server) renderCached(c *tifa.Ctx, f *front, in ssr.Input, key string, s
 // the input as the HTML does. memo is false for a 404 or an error page: the memo keeps none of them,
 // so that URLs a visitor makes up do not fill it, while the requests that wait for the render still
 // share it. A render that fails again for the same input (failsAgain) is remembered for a few
-// seconds, outside tifa dev, where the developer fixes the code and reloads. tifa dev renders a page
-// the memo keeps once more to find out whether it reads the time or a random number, see
-// devRenderTwice.
-func (s *server) renderOne(ctx context.Context, f *front, in ssr.Input, memo bool, method, path string) (cachedPage, keep, error) {
+// seconds, outside tifa dev, where the developer fixes the code and reloads. tifa dev and
+// tifatest.StartPages render a page the memo keeps once more to find out whether it reads the time
+// or a random number, see renderTwice, and tifa dev compares it with the last render of its URL
+// (dataCheck.seen). pattern is the route of the request.
+func (s *server) renderOne(ctx context.Context, f *front, in ssr.Input, memo bool, method, path, pattern string) (cachedPage, keep, error) {
 	rendered, err := f.render(ctx, in)
 	var redirect *ssr.RedirectError
 	if errors.As(err, &redirect) {
@@ -1126,9 +1137,14 @@ func (s *server) renderOne(ctx context.Context, f *front, in ssr.Input, memo boo
 		}
 		return cachedPage{html: rendered.HTML}, kept, err
 	}
-	if memo && s.dev != nil {
-		if warned, differs := s.devRenderTwice(ctx, f, in, rendered, method, path); differs {
+	if memo && (s.dev != nil || s.tests != nil) {
+		if warned, differs := s.renderTwice(ctx, f, in, rendered, method, path, pattern); differs {
 			return cachedPage{html: warned.HTML, policy: s.renderedPolicy(f, in, warned)}, keepNot, nil
+		}
+		if s.dev != nil {
+			if text := s.data.seen(pattern, in, rendered.HTML); text != "" {
+				core.Logger().Warn("tifa: "+text, "method", method, "path", path)
+			}
 		}
 	}
 	html, policy := rendered.HTML, s.renderedPolicy(f, in, rendered)
@@ -1197,35 +1213,58 @@ func (s *server) sealPage(page cachedPage) (cachedPage, bool) {
 }
 
 // devClockShift is how far tifa dev moves the clock of the second render of a page (see
-// devRenderTwice): more than a day, and not a round number of minutes or hours, so that a page
+// renderTwice): more than a day, and not a round number of minutes or hours, so that a page
 // that shows the date, the time to the minute or "3 hours ago" renders differently.
 const devClockShift = 36*time.Hour + 7*time.Minute + 13*time.Second
 
-// devRenderTwice is what tifa dev adds to the render of a page that the render memo keeps: it
-// renders the same input again, with the clock of the VM moved on by devClockShift, and when the
-// HTML differs, the page read the time or a random number while rendering, which the cache would
-// freeze. It then returns the page with the warning in the overlay of the dev client and true, and
-// the terminal gets the warning with the place where the two renders part. The page is not cached,
-// so each request warns until the page is fixed. A second render that fails is left alone: the
-// first one is what the request gets.
-func (s *server) devRenderTwice(ctx context.Context, f *front, in ssr.Input, rendered ssr.Page, method, path string) (ssr.Page, bool) {
+// renderTwice is what tifa dev and tifatest.StartPages add to the render of a page that the render
+// memo keeps: it renders the same input again, with the clock of the VM moved on by devClockShift,
+// and when the HTML differs, the page read the time or a random number while rendering, which the
+// cache would freeze. Under tifa dev it then returns the page with the warning in the overlay of
+// the dev client and true, and the terminal gets the warning with the place where the two renders
+// part. Under StartPages the test fails with the warning, and the page goes out as it rendered. The
+// page is not cached, so each request warns until the page is fixed. A second render that fails is
+// left alone: the first one is what the request gets. When the two renders are the same, StartPages
+// notes in the log of the test each place where the code of the app read the time or a random
+// number, as tifa dev logs it.
+func (s *server) renderTwice(ctx context.Context, f *front, in ssr.Input, rendered ssr.Page, method, path, pattern string) (ssr.Page, bool) {
 	later, reads := ssr.WithReads(core.WithRenderClock(ctx, func() time.Time { return time.Now().Add(devClockShift) }))
 	again, err := f.render(later, in)
 	first, second := rendered.HTML, again.HTML
-	if err != nil || second == first {
+	if err != nil {
 		return ssr.Page{}, false
+	}
+	if second == first {
+		if s.tests != nil {
+			for _, w := range reads.Warnings() {
+				if s.tests.once("read " + w) {
+					s.tests.log.Logf("tifa: ssr: %s", w)
+				}
+			}
+		}
+		return ssr.Page{}, false
+	}
+	who := "tifa dev"
+	if s.dev == nil {
+		who = "tifatest.StartPages"
 	}
 	i := 0
 	for i < len(first) && i < len(second) && first[i] == second[i] {
 		i++
 	}
 	text := "This page read the time or a random number while rendering, so two renders of the same data differ. " +
-		"tifa dev renders the page a second time with the clock 36 hours on, and the two differ. " +
+		who + " renders the page a second time with the clock 36 hours on, and the two differ. " +
 		"Change the component so it renders the same, or write Memo = false in route.go. " +
 		"The built app would keep the first render for later requests.\n\n" +
 		"First render:  " + around(first, i) + "\nSecond render: " + around(second, i)
 	if places := reads.Places(); len(places) > 0 {
 		text += "\n\nThe code of the app read them here:\n  " + strings.Join(places, "\n  ")
+	}
+	if s.dev == nil {
+		if s.tests.once("clock " + pattern) {
+			s.tests.log.Errorf("tifa: %s %s: %s", method, path, text)
+		}
+		return rendered, true
 	}
 	core.Logger().Warn("tifa: "+text, "method", method, "path", path)
 	if s.devErrors != nil {
@@ -1490,7 +1529,7 @@ func (s *server) errorPage(c *tifa.Ctx, e tifa.Error, err error, items map[strin
 	if ssrOn {
 		// The page goes through the render memo unless its page turned it off. The key of the
 		// Layout of a URL that matches no page is never a path of a page.
-		renderErr = s.renderPage(c, items, loads, e.Status, !s.uncached[key], key)
+		renderErr = s.renderPage(c, items, loads, e.Status, !s.uncached[key], key, nil)
 	} else {
 		renderErr = s.dataOnly(c, items, e.Status, key)
 	}

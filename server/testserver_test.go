@@ -47,7 +47,7 @@ func TestStartTestKeepsTheVMsOfTheProcessAtTheCap(t *testing.T) {
 				}}},
 		}
 		srv := httptest.NewUnstartedServer(nil)
-		stop, err := StartTest(context.Background(), app, srv.Config)
+		stop, err := StartTest(context.Background(), app, srv.Config, nil)
 		if err != nil {
 			srv.Close()
 			t.Fatalf("%s: %v", mark, err)
