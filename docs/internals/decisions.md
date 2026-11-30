@@ -828,6 +828,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** running the installs surprises people, or a step needs a choice that only the user can make.
 
+### tifa new makes a git repository
+
+**Settled (2026-11-30).** After the files are written and after `go mod tidy` and the install, `tifa new` runs `git init` in the new app and commits what `git add -A` takes, with the message `Initial commit from tifa new`, so `go.sum` and the lock file are in the first commit and the `.gitignore` of the app decides the rest. It skips both, with one line that says why, when `git` is not on PATH or the folder is already inside a git work tree. When the commit fails, most often for want of `user.name` and `user.email`, the repository stays made with nothing committed, one line says to commit yourself, and the exit status is 0, as with a failed install. In CI and from a tifa built in a checkout the step is printed with the others and not run.
+
+**Why.** The app ships `.gitattributes` and a CI workflow, which only work in a repository, and `tifa deploy` writes the git commit of each release to `deploys.log`. `create-next-app`, `rails new` and `cargo new` make the repository too, so a new user expects it.
+
+**Reopen when** the commit surprises people, for example in a folder that a parent repository tracks by a means the check does not see, or a step needs a choice that only the user can make.
+
 ### Telling Windows users to use WSL
 
 **Turned down (2026-11-22).** Docs or commands that need WSL on a developer's machine.

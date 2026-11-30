@@ -133,7 +133,7 @@ cd myapp
 go tool tifa dev     # http://127.0.0.1:9527
 ```
 
-`tifa new` 会自己运行 `go mod tidy` 和 `pnpm install`，它们下载 Go 和 npm 的包，并写出编辑器要读的类型。在从没构建过 Tifa 应用的机器上，这一步加上第一次 `tifa dev` 可能要几分钟。编译本身在 Apple M4 上约 7 秒（空的构建缓存，整个应用），之后的构建用缓存。
+`tifa new` 会自己运行 `go mod tidy` 和 `pnpm install`，它们下载 Go 和 npm 的包，并写出编辑器要读的类型，最后做第一次 git 提交。在从没构建过 Tifa 应用的机器上，这一步加上第一次 `tifa dev` 可能要几分钟。编译本身在 Apple M4 上约 7 秒（空的构建缓存，整个应用），之后的构建用缓存。
 
 `tifa new` 写好一个存在 SQLite 里的小待办清单，留给你换成自己的业务：一个首页（Go 的 `Load`，页面在浏览器里调用的 `POST`）、每条待办一个页面、存在数据库里的会话、测试，以及一个运行 `go tool tifa check` 的 GitHub Actions 工作流。传 `--empty` 可以不带待办清单。模块路径默认是目录名，也可以传 `--module example.com/myapp`。
 
