@@ -689,6 +689,13 @@ func (s *server) results(c *tifa.Ctx, f *loadFailure) (items map[string]routeRes
 			redirect, public = x.redirect, x.public
 		}
 	}
+	// A route that failed turns the visitor away from every route below it, whose Loads ran at the
+	// same time: none of their data, nor an error of their own, goes into the answer. Each gets the
+	// result of the failed route, which is what it returns when its Load passes that Layout to
+	// tifa.Use, so the router shows the same page.
+	for _, l := range f.chain[f.failed+1:] {
+		items[l.id] = items[f.chain[f.failed].id]
+	}
 	return items, redirect, public
 }
 

@@ -370,8 +370,9 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request, pattern string, p
 
 // fail turns the error OnRequest returned into a response. Redirects, ErrNotFound and
 // tifa.Error are expected results and skip OnError. page answers with an HTML page instead of
-// JSON. A failed Load that OnRequest returned unchanged keeps the results of every loaded
-// route: a data request answers them by route, a page renders with them. A request whose client
+// JSON. A failed Load that OnRequest returned unchanged keeps the results of the routes above the
+// outermost failure, and the routes below it get its result (see Server.results): a data request
+// answers them by route, a page renders with them. A request whose client
 // went away while it waited for a shared render (errClientGone) has its connection cut.
 func (s *server) fail(c *tifa.Ctx, w *writer, err error, page bool) {
 	// An error is not a page a shared cache may keep, whatever the framework wrote before it failed.

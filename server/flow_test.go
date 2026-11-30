@@ -70,8 +70,9 @@ func TestDataRequestFailsNextLikeThePage(t *testing.T) {
 	}
 }
 
-// When OnRequest returns the error of Next as it is, the data request is answered by route,
-// each with its own status, and OnError runs once, after OnRequest.
+// When OnRequest returns the error of Next as it is, the data request is answered by route, and
+// OnError runs once, after OnRequest. The page below the failed Layout gets the Layout's result,
+// not its own data.
 func TestDataRequestAnswersByRouteWhenNextFailsUnhandled(t *testing.T) {
 	var reported []error
 	var order []string
@@ -88,7 +89,7 @@ func TestDataRequestAnswersByRouteWhenNextFailsUnhandled(t *testing.T) {
 	s, _ := newFrontServer(t, app)
 	w := getSecret(s, "/secret?deny=1")
 	got := routesOf(t, w)
-	if w.Code != 200 || got["app/layout"].Status != 500 || got["app/layout"].Error != "reported" || got["app/secret"].Status != 200 {
+	if w.Code != 200 || got["app/layout"].Status != 500 || got["app/layout"].Error != "reported" || got["app/secret"] != got["app/layout"] || strings.Contains(w.Body.String(), "PRIVATE_SECRET") {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 	if strings.Join(order, ", ") != "OnRequest returns, OnError" || len(reported) != 1 || !errors.Is(reported[0], errDenied) {
