@@ -138,7 +138,7 @@ const realRoot = fs.realpathSync(root)
 let server = null
 let listening = false // server.listen returned
 let ssrWorker = null // builds the SSR bundle when this process is not a production one
-const retiring = new Set() // the closes of the SSR workers that ssrWorkerBuilds replaced
+const retiring = new Set() // the closes of the SSR workers that replaceSSRWorker replaced
 let watched = null // what records returns
 // records returns record of watchedBuilds for the builds of this thread.
 const records = () => (watched ??= watchedBuilds(import.meta.resolve('vite')))
@@ -514,11 +514,9 @@ const ops = {
         // last build are checked while this one runs, and the ones it adds after it.
         const linked = checkedStyles
         const checking = checkStyles(linked)
-        // A failed build leaves as much behind, so it counts too. A thread that ended, such as by an
-        // error a plugin did not catch, would fail every later build with that error.
-        const { styles, plainStyles, modules, incomplete, warnings } = await worker.build({ assets, minify }).finally(() => {
-          if (++worker.builds === ssrWorkerBuilds || worker.failed) replaceSSRWorker(worker)
-        })
+        // A thread that ended, such as by an error a plugin did not catch, would fail every later
+        // build with that error, so a failed build gets a new thread too.
+        const { styles, plainStyles, modules, incomplete, warnings } = await worker.build({ assets, minify }).finally(() => replaceSSRWorker(worker))
         const failed = (await checking) ?? (await checkStyles(styles.filter((file) => !linked.includes(file))))
         if (failed) throw failed
         checkedStyles = styles
@@ -837,16 +835,16 @@ async function ssrThread() {
   })
 }
 
-// ssrWorkerBuilds is how many SSR bundles one worker thread builds before replaceSSRWorker replaces
-// it. Every build creates a Vite builder, and a thread never frees all of one: Vite loads the
-// bundled Vite config as a new ES module three times per builder (once for the config and once per
+// Every SSR build runs in a new worker thread, and replaceSSRWorker ends the thread afterwards.
+// Every build creates a Vite builder, and a thread never frees all of one: Vite loads the bundled
+// Vite config as a new ES module three times per builder (once for the config and once per
 // environment), which Node never unloads, and Rolldown's native callbacks keep the plugins and
 // environments of each build (rolldown/rolldown#10887, fixed in 1.2.16, and #11444, fixed after
-// 1.3.2). In a small app that is about 5 MB of heap per build, more with a larger config. Ending
-// the thread frees all of it. The new worker loads Vite while tifa dev waits for the next edit, so
-// the price is one build with cold code every ssrWorkerBuilds builds.
-const ssrWorkerBuilds = 10
-
+// 1.3.2). Garbage also piles up in the heap of a thread that builds again and again: on the example
+// shop 20 builds in one thread (the old limit was 10 per thread) peaked at 2.6 GB for the Node
+// process, and a new thread per build peaks at 1.7 GB (with MIMALLOC_PURGE_DELAY=0, see node.go).
+// Ending the thread frees all of it. The new thread loads Vite while tifa dev waits for the next
+// edit, so a build does not wait for it.
 // replaceSSRWorker starts a new SSR worker for the next builds and closes old.
 function replaceSSRWorker(old) {
   ssrWorker = startSSRWorker()
@@ -855,8 +853,7 @@ function replaceSSRWorker(old) {
 }
 
 // startSSRWorker starts the SSR worker thread. Its build returns once the worker has built the
-// bundle, and throws the error of a failed build. builds counts the calls of build, for
-// replaceSSRWorker, and failed reports whether the thread ended or failed. Its close returns once the worker has ended and all it printed is in the
+// bundle, and throws the error of a failed build. Its close returns once the worker has ended and all it printed is in the
 // output of this process. Given a timeout in milliseconds, close stops a worker that has not
 // ended by then, which may drop the end of what it printed.
 function startSSRWorker() {
@@ -897,10 +894,6 @@ function startSSRWorker() {
   worker.on('exit', (code) => fail(new Error(`the SSR worker thread exited with code ${code}`)))
   worker.unref()
   return {
-    builds: 0,
-    get failed() {
-      return failed !== null
-    },
     build(request) {
       if (failed) return Promise.reject(failed)
       const id = ++next
