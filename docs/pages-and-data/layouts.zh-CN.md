@@ -1,10 +1,11 @@
 ---
-summary: 'layout.tsx 和 Layout、嵌套、tifa.Use、面包屑和当前位置、layout_.tsx、代替路由分组的写法'
+summary: 'layout.tsx 和 Layout、嵌套、tifa.Use、检查访问权限、面包屑和当前位置、layout_.tsx、代替路由分组的写法'
 audience: app
 order: 2
-translatedFrom: 234af30f95e2
+translatedFrom: 1083f9a92d13
 read_when:
   - '编写 layout.tsx 或 route.go 里的 `Layout` 函数，或者用 `tifa.Use` 共享它的数据'
+  - '在布局里拒绝访客，比如没登录的访客，或者构建因 "Layout turns visitors away by their session" 失败'
   - '用 `layout_.tsx` 给站点的一部分单独的外框'
   - '在找路由分组、`(group)` 文件夹，或者不往 URL 里加东西的 Layout'
   - '想让站点的一部分页面有别的页面没有的外框，比如首页旁边有一个控制台'
@@ -31,8 +32,38 @@ func Layout(c *tifa.Ctx) (projects.Project, error) {
 - 布局读的是它自己文件夹的路径参数：`app/projects/project+/route.go` 里的 `Layout` 可以读 `project`，不能读 `order`。它下面文件夹的参数读出来是 `""`，`c.Param` 和 `c.Request()` 里都一样，因为访问者在它下面的页面之间跳转时，布局的数据还留着。构建在看得见这种常量名字的地方会失败。页面的 `Load` 读它自己路径里的参数，构建也同样检查常量名字。
 - 在同一个布局下的页面之间切换时，布局组件不会重新挂载，保持它的状态。当它的文件夹或上层文件夹的路径参数变了（比如在 `app/projects/projectId+/` 下从 `/projects/a` 转到 `/projects/b`），布局会重新挂载，它的状态重置，不管它的 `Layout` 函数读没读这个参数：路径说的是页面显示的是哪样东西，所以草稿、展开的面板、表单里填的值都不会带到另一个项目上。页面的工作方式相同，没有 `Load` 的页面也一样，这和 Next.js 一致。换参数后还要留着的东西，比如物品详情旁边那个列表滚动到的位置，放在参数文件夹上层的布局里。查询参数变了时，即使是它读取的，布局也会重新加载它的数据并渲染，但不会重新挂载，保持它的状态，这是 TanStack Router 的默认行为。所以过滤条件会保持访客选的视图。组件根据 `Load` 的数据设置的状态，比如用 `useState(data.x)`，也不会因为新的查询而重置。需要它跟随新数据的地方，给组件一个来自这个值的 `key`，或者在 effect 里更新状态。页面的工作方式相同。
 - 页面和布局可以调用 `tifa.Use(c, project.Layout)`，为当前请求拿到包住它们的某个布局的结果：同一文件夹或上层文件夹的布局，除非中间的 `layout_.tsx` 把它去掉了。同一个 `Layout` 在每个请求里只运行一次。传入任何其他布局，或者传入的不是包级的 `Layout` 函数（比如闭包），构建在看得见的地方都会失败。`Layout` 函数不能使用它自己的布局，不管是直接还是通过辅助函数。带查询参数的布局暂时不能传给 `tifa.Use`，构建会这样告诉你：别的 `Load` 需要某个布局的结果时，让这个布局不带查询参数，并在页面的 `Load` 里读取它们。
-- 在浏览器里导航时，导航数据请求只运行所列路由的 `Load` 和 `Layout` 函数。如果某个上层布局的数据还在缓存里，那个布局就不在列表里，它的 `Layout` 这次不会运行。所以不要只在布局里做权限检查。把它们放进 `OnRequest`，或者让页面的 `Load` 通过 `tifa.Use` 依赖做检查的布局，这样检查在每个请求上都会运行。
+- 在浏览器里导航时，导航数据请求只运行所列路由的 `Load` 和 `Layout` 函数。如果某个上层布局的数据还在缓存里，那个布局就不在列表里，它的 `Layout` 这次不会运行。所以拒绝访客的 `Layout` 挡不住它下面的页面：见[检查访问权限](#checking-access)。
 - 根布局还放着站点的 `documentHead`（见[文档外壳和 documentHead](head.zh-CN.md#the-document-shell-and-documenthead)）。
+
+## 检查访问权限 {#checking-access}
+
+拒绝访客（比如没登录的访客）的 `Layout` 函数，挡不住访客看到它下面的页面：
+
+- 页面的 `Load` 函数和它上面的 `Layout` 函数同时运行，响应里带着每个成功了的函数的数据，`Layout` 拒绝了也一样。于是页面的数据会出现在显示布局错误的那个页面里，也会出现在点击链接的响应里。
+- 在这个布局下面的页面之间点击链接时，浏览器只请求它还没有的数据。它还有这个布局的数据，所以布局的 `Layout` 函数不会运行。任何人都可以发这样的请求，只要一个页面的数据。
+
+所以要在页面的每个请求都会运行的地方检查：
+
+- 在 `OnRequest` 里，按匹配到的路由（`c.Pattern()`）检查。它在任何 `Load` 之前运行，整页加载和点击链接都一样。[守卫](../guides/sign-in.zh-CN.md#the-guard)里有一个例子。
+- 在下面每个页面的 `Load` 里，开头写 `tifa.Use(c, admin.Layout)`。这样 `Layout` 函数也为这个页面运行，每个请求仍然只运行一次，它的错误就是页面的错误。调用做检查的函数，比如 `auth.RequireUser(c)`，也可以。
+
+```go
+// app/admin/users/route.go
+func Load(c *tifa.Ctx) ([]users.User, error) {
+	if _, err := tifa.Use(c, admin.Layout); err != nil {
+		return nil, err
+	}
+	return users.List(c.Context())
+}
+```
+
+如果 `Layout` 函数按会话拒绝访客，而它下面有 `Load` 不做检查，`tifa build`、`tifa check` 和 `tifa dev` 会失败，并列出每个要改的 `Load` 和 `Layout`。它们看的是：
+
+- `Layout` 函数里，或它把 Ctx 传进去的模块内函数里的拒绝：`tifa.Redirect`、`tifa.ErrNotFound`，或者状态码是 4xx 的 `tifa.Error`，而且是在取决于 `tifa.Session` 的结果、没登录的访客也会走到的分支上返回的。只把已登录的访客送到别处的 `Layout`（比如让他们离开注册页）不算。
+- 下面的 `Load` 如果调用了 `tifa.Session`（自己调用，或在它把 Ctx 传进去的函数里调用），或者把这个布局传给了 `tifa.Use`（直接传，或通过另一个这样做的布局），就算做了检查。
+- `OnRequest` 读取会话时，构建分不清它守着哪些路由，所以什么也不报。`Load` 把 Ctx 传给构建读不到的代码（比如接口方法或函数值）时，也不报。
+
+构建看不到的检查，比如检查你自己的 cookie 或请求头，就要靠你自己别只放在布局里。
 
 ## 面包屑和当前位置 {#breadcrumbs-and-the-current-page}
 

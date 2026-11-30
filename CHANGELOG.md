@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- `tifa build`, `tifa check` and `tifa dev` now fail for a `Layout` function that turns visitors away by their session (a `tifa.Redirect`, `tifa.ErrNotFound` or a 4xx `tifa.Error` that a visitor who is not signed in gets) while a page's `Load`, or the `Layout` of a Layout, below it does not check too. Such a check guards nothing below it: the data of a page is sent even when its Layout refuses, in the error page and in the answer to a link click, and a link click between pages below the Layout does not run the Layout at all. The message names the Layout and each `Load` to change. An app whose `OnRequest` reads the session is not checked. Upgrading: at the top of each `Load` and `Layout` the message names, call `tifa.Use(c, admin.Layout)` with the package of that Layout and return its error (or call the function that checks, such as `auth.RequireUser(c)`), or move the check into `OnRequest` by `c.Pattern()`. See docs/pages-and-data/layouts.md#checking-access.
+
 ## [0.9.4] - 2026-11-30
 
 ## [0.9.3] - 2026-11-30

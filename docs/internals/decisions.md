@@ -520,6 +520,16 @@ A redirect from the handler to the address the page already has does load it aga
 
 ## Sessions
 
+### A check of the session in a Layout alone
+
+**Settled (2026-12-01).** `tifa build`, `tifa check` and `tifa dev` fail for a `Layout` function that turns visitors away by their session while a `Load` or `Layout` below it does not check too. Turning away is returning `tifa.Redirect`, `tifa.ErrNotFound` or a `tifa.Error` with a constant 4xx status, in the function or in one of the module it passes the Ctx to and keeps the error of, on a path that depends on `tifa.Session` and that a visitor who is not signed in can take. A `Load` below checks when it reads `tifa.Session` (also through a function it passes the Ctx to) or passes that Layout to `tifa.Use`, also through another Layout that does. The message names the Layout and each `Load` and `Layout` to change, and says to add `tifa.Use(c, pkg.Layout)` (or the function that checks) at the top, or to move the check into `OnRequest`. Before, only the docs said not to check in a Layout alone.
+
+**Why.** Such a check guards nothing below it, and visitors of a live app get in where nobody decided, which is one of the promises of [How ideas are weighed](#how-ideas-are-weighed). The Loads of a chain run at the same time and the answer carries every result that succeeded, so the data of the page is in the error page of the Layout and in the answer to a data request that lists both. A data request runs only the Loads it lists: a link click between pages below the Layout leaves the Layout out when the browser still has its data, and anyone can send one for a page alone. The build can see the pattern, and the fix is one line, so there is no switch to turn it off.
+
+**Left out on purpose, so that the check never fires for an app that is safe.** Every Layout of an app whose `OnRequest` reads the session, since the build cannot tell which routes it guards. A `Load` that passes the Ctx to code the build cannot read, such as an interface method or a function value. A refusal only signed-in visitors meet, such as a sign-up area that sends them on: the build takes what a visitor who is not signed in reads from the session as its zero value. A refusal on anything but the session (a cookie or a header of the app's own). A page without a `Load`.
+
+**Reopen when** an app that is safe is refused, such as a page below a checking Layout whose data is meant for every visitor and where the one line does not fit.
+
 ### Stronger promises about the session in the browser
 
 **Turned down (2026-11-02).** A full page load after sign-in, comparing a hash of who is signed in, keeping tabs in step with each other, a promise about pages the browser restores from its back and forward cache, a session that lasts longer each time it is used, and a second cookie that only says "signed in".

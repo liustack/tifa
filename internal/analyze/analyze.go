@@ -68,7 +68,8 @@ func AnalyzeWith(dir string, opts Options) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &analyzer{root: root, opts: opts, dirs: map[string]*dirInfo{}, identity: map[*Load][]identityRead{}, queryAt: map[*Load][]queryAt{}}
+	a := &analyzer{root: root, opts: opts, dirs: map[string]*dirInfo{}, identity: map[*Load][]identityRead{}, queryAt: map[*Load][]queryAt{},
+		useTargets: map[*Load][]string{}, unseen: map[*Load]bool{}}
 	if a.module, err = modulePath(root); err != nil {
 		return nil, err
 	}
@@ -142,6 +143,8 @@ type analyzer struct {
 	errs                Errors
 	identity            map[*Load][]identityRead // the reads of cookies, headers and the session by each Load
 	queryAt             map[*Load][]queryAt      // the fields of the query struct of each Load, with where they are declared
+	useTargets          map[*Load][]string       // the packages of the Layout functions each Load passes to tifa.Use
+	unseen              map[*Load]bool           // the Loads that pass the Ctx to code the build cannot read
 }
 
 // dirInfo records the convention files found in one directory under app/. replaceTSX is a
@@ -568,6 +571,7 @@ func (a *analyzer) build() *Manifest {
 	a.checkBindTags()
 	a.checkQueryTypes(routes, layouts)
 	a.checkCacheIdentity(routes, layouts)
+	a.checkLayoutGuards(routes, layouts)
 
 	i18n := a.i18n(routes, layouts)
 	m := &Manifest{Module: a.module, Hooks: a.hooks(), Embedded: a.embed, Session: a.session(a.modulePackages), Settings: a.settings(), I18n: i18n, SiteURL: a.siteURL(), Content: a.content(), Fset: a.fset}

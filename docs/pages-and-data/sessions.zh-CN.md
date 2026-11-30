@@ -2,7 +2,7 @@
 summary: 'Tifa 应用里的会话怎样工作：cookie、内存存储、Redis 或 SQL 存储、`tifa.SetSessionStore`'
 audience: app
 order: 10
-translatedFrom: 8c26d5fad9f1
+translatedFrom: 041009cbee8d
 read_when:
   - '让用户登录和登出，或者读取谁已登录'
   - '把会话放在 Redis、SQL 或文件里，而不是进程的内存里，或者为 tifa.SetSessionStore 写一个存储'
@@ -162,6 +162,7 @@ func TestRedisStoreIsAValidStore(t *testing.T) {
 - 调用了 `Session` 或 `ClearSession`，却没有任何地方调用 `SetSession`
 - 这个类型不是结构体，或者无法从 JSON 读回来
 - `Load` 或 `Layout`，或它们把 Ctx 传进去的函数，调用了 `SetSession` 或 `ClearSession`
+- `Layout` 函数按会话拒绝访客，而它下面有 `Load` 不做检查：见[检查访问权限](layouts.zh-CN.md#checking-access)
 - 某个页面或 API 路由的路径以 `/__tifa/` 开头，或者 `public/__tifa/` 里有文件（`/__tifa/session` 是会话响应的路径）
 
 会话类型可以有一个方法 `Exposed() M`（指针接收者也可以）。它返回会话中可以交给浏览器的那部分。这部分会被写进页面 HTML，并保存在浏览器的 `localStorage` 里，所以其中的每个字段，都必须可以放心地在访问者的设备上长期保留。不要放凭据和密钥，并且始终用服务器端的会话检查访问权限。`M` 遵循 `Load` 结果的规则，构建会写出它的 TypeScript 类型，由 `tifa/client` 导出为 `SessionData`：

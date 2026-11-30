@@ -9,6 +9,7 @@ const (
 	docLayout       = "docs/pages-and-data/layouts.md#the-layout-of-a-folder"
 	docLayoutDrop   = "docs/pages-and-data/layouts.md#a-layout-without-the-layouts-above"
 	docBreadcrumbs  = "docs/pages-and-data/layouts.md#breadcrumbs-and-the-current-page"
+	docLayoutGuard  = "docs/pages-and-data/layouts.md#checking-access"
 	docRouteGo      = "docs/pages-and-data/loading-data.md#routego"
 	docQuery        = "docs/pages-and-data/loading-data.md#query-parameters"
 	docHTML         = "docs/pages-and-data/loading-data.md#showing-html-the-app-trusts"

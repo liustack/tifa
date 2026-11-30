@@ -89,6 +89,9 @@ func (w *loadWalk) call(info *types.Info, call *ast.CallExpr, helper bool) {
 			a.errorAtDoc(docLayout, call.Args[1].Pos(), "tifa.Use(c, Layout) is reached from the Layout function of %s itself, which would wait for its own result", w.owner)
 			return
 		}
+		if fn := packageFunc(info, call.Args[1]); fn != nil && fn.Name() == "Layout" {
+			a.useTargets[w.load] = append(a.useTargets[w.load], fn.Pkg().Path())
+		}
 		if helper {
 			a.helperUses = append(a.helperUses, useCall{info: info, call: call, caller: w.owner})
 		}
@@ -141,15 +144,24 @@ func (w *loadWalk) call(info *types.Info, call *ast.CallExpr, helper bool) {
 		return
 	}
 	// A builtin, a function value, an interface method and a function outside the module are not
-	// followed: the build cannot read which code runs. A function literal called on the spot is
-	// inspected as part of the body around it.
-	callee, ok := typeutil.Callee(info, call).(*types.Func)
-	if !ok || callee.Pkg() != nil && a.isFramework(callee.Pkg().Path()) {
-		return
-	}
-	key := callee.Origin().FullName()
-	if src, ok := a.funcs[key]; ok {
-		w.follow(key, src)
+	// followed: the build cannot read which code runs, and the Load is noted in unseen. A function
+	// literal called on the spot is inspected as part of the body around it.
+	switch callee := typeutil.Callee(info, call).(type) {
+	case *types.Func:
+		if callee.Pkg() != nil && a.isFramework(callee.Pkg().Path()) {
+			return
+		}
+		key := callee.Origin().FullName()
+		if src, ok := a.funcs[key]; ok {
+			w.follow(key, src)
+			return
+		}
+		a.unseen[w.load] = true
+	case *types.Builtin:
+	default:
+		if _, lit := ast.Unparen(call.Fun).(*ast.FuncLit); !lit {
+			a.unseen[w.load] = true
+		}
 	}
 }
 
