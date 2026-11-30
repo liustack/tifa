@@ -480,6 +480,7 @@ A redirect from the handler to the address the page already has does load it aga
 - Hooks at the root: the cycle above.
 - A catch-all package such as `infra/` or `middleware/`: it names a kind of code, not a job, and grows into what nobody owns. A client gets a package named after its job, and `OnRequest` is the middleware.
 - Reading a root `hooks.go` or `setup.ts` as before, or with a warning: two places for one thing. The build error says where to move it.
+- `content.go` in `content/`, as package `content` next to the Markdown (2026-11-30): it clashes with Tifa's own `content` package, so `content.go` would read `package content` and call `content.Define` of the other one, and a page that needs both an entry type and `content.Heading` would need an import alias. Astro 5 moved its collection config out of the content folder to `src/content.config.ts`, and Nuxt Content keeps `content.config.ts` at the root: the content folder holds content only.
 
 **Instead.** [Structuring an app](../start/structure.md) and [Hooks](../pages-and-data/hooks.md).
 
