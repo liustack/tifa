@@ -1,6 +1,11 @@
 package tifa
 
-import "github.com/liustack/tifa/internal/core"
+import (
+	"context"
+	"time"
+
+	"github.com/liustack/tifa/internal/core"
+)
 
 // SessionStore keeps the records of sessions. The framework stores one record per session under
 // the SHA-256 of the session token (base64url), not under the token the browser holds. Get, Put
@@ -12,7 +17,11 @@ import "github.com/liustack/tifa/internal/core"
 // not return it after expiry. It must not keep the data slice it is given, and Get must not
 // return a slice the store still uses. Delete returns nil for a key that does not exist.
 // All three return an error when ctx is done.
-type SessionStore = core.SessionStore
+type SessionStore interface {
+	Get(ctx context.Context, key string) (data []byte, found bool, err error)
+	Put(ctx context.Context, key string, data []byte, expiry time.Time) error
+	Delete(ctx context.Context, key string) error
+}
 
 // SetSessionStore sets where sessions are kept, for example a store on Redis or SQL, in place of
 // the in-memory one. Call it in OnStart: it panics once the server listens. nil restores the
