@@ -162,12 +162,13 @@ func newProgram(ctx context.Context, app App, src *config.Sources, dev func(*ser
 	root := &cobra.Command{
 		Use:           filepath.Base(os.Args[0]),
 		Short:         "Serve the application",
+		Long:          withSecrets("Serve the application"),
 		Args:          cobra.NoArgs,
 		RunE:          serve,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	serveCmd := &cobra.Command{Use: "serve", Short: "Serve the application (default)", Args: cobra.NoArgs, RunE: serve}
+	serveCmd := &cobra.Command{Use: "serve", Short: "Serve the application (default)", Long: withSecrets("Serve the application"), Args: cobra.NoArgs, RunE: serve}
 	configCmd := &cobra.Command{
 		Use:   "config",
 		Short: "Print every setting, its value and where the value comes from",
@@ -270,4 +271,13 @@ func version() string {
 	}
 	s += fmt.Sprintf("tifa %s\n%s\n", tifa, info.GoVersion)
 	return s
+}
+
+// withSecrets adds to the help text the secrets of the app and where each one is set, since their
+// flags are left out of the help.
+func withSecrets(text string) string {
+	if secrets := config.SecretsHelp(); secrets != "" {
+		return text + "\n\n" + secrets
+	}
+	return text
 }

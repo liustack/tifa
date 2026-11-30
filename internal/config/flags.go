@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/pflag"
 )
@@ -18,6 +19,11 @@ func AddFlags(fs *pflag.FlagSet) {
 	}
 	for _, s := range AppSettings() {
 		addFlag(fs, FlagName(s.Key), s.Kind, s.Help)
+		if s.Secret {
+			// The flag stays so that the command line parses and Sources can refuse it with the
+			// message that says where a secret goes, but the help does not offer it.
+			fs.Lookup(FlagName(s.Key)).Hidden = true
+		}
 	}
 }
 
@@ -26,4 +32,25 @@ func addFlag(fs *pflag.FlagSet, name, kind, help string) {
 	if kind == "bool" {
 		fs.Lookup(name).NoOptDefVal = "true"
 	}
+}
+
+// SecretsHelp lists the options of tifa.Secret with the environment variable of each, for the
+// help of the program, or returns "" when the app has none. A secret has no flag in the help,
+// since the program refuses a flag for it, so this is where the help says how to give one.
+func SecretsHelp() string {
+	var b strings.Builder
+	for _, s := range AppSettings() {
+		if !s.Secret {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("Secrets are set in the environment or in .env, or in the file of -c, never as flags:\n")
+		}
+		fmt.Fprintf(&b, "  %s  (%s)", EnvName(s.Key), s.Key)
+		if s.Help != "" {
+			b.WriteString("  " + s.Help)
+		}
+		b.WriteByte('\n')
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }

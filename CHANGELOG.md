@@ -7,6 +7,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 ### Changed
 
 - A JSON body sent with `Content-Type: application/x-www-form-urlencoded`, which is what `curl -d '{"name":"x"}'` sends, is now answered with 400 and a message that says to send `Content-Type: application/json`. Before, a typed handler read it as an empty form and answered 422 `name is required`. A real form is not touched.
+- The `--help` of a program no longer lists a flag for an option of `tifa.Secret`, which the program refuses. It lists each secret with the environment variable that sets it, such as `MAIL_API_KEY`. Passing the flag anyway is refused as before, with the message that says where a secret goes.
 
 ## [0.9.1] - 2026-11-30
 

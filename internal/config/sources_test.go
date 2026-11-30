@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/spf13/pflag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -537,5 +538,40 @@ func TestSecretFromAFlagFails(t *testing.T) {
 	}
 	if strings.Contains(msg, "hunter2") {
 		t.Errorf("error holds the secret: %s", msg)
+	}
+}
+
+// The help of the program offers no flag for a secret, which the program refuses, and lists the
+// secret with the variable it comes from. The flag still parses, so the refusal above can speak.
+func TestHelpOffersNoFlagForASecret(t *testing.T) {
+	r := &registry{}
+	var key, name string
+	r.define(nil, "mail.api_key", "Key of the mail provider", secretValue{&key})
+	r.define(nil, "mail.from", "Sender", optionalValue{&name})
+	old := app.settings
+	app.settings = r.settings
+	defer func() { app.settings = old }()
+
+	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
+	AddFlags(fs)
+	f := fs.Lookup("mail-api-key")
+	if f == nil || !f.Hidden {
+		t.Fatalf("flag of the secret: %+v", f)
+	}
+	if g := fs.Lookup("mail-from"); g == nil || g.Hidden {
+		t.Fatalf("flag of a plain option: %+v", g)
+	}
+	help := SecretsHelp()
+	for _, want := range []string{"mail.api_key", "MAIL_API_KEY", "Key of the mail provider", ".env"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help lacks %q:\n%s", want, help)
+		}
+	}
+	if strings.Contains(help, "mail.from") {
+		t.Errorf("help lists a plain option:\n%s", help)
+	}
+	app.settings = nil
+	if h := SecretsHelp(); h != "" {
+		t.Errorf("help without secrets: %q", h)
 	}
 }
