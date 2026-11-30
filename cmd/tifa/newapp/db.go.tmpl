@@ -14,7 +14,7 @@ import (
 	"os"
 
 	// The SQLite driver is pure Go and needs no C compiler, so the app builds with CGO_ENABLED=0.
-	_ "github.com/liustack/sqlite"
+	"github.com/liustack/sqlite"
 	"github.com/liustack/sqlite/replica"
 	"github.com/pressly/goose/v3"
 	"github.com/spf13/cobra"
@@ -46,15 +46,17 @@ func OpenDB(path string) (*sql.DB, error) {
 	return open(path)
 }
 
-// open opens the database at path. The pragmas run on every connection of the pool. WAL lets
-// reads go on during a write, and SQLite checks foreign keys only when asked to. A write waits up
-// to 5s for another one by default, so busy_timeout needs no setting. _txlock=immediate makes a
-// transaction take the write lock at BEGIN, so writers wait their turn instead of failing with
-// "database is locked" halfway: start a transaction that only reads with
-// sql.TxOptions{ReadOnly: true}. In SQL text, strings go in single quotes: double quotes mean a
-// column or table name.
+// open opens the database at path, with a pool of connections that the driver sets up. The
+// driver puts the file in WAL mode, so reads go on during a write, and starts each transaction
+// with BEGIN IMMEDIATE, so writers wait their turn instead of failing with "database is locked"
+// halfway: start a transaction that only reads with sql.TxOptions{ReadOnly: true}, or it holds the
+// write lock too. A write waits up to 5s for another one by default, so busy_timeout needs no
+// setting. The pragmas in the name run on every connection: NORMAL syncs less often than the
+// driver's FULL and loses at most the last commits in a power cut (never the file's integrity in
+// WAL mode), and SQLite checks foreign keys only when asked to. In SQL text, strings go in single
+// quotes: double quotes mean a column or table name.
 func open(path string) (*sql.DB, error) {
-	return sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_txlock=immediate")
+	return sqlite.Open("file:" + path + "?_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)")
 }
 
 // migrate runs the files of the migrations/ folder of files that the database at path has not run
@@ -66,7 +68,8 @@ func migrate(ctx context.Context, path string, files fs.FS) error {
 		return err
 	}
 	// goose gets a pool of one connection, which Close drops: a file with
-	// -- +goose NO TRANSACTION, such as a table rebuild, turns foreign keys off on it.
+	// -- +goose NO TRANSACTION, such as a table rebuild, turns foreign keys off on it. What is set
+	// on the pool after open holds, so SetMaxOpenConns(1) cuts the driver's pool down to one.
 	db, err := open(path)
 	if err != nil {
 		return err
