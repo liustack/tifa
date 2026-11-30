@@ -48,9 +48,8 @@ func TestMoveAsideFreesTheNameAndDeletesOldOnes(t *testing.T) {
 	if err := moveAside(exe); err != nil {
 		t.Fatal(err)
 	}
-	// The content tells the two programs apart, not the name: on Windows time.Now may return the same
-	// time for both calls, as its clock moves on only every 0.5 to 15.6 ms, and the second program
-	// then gets the name of the first, which is deleted before.
+	// The content tells the two programs apart: their names hold the time, which on Windows may be
+	// the same for both calls.
 	second := oldExes(t, dir)
 	if len(second) != 1 {
 		t.Fatalf("after the second build: %q, want only the second program", second)
@@ -58,5 +57,14 @@ func TestMoveAsideFreesTheNameAndDeletesOldOnes(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, second[0]))
 	if err != nil || string(data) != "second" {
 		t.Fatalf("the program moved aside holds %q, %v", data, err)
+	}
+}
+
+// On Windows time.Now moves on only every few milliseconds, so two calls of moveAside within one
+// step got the same name: the second rename then hit the program the first moved aside, which
+// still ran, and failed with "Access is denied" after renameHeld waited for nothing.
+func TestOldNameDiffersForTheSameTime(t *testing.T) {
+	if a, b := oldName("tifa-dev", 5), oldName("tifa-dev", 5); a == b {
+		t.Fatalf("two names for one time are both %q", a)
 	}
 }
