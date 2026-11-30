@@ -43,6 +43,7 @@ When the Tifa the app builds with changes while `tifa dev` runs, after `go get g
 | How | The VMs import the server modules from Vite's dev server | Each change builds an SSR bundle, `.tifa/dist/ssr.js`, with the steps of `tifa build`, and the app loads it |
 | A page edit on the example shop, save to new HTML | about 0.25 s | about 2.6 s |
 | A change to the routes or the types of a `Load` | about 1.9 s | about 4.5 s |
+| A change inside a Go function | about 1.85 s | about 1.7 s |
 | Tests with [`tifatest.StartPages`](../pages-and-data/testing-apps.md) | render through the running `tifa dev`, and fail once it stopped: then run `tifa build` | use the SSR bundle in `.tifa/dist`, also after `tifa dev` stopped, until a file changes |
 
 Pick `bundle` when a library renders or fails only under `tifa dev`, to see whether the module runner is the cause, or when you want the server render of `tifa dev` to go through the same build as production: the rewrites that make renders faster, tree shaking and the checks of the output run only in a build. The HTML is the same in both: every page of the example shop and of the test apps, with MUI, Radix, i18next, lucide, Tailwind CSS and TanStack Query among them, rendered byte for byte the same, apart from pages that render something different each time.

@@ -2,7 +2,7 @@
 summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
 audience: app
 order: 2
-translatedFrom: 8d6af7ef57fd
+translatedFrom: e08c3d0581df
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'
@@ -44,6 +44,7 @@ tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info] 
 | 做法 | VM 从 Vite 开发服务器导入服务端模块 | 每次改动按 `tifa build` 的步骤构建一个 SSR 包 `.tifa/dist/ssr.js`，应用加载它 |
 | 在示例商店改一个页面，从保存到拿到新 HTML | 约 0.25 秒 | 约 2.6 秒 |
 | 改路由或 `Load` 的类型 | 约 1.9 秒 | 约 4.5 秒 |
+| 只改 Go 函数里的代码 | 约 1.85 秒 | 约 1.7 秒 |
 | 用 [`tifatest.StartPages`](../pages-and-data/testing-apps.zh-CN.md) 的测试 | 通过运行中的 `tifa dev` 渲染，它停了就失败：这时运行 `tifa build` | 用 `.tifa/dist` 里的 SSR 包，`tifa dev` 停了也能用，直到有文件改动 |
 
 某个库只在 `tifa dev` 下渲染不对或报错时，选 `bundle` 看看是不是模块运行器的原因。想让 `tifa dev` 的服务端渲染和生产走同一条构建路径时，也选 `bundle`：让渲染变快的改写、tree shaking 和对构建产物的检查只在构建时运行。两种方式渲染出的 HTML 相同：示例商店和测试应用的每个页面（其中有 MUI、Radix、i18next、lucide、Tailwind CSS 和 TanStack Query）都逐字节一致，每次渲染本来就不同的页面除外。
