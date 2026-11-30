@@ -45,9 +45,10 @@ func newDevCmd() *cobra.Command {
 		Short: "Run the application and rebuild it on every change",
 		Long: `dev builds the application like build, runs it behind a proxy on --addr together with
 Vite's dev server, and rebuilds on every saved change: Vite updates TypeScript and CSS in open
-pages, which then only needs a new SSR bundle, Go needs go build, a change to the routes
-regenerates .tifa/ as well. A new SSR bundle is loaded by the running app, which keeps its state.
-After a Go change the app restarts and open pages reload. A failed
+pages, and the running app, which keeps its state, renders with the changed modules, which it
+imports from Vite's dev server. Go needs go build, a change to the routes regenerates .tifa/ as
+well. With --ssr=bundle, or dev.ssr: bundle in tifa.yaml, each change builds an SSR bundle as tifa
+build does, which the running app loads. After a Go change the app restarts and open pages reload. A failed
 build keeps the running app and shows the error in the page. When the Tifa the app builds with
 changes, after go get or tifa upgrade, dev starts again with the new one on the same address.
 
@@ -85,6 +86,7 @@ it and stop it.`,
 	cmd.PersistentFlags().StringVar(&dir, "dir", ".", "application root, the directory holding go.mod and app/")
 	cmd.Flags().StringVar(&addr, "addr", config.DefaultAddr, "address the browser connects to")
 	addDebugInfoFlag(cmd)
+	cmd.Flags().Var(new(ssrFlag), "ssr", "how the server renders pages, over dev.ssr of tifa.yaml: runner imports the server modules from Vite's dev server, bundle builds an SSR bundle on every change")
 	cmd.Flags().BoolVar(&background, "background", false, "start detached from the terminal, log to .tifa/dev.log and return once the app answers")
 	cmd.AddCommand(newDevStatusCmd(&dir), newDevLogsCmd(&dir), newDevStopCmd(&dir))
 	return cmd
@@ -156,11 +158,8 @@ func runDev(cmd *cobra.Command, dir, addr, root string) error {
 	// the goroutine that reads its answers. outside never blocks there, so front.Close can
 	// always wait for the driver.
 	outside := &devserver.Outside{}
-	runner, err := devSSRRunner()
-	if err != nil {
-		return err
-	}
-	front, err := bundle.NewDev(root, vitePort, &lineLogger{log: logger}, outside, runner)
+	ssr := devSSR(cmd, settings.Dev)
+	front, err := bundle.NewDev(root, vitePort, &lineLogger{log: logger}, outside, ssr == "runner")
 	if err != nil {
 		return err
 	}
@@ -179,9 +178,10 @@ func runDev(cmd *cobra.Command, dir, addr, root string) error {
 		// The app may wait shutdown_timeout for requests, again for handlers, and once more
 		// for OnShutdown.
 		StopTimeout: 3*settings.Server.ShutdownTimeout + time.Second,
-		Pipeline:    &devPipeline{root: root, exe: exe, front: front, warn: cmd.ErrOrStderr(), tifa: watch, debugInfo: debugInfoOf(cmd)},
-		Stdout:      cmd.OutOrStdout(),
-		Stderr:      cmd.ErrOrStderr(),
+		Pipeline: &devPipeline{root: root, exe: exe, front: front, warn: cmd.ErrOrStderr(), tifa: watch, debugInfo: debugInfoOf(cmd),
+			ssr: ssr, ssrFlag: cmd.Flags().Changed("ssr")},
+		Stdout: cmd.OutOrStdout(),
+		Stderr: cmd.ErrOrStderr(),
 	})
 	var change *tifaChange
 	if errors.As(err, &change) {
@@ -201,25 +201,29 @@ func stopSignals() []os.Signal {
 	return signals
 }
 
-// devPipeline runs the steps of tifa build for devserver, one at a time.
-// envDevSSR picks how the app of tifa dev renders pages on the server: "bundle" (the default)
-// from an SSR bundle that every change builds again, "runner" from the server modules of Vite's
-// dev server through its module runner. It is internal and undocumented until one of them is the
-// only way.
-const envDevSSR = "TIFA_DEV_SSR"
+// ssrFlag is --ssr of tifa dev: runner or bundle, as dev.ssr of tifa.yaml takes.
+type ssrFlag string
 
-// devSSRRunner reports whether TIFA_DEV_SSR picks the module runner.
-func devSSRRunner() (bool, error) {
-	switch v := os.Getenv(envDevSSR); v {
-	case "", "bundle":
-		return false, nil
-	case "runner":
-		return true, nil
-	default:
-		return false, fmt.Errorf("%s=%q: want bundle or runner", envDevSSR, v)
+func (f *ssrFlag) Set(s string) error {
+	if s != "runner" && s != "bundle" {
+		return fmt.Errorf("%q: use runner or bundle", s)
 	}
+	*f = ssrFlag(s)
+	return nil
+}
+func (f *ssrFlag) String() string { return string(*f) }
+func (f *ssrFlag) Type() string   { return "runner|bundle" }
+
+// devSSR is how tifa dev renders pages on the server: --ssr when cmd was given it, else dev.ssr of
+// tifa.yaml, settings.
+func devSSR(cmd *cobra.Command, settings config.Dev) string {
+	if cmd.Flags().Changed("ssr") {
+		return cmd.Flags().Lookup("ssr").Value.String()
+	}
+	return settings.SSR
 }
 
+// devPipeline runs the steps of tifa build for devserver, one at a time.
 type devPipeline struct {
 	root  string
 	exe   string
@@ -228,6 +232,12 @@ type devPipeline struct {
 	tifa  *tifaWatch // nil checks nothing, as in the tests
 	// debugInfo is --debug-info when tifa dev was given it, nil to follow build.debug_info.
 	debugInfo *bool
+	// ssr is the server render tifa dev picked as it started, runner or bundle, and ssrFlag says
+	// --ssr picked it, so that dev.ssr of tifa.yaml does not matter. See checkDevSSR.
+	ssr     string
+	ssrFlag bool
+	// ssrWarned is the warning about dev.ssr that was printed last, if any.
+	ssrWarned string
 	m         *analyze.Manifest // the last successful analysis
 	files     map[string][]byte // the generated files of that analysis, as written last
 	// bundled are the generated files the last Bundle that worked wrote, see Bundle.
@@ -307,6 +317,9 @@ func (p *devPipeline) Analyze(ctx context.Context) (string, error) {
 	if err := p.checkDeploy(); err != nil {
 		return "", err
 	}
+	if err := p.checkDevSSR(); err != nil {
+		return "", err
+	}
 	p.printWarnings(m.Warnings)
 	p.setWarnings("analysis", analysisWarnings(m))
 	return fingerprint(files), nil
@@ -345,6 +358,30 @@ func (p *devPipeline) checkDeploy() error {
 	return nil
 }
 
+// checkDevSSR says to start tifa dev again when dev.ssr of tifa.yaml names another server render
+// than the one it started with, which it keeps until it stops. It prints the warning when it is
+// new and lists it in Warnings until the two agree.
+func (p *devPipeline) checkDevSSR() error {
+	settings, err := codegen.ProjectSettings(p.root)
+	if err != nil {
+		return err
+	}
+	line := ""
+	if !p.ssrFlag && settings.Dev.SSR != p.ssr {
+		line = fmt.Sprintf("tifa: tifa.yaml: dev.ssr is %s, but this tifa dev renders pages with %s, which it picked as it started: stop it and start tifa dev again to use %s (warning)", settings.Dev.SSR, p.ssr, settings.Dev.SSR)
+	}
+	if line != "" && line != p.ssrWarned && p.warn != nil {
+		fmt.Fprintln(p.warn, line)
+	}
+	p.ssrWarned = line
+	var lines []string
+	if line != "" {
+		lines = []string{line}
+	}
+	p.setWarnings("dev.ssr", lines)
+	return nil
+}
+
 // analysisWarnings lists the warnings of an analysis as `tifa build` prints them.
 func analysisWarnings(m *analyze.Manifest) []string {
 	var lines []string
@@ -367,7 +404,7 @@ func contentWarnings(c *analyze.Content) []string {
 }
 
 // stepOrder is the order of Warnings.
-var stepOrder = []string{"foreign files", "analysis", "deploy", "public", "foreign code", "build plugins", "content"}
+var stepOrder = []string{"foreign files", "analysis", "deploy", "dev.ssr", "public", "foreign code", "build plugins", "content"}
 
 // setWarnings replaces the warnings of a step.
 func (p *devPipeline) setWarnings(step string, lines []string) {

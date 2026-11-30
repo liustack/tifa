@@ -24,7 +24,7 @@ import (
 	"github.com/liustack/tifa/internal/config"
 )
 
-// The dev VMs of tifa dev with TIFA_DEV_SSR=runner. tifa dev builds no SSR bundle then: a dev VM
+// The dev VMs of tifa dev with dev.ssr: runner. tifa dev builds no SSR bundle then: a dev VM
 // imports the server modules of the app from Vite's dev server, through the module runner of the
 // app's Vite (vite/module-runner), which asks the runner endpoint of the driver for each module
 // (runnerEndpoint in js/vite/driver.mjs). Only server.DevMain makes a dev pool (NewDevPool), and

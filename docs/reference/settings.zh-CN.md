@@ -2,7 +2,7 @@
 summary: 'Tifa 应用的每一项设置：名称、默认值、参数、环境变量和作用'
 audience: app
 order: 7
-translatedFrom: 9599dd18e5c5
+translatedFrom: 8e2bc60cfaa0
 read_when:
   - '修改会话的有效时长、会话 Cookie 名，或者默认会话存储可以用多少内存'
   - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆，或者带 `Cache` 的页面发出的 Cache-Control'
@@ -22,6 +22,7 @@ read_when:
 | `build.public_dotfiles` | 无 | 仅项目文件 | 用逗号分隔的路径，在静态文件的文件夹里，最后一个名字以点开头，比如 `.nojekyll,docs/.assets`。名字以点开头的文件和文件夹本来不会被复制，写在这里的会被复制。路径相对于那个文件夹，用 `/` 分隔。写在这里的文件夹会连同里面的内容一起复制，更深处以点开头的名字仍然要各自写一项。`.well-known` 不用写。路径不存在、走出这个文件夹，或者不是以点开头的名字结尾，`tifa build` 和 `tifa check` 会失败。`tifa build` 会列出它没有复制的内容，`.DS_Store` 除外 |
 | `build.debug_info` | `false` | 项目文件，`tifa build` 和 `tifa dev` 的 `--debug-info` | `true` 把 DWARF 调试信息和完整的源文件路径留在程序里，供 Delve 这样的调试器使用。不设时，`tifa build` 用 `-ldflags=-w` 去掉调试信息，这让示例 shop 的程序小约 20%，并用 `-trimpath` 去掉构建机器上的文件夹路径。无论哪种，panic 仍然会给出每一帧的文件和行号。`tifa dev` 也遵循它，不设时它的 Go 重新构建快约 0.1 秒（那里也不用 `-trimpath`）。`tifa build` 和 `tifa dev` 的 `--debug-info` 只对这一次运行设置它。见 [build.md](../build-and-deploy/build.zh-CN.md#debug-info) |
 | `build.i18next_cache` | `true` | 仅项目文件 | 服务端渲染会保留 i18next 翻译出来的字符串，同样的键和选项再来时直接给出，所以每次渲染都翻译同样文本的页面耗时更少：shop 的店面页面只要它的 0.778。`false` 会关掉它。应用的 formatter 和后处理器对同样的输入必须给出同样的文本。应用在第一次渲染之后不通过 i18next 的 API 改动 i18next 的资源或选项，或者给 i18next 传了读取请求内容的其他函数时，请关掉它，否则页面可能显示过期的翻译。见 [Tifa 里的 i18next](i18next.zh-CN.md#i18next-cache) |
+| `dev.ssr` | `runner` | 项目文件，`tifa dev` 的 `--ssr` | `tifa dev` 怎样在服务端渲染页面。`runner` 通过 Vite 的模块运行器从 Vite 开发服务器导入服务端模块：在示例商店上，保存后约 0.25 秒下一个页面就能看到改动，用 `tifatest.StartPages` 的测试通过运行中的 `tifa dev` 渲染，所以它停了之后要先运行 `tifa build`。`bundle` 每次改动都按 `tifa build` 的步骤构建一个 SSR 包，在那里约 2.6 秒。某个库只在 `tifa dev` 下渲染不对或报错时，或者想和生产走同一条构建路径渲染时，选 `bundle`。`--ssr` 只对一次运行生效。`tifa build` 和构建出来的程序不读它。见 [runner 还是 bundle](../build-and-deploy/dev.zh-CN.md#runner-or-bundle) |
 | `i18n.default` | 无 | 仅项目文件 | 带 `_locales/` 文件夹的应用的默认语言，是常见写法的 BCP 47 标签，比如 `zh-CN` 或 `en-US`。这种语言的 URL 没有前缀（除非 `i18n.prefix` 是 `always`），它在 `tifa.Languages()` 里排第一。只有一种语言的应用可以省略它。有多种语言时，没有它 `tifa build` 会失败，没有任何区域有它的文件时也会失败。每个区域都必须有默认语言。见[多语言站点](../guides/i18n.zh-CN.md) |
 | `i18n.prefix` | `off` | 仅项目文件 | `always` 会把语言放进每个有语言的路由的 URL，默认语言也不例外：`/store` 会以 308 跳转到 `/zh-CN/store`。`off` 让默认语言没有前缀。不在任何区域里的路由，两种模式下都没有前缀 |
 | `site.url` | 无 | 仅项目文件 | 站点对外提供服务的协议和主机，比如 `https://shop.example.com`，不带路径。主机是由字母、数字、连字符和点组成的名字，或者 IP 地址，或者 `localhost`：它会写进 `deploy.front: nginx` 的配置里。有多种语言的站点需要它，没有它 `tifa build` 会失败。它把站点标记为公开：每个页面得到一个 canonical 链接和一个 `og:url` meta，程序提供 `/sitemap.xml`、默认的 `/robots.txt`、`/llms.txt`、`/llms-full.txt` 和内容页面的 Markdown 版本。没有它就没有这些。见[搜索引擎与语言模型](../guides/seo.zh-CN.md) |

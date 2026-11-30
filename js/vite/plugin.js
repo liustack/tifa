@@ -1463,7 +1463,7 @@ export function tifa(settings = {}) {
 }
 
 // devSSREnvironment is what the ssr environment of Vite's dev server adds to ssrEnvironment under
-// tifa dev with the module runner (TIFA_DEV_SSR=runner, devState().ssrRunner), where the dev VMs of
+// tifa dev with the module runner (dev.ssr: runner, devState().ssrRunner), where the dev VMs of
 // the app import the server modules from the dev server through Vite's module runner
 // (internal/ssr/devvm.go) and no SSR bundle is built:
 //   - __TIFA_ASSETS__ is read from the global the dev VM sets, as the tags the pages load change
@@ -3164,9 +3164,11 @@ for (const name of ['renderToString', 'renderToStaticMarkup']) {
     },
     buildEnd() {
       // One warning for the build, with every name, at the first read of them in the order of the
-      // files (the modules are transformed in no fixed order).
+      // files (the modules are transformed in no fixed order). Under tifa dev with the module runner
+      // the ssr environment of the dev server ends here as it restarts: tifa dev has the warning from
+      // devWarnings already.
       const env = viteEnvWarning([...viteEnvFound.values()].flat())
-      if (env) this.warn(env)
+      if (env && this.environment.mode !== 'dev') this.warn(env)
       // React writes the key of the state of useActionState with a server action from the key path
       // of the component, see dropKeyPathNames.
       if (namesDropped && serverActions.size > 0) {

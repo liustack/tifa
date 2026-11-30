@@ -251,7 +251,7 @@ func TestFileMustHoldOneDocument(t *testing.T) {
 }
 
 func TestKeysListEverySetting(t *testing.T) {
-	want := "build.public build.public_dotfiles build.debug_info build.i18next_cache i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.request_log server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs"
+	want := "build.public build.public_dotfiles build.debug_info build.i18next_cache dev.ssr i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.request_log server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs"
 	if got := strings.Join(Keys(), " "); got != want {
 		t.Fatalf("Keys: %s, want %s", got, want)
 	}
@@ -797,6 +797,35 @@ func TestBadCSPValues(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "env "+name) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v", tc.env, err)
 		}
+	}
+}
+
+// dev.ssr is runner or bundle, runner by default, and a setting of the project file only: tifa dev
+// reads it, the program never does.
+func TestDevSSRIsASettingOfTheProjectFile(t *testing.T) {
+	if got := Default().Dev.SSR; got != "runner" {
+		t.Fatalf("default dev.ssr: %q, want runner", got)
+	}
+	c, settings, err := Project([]byte("dev:\n  ssr: bundle\n"))
+	if err != nil || c.Dev.SSR != "bundle" {
+		t.Fatalf("got %+v, %v", c.Dev, err)
+	}
+	if len(settings) != 0 {
+		t.Errorf("the program does not read it, but runtime settings are %v", settings)
+	}
+	for yaml, want := range map[string]string{
+		"dev:\n  ssr: vite\n":   "use runner or bundle",
+		"dev:\n  ssr: \"\"\n":   "use runner or bundle",
+		"dev:\n  ssr: true\n":   "dev.ssr",
+		"dev:\n  ssr: Runner\n": "use runner or bundle",
+	} {
+		if _, _, err := Project([]byte(yaml)); err == nil || !strings.Contains(err.Error(), "dev.ssr") || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", yaml, err, want)
+		}
+	}
+	// A deployment file or the environment does not set it.
+	if _, err := load(t, []string{"--config", writeFile(t, "prod.yaml", "dev:\n  ssr: vite\n")}, []string{"DEV_SSR=vite"}, "", ""); err != nil {
+		t.Errorf("in a deployment file: %v", err)
 	}
 }
 

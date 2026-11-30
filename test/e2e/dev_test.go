@@ -98,7 +98,7 @@ func startDev(t *testing.T, dir string) *devRun { return startDevWith(t, dir, ni
 func startDevWith(t *testing.T, dir string, extra []*os.File) *devRun {
 	t.Helper()
 	d := &devRun{dir: dir, log: &lockedBuffer{}, statuses: make(chan devStatus, 100), exited: make(chan error, 1)}
-	cmd := exec.Command(cli(t), "dev", "--dir", dir, "--addr", "127.0.0.1:0")
+	cmd := exec.Command(cli(t), devArgs(t, "dev", "--dir", dir, "--addr", "127.0.0.1:0")...)
 	cmd.ExtraFiles = extra
 	d.cmd = cmd
 	cmd.Stdout = d.log

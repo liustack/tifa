@@ -2,7 +2,7 @@
 summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
 audience: app
 order: 2
-translatedFrom: 362439ac6372
+translatedFrom: 8d6af7ef57fd
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'
@@ -12,10 +12,10 @@ read_when:
 # tifa dev {#tifa-dev}
 
 ```sh
-tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info]
+tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info] [--ssr runner|bundle]
 ```
 
-启动时它先打印 `tifa dev: serving http://<address>`，然后做一次完整构建（步骤与 [`tifa build`](build.zh-CN.md) 相同，应用的第一次构建要几秒到一分钟，见[日志](dev-errors.zh-CN.md#log)），再启动应用。浏览器只连 `--addr`。`tifa dev` 把页面请求和数据请求转发给应用，把 `/__tifa/vite/` 下的请求（浏览器模块和 Vite 的 HMR websocket）转发给 Vite 的开发服务器。应用重启或加载新的 SSR 包时，页面请求会等着。Ctrl-C、SIGTERM 和 SIGHUP（终端关闭时会发出）会停掉应用、Vite 和 `tifa dev`。用 `nohup` 启动的 `tifa dev` 会忽略 SIGHUP。Vite 的构建或插件迟迟不结束时，给它 5 秒，然后停掉 Vite。如果 `tifa dev` 本身被杀掉，应用和 Vite 会自己停：应用像收到 SIGTERM 一样关闭，Vite 在同样的 5 秒内退出（在 Windows 上两者同时结束，见[在 Windows 上](#on-windows)）。`tifa dev` 只把明确指定的文件交给应用和 Vite，不会把自己继承来的文件交给它们，比如脚本用 `flock` 持有的锁。
+启动时它先打印 `tifa dev: serving http://<address>`，然后做一次完整构建（步骤与 [`tifa build`](build.zh-CN.md) 相同，应用的第一次构建要几秒到一分钟，见[日志](dev-errors.zh-CN.md#log)），再启动应用。浏览器只连 `--addr`。`tifa dev` 把页面请求和数据请求转发给应用，把 `/__tifa/vite/` 下的请求（浏览器模块和 Vite 的 HMR websocket）转发给 Vite 的开发服务器。应用重启或换上改动过的模块时，页面请求会等着。Ctrl-C、SIGTERM 和 SIGHUP（终端关闭时会发出）会停掉应用、Vite 和 `tifa dev`。用 `nohup` 启动的 `tifa dev` 会忽略 SIGHUP。Vite 的构建或插件迟迟不结束时，给它 5 秒，然后停掉 Vite。如果 `tifa dev` 本身被杀掉，应用和 Vite 会自己停：应用像收到 SIGTERM 一样关闭，Vite 在同样的 5 秒内退出（在 Windows 上两者同时结束，见[在 Windows 上](#on-windows)）。`tifa dev` 只把明确指定的文件交给应用和 Vite，不会把自己继承来的文件交给它们，比如脚本用 `flock` 持有的锁。
 
 带 `package.json` 的应用要先装好 npm 包。刚克隆下来时没有 `node_modules`，`tifa dev`（和 `tifa build`、`tifa check` 一样）会在启动任何东西之前运行 `pnpm install --frozen-lockfile`，所以装上的是 `pnpm-lock.yaml` 里的版本（还没有锁文件时运行 `pnpm install`）。在 CI 里（设置了 `CI` 时）它什么也不装，而是以这条命令停下，CI 会在单独的一步里运行它。没有页面的应用没有 `package.json`，也不需要 Node。
 
@@ -32,7 +32,25 @@ tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info]
 `tifa dev` 在 Node 上运行应用自己的 Vite，用的是应用的 `vite.config.ts`（见 [生成的文件和应用的配置](../reference/generated-files.zh-CN.md#the-apps-tsconfig-and-vite-config)）：
 
 - Vite 的开发服务器提供浏览器模块。它随带页面的应用的第一次构建一起启动，监听 127.0.0.1 上一个空闲端口，只有 `tifa dev` 会连它。页面从它那里加载 Vite 客户端、`@vitejs/plugin-react` 的 React Fast Refresh 运行时和 `.tifa/client.ts`。
-- SSR 包仍然是一个文件 `.tifa/dist/ssr.js`，应用把它加载进自己的 beastjs VM。它在开发服务器所在的同一个 Node 进程里构建，放在它自己的工作线程上：浏览器拿到的是 React 的开发版，beastjs 跑的是生产版，而 Vite 每个线程只选一次版本。Tifa 自己设置 `NODE_ENV`（开发服务器用 development，SSR 包用 production），所以 shell 里的 `NODE_ENV` 两边都不影响。SSR 包每构建 10 次（失败的也算）就换一个新的工作线程，因为 Node 不会把 Vite 构建留在线程里的东西全部释放。线程结束过的那次构建（比如插件没捕获的错误）之后也会换。把东西放在该线程 `globalThis` 上的插件，到那时会从头开始。
+- 服务端渲染在应用的 beastjs VM 里进行，VM 通过 Vite 的模块运行器（module runner）从 Vite 开发服务器导入服务端模块，和其他 Vite 框架在 Node 上的做法一样。这里没有 SSR 包：每次保存后，每个 VM 丢掉改动过的模块和导入它们的模块，再从开发服务器重新导入。浏览器拿到的是 React 的开发版，服务端渲染用的是生产版，和构建出来的程序一样。Tifa 自己设置 `NODE_ENV`，所以 shell 里的 `NODE_ENV` 两边都不影响。依赖包在服务端也由 Vite 的依赖预构建器预先打包。`package.json`、锁文件或包管理器装好的内容变了（比如运行了 `pnpm add`），开发服务器会重启，预构建重新运行，下一次渲染就用上新版本。
+- 开发程序的 VM 比用 SSR 包时占更多内存，因为模块既不打包也不裁剪：在示例商店上，应用启动时约 230 MB，改动几百次后是 300 到 360 MB，用 SSR 包时约 120 MB。Node 约 0.6 到 0.85 GB，用 SSR 包时是 1.1 到 1.3 GB，峰值 1.7 GB。
+
+### runner 还是 bundle {#runner-or-bundle}
+
+`tifa.yaml` 里的 `dev.ssr` 决定 `tifa dev` 怎样在服务端渲染页面，`--ssr` 只对这一次运行生效，优先于文件。由 `--background` 或新的 Tifa 重新启动的 `tifa dev` 会保留这个参数。
+
+| | `runner`（默认） | `bundle` |
+| --- | --- | --- |
+| 做法 | VM 从 Vite 开发服务器导入服务端模块 | 每次改动按 `tifa build` 的步骤构建一个 SSR 包 `.tifa/dist/ssr.js`，应用加载它 |
+| 在示例商店改一个页面，从保存到拿到新 HTML | 约 0.25 秒 | 约 2.6 秒 |
+| 改路由或 `Load` 的类型 | 约 1.9 秒 | 约 4.5 秒 |
+| 用 [`tifatest.StartPages`](../pages-and-data/testing-apps.zh-CN.md) 的测试 | 通过运行中的 `tifa dev` 渲染，它停了就失败：这时运行 `tifa build` | 用 `.tifa/dist` 里的 SSR 包，`tifa dev` 停了也能用，直到有文件改动 |
+
+某个库只在 `tifa dev` 下渲染不对或报错时，选 `bundle` 看看是不是模块运行器的原因。想让 `tifa dev` 的服务端渲染和生产走同一条构建路径时，也选 `bundle`：让渲染变快的改写、tree shaking 和对构建产物的检查只在构建时运行。两种方式渲染出的 HTML 相同：示例商店和测试应用的每个页面（其中有 MUI、Radix、i18next、lucide、Tailwind CSS 和 TanStack Query）都逐字节一致，每次渲染本来就不同的页面除外。
+
+用 `bundle` 时，SSR 包在开发服务器所在的同一个 Node 进程里构建，放在它自己的工作线程上，因为 Vite 每个线程只选一次 React 的版本。SSR 包每构建 10 次（失败的也算）就换一个新的工作线程，因为 Node 不会把 Vite 构建留在线程里的东西全部释放。线程结束过的那次构建（比如插件没捕获的错误）之后也会换。把东西放在该线程 `globalThis` 上的插件，到那时会从头开始。
+
+`tifa dev` 在启动时选定服务端渲染方式。运行期间 `dev.ssr` 改了，它会提示重新启动，在你重启之前 `tifa errors` 会一直列出这条提示。
 
 ## 文件放在哪里 {#where-files-go}
 
@@ -41,7 +59,7 @@ tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info]
 | `.tifa/` | 生成的代码，和 `tifa build` 一样 |
 | `.tifa/dev.lock` | `tifa dev` 和 `tifa build` 的锁，带持有者的进程 ID、地址和启动时间 |
 | `.tifa/dev.log` | `tifa dev --background` 打印的全部内容，见[智能体与脚本](dev-scripts.zh-CN.md#agents-and-scripts) |
-| `.tifa/dist/` | SSR 包、`build.json`、public 文件，以及有集合的应用的 `content.json` 和 `content/` 里的正文。浏览器模块改由 Vite 的开发服务器提供 |
+| `.tifa/dist/` | `build.json`、public 文件、`dev.ssr: bundle` 时的 SSR 包，以及有集合的应用的 `content.json` 和 `content/` 里的正文。浏览器模块改由 Vite 的开发服务器提供 |
 | `bin/tifa-dev` | 开发用的可执行文件 |
 
 应用在应用根目录里运行，即使 `tifa dev` 是用 `--dir` 从别处启动的，这和你从应用根目录运行时 `tifa build` 生成的程序一样。应用按相对路径打开的文件，比如 [`tifa new`](create-app.zh-CN.md#tifa-new) 模板的 `app.db`，就落在那里。它读取的 `.env` 也是（见 [.env](config.zh-CN.md#env)）。`tifa dev` 通过 `SERVER_ADDR` 把应用要监听的地址传给它，这个值优先于你 shell 里的 `PORT` 和 `.env`。

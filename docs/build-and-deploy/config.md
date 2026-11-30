@@ -27,7 +27,7 @@ From highest to lowest priority:
 
 A source sets only the keys it names, so a deployment file holds just what it changes. The program reads only its own keys: other keys of the file of `-c` and other environment variables are left alone. `tifa.yaml` is stricter, see below. A flag that is neither a setting of Tifa nor one of the app, such as `--addr` for `--server-addr`, stops the program with `unknown flag`.
 
-`tifa.yaml` holds values of the settings of Tifa. `build.*`, `i18n.*`, `site.*` and `deploy.*` settings can only be set here, and `tifa build` fails on a value of the wrong type or format. The program does not read the file: change it and build again.
+`tifa.yaml` holds values of the settings of Tifa. `build.*`, `dev.*`, `i18n.*`, `site.*` and `deploy.*` settings can only be set here, and `tifa build` fails on a value of the wrong type or format. The program does not read the file: change it and build again. `tifa dev` reads `dev.ssr` as it starts.
 
 `tifa.yaml` holds only the settings of Tifa, and no key of your app. A key in it that is not a setting of Tifa, such as `deploy.ssh` or a misspelt `server.adr`, fails `tifa check`, `tifa build`, `tifa dev` and the deploy commands at its line, with the closest name when one is near. The options of your app, even one that sits in a section of Tifa such as `server.name`, are set in a flag, an environment variable, `.env` or the file of `-c`, and never in `tifa.yaml`.
 
@@ -154,7 +154,7 @@ var (
 - a secret of the app (`tifa.Secret`) is given as a flag,
 - the file of `-c` cannot be read or is not YAML, or a line of `.env` cannot be read.
 
-A flag that is no setting stops the program with `unknown flag`. A key or variable that is no setting is not an error, so a misspelt one such as `SERVER_PORT` changes nothing: `./bin/app config` shows what each setting ended up as. `build.*` settings are read only from `tifa.yaml`: a deployment file, a `BUILD_*` variable or a `--build-*` flag does not change them.
+A flag that is no setting stops the program with `unknown flag`. A key or variable that is no setting is not an error, so a misspelt one such as `SERVER_PORT` changes nothing: `./bin/app config` shows what each setting ended up as. `build.*` and `dev.*` settings are read only from `tifa.yaml`: a deployment file, a `BUILD_*` or `DEV_*` variable or a `--build-*` or `--dev-*` flag does not change them.
 
 It also refuses to start, before `OnStart`, and names the settings when:
 

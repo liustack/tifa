@@ -635,7 +635,7 @@ func TestRunReloadsTheBundleWithoutARestart(t *testing.T) {
 	d.p.mu.Unlock()
 	writeFile(t, d.dir, "app/list/route.tsx", "export const x = 3")
 	failed := d.waitStatus(t, func(st status) bool { return st.Error != "" })
-	if failed.Version != v1 || failed.Title != "The app did not load the SSR bundle" || !strings.Contains(failed.Error, "SyntaxError: the bundle is broken") {
+	if failed.Version != v1 || failed.Title != "The app did not load the new server render" || !strings.Contains(failed.Error, "SyntaxError: the bundle is broken") {
 		t.Fatalf("got %+v", failed)
 	}
 	expectPage(t, d.url+"/bundle", "bundle 2")
@@ -1199,15 +1199,15 @@ func TestRunBundlesAStylesheetEditWhileAnErrorShows(t *testing.T) {
 	d.p.mu.Unlock()
 	writeFile(t, d.dir, "app/list/route.tsx", "export const x = 2")
 	failed := d.waitStatus(t, func(st status) bool { return st.Error != "" })
-	if failed.Title != "The app did not load the SSR bundle" {
+	if failed.Title != "The app did not load the new server render" {
 		t.Fatalf("got %+v", failed)
 	}
 	expectSteps(t, d.p, "Bundle")
-	before := strings.Count(d.out.String(), "the app did not load the ssr bundle")
+	before := strings.Count(d.out.String(), "the app did not load the new server render")
 	writeFile(t, d.dir, "app/site.css", "body { color: blue }")
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		out := d.out.String()
-		if strings.Count(out, "the app did not load the ssr bundle") > before || strings.Count(out, "ready in") > 2 {
+		if strings.Count(out, "the app did not load the new server render") > before || strings.Count(out, "ready in") > 2 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -1215,7 +1215,7 @@ func TestRunBundlesAStylesheetEditWhileAnErrorShows(t *testing.T) {
 		}
 	}
 	expectSteps(t, d.p, "Bundle")
-	if again := d.waitStatus(t, func(status) bool { return true }); again.Version != v1 || again.Title != "The app did not load the SSR bundle" {
+	if again := d.waitStatus(t, func(status) bool { return true }); again.Version != v1 || again.Title != "The app did not load the new server render" {
 		t.Fatalf("got %+v", again)
 	}
 }

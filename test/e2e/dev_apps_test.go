@@ -6,8 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/liustack/tifa/internal/config"
 )
 
 // devAppMarker is one app of TestDevSeveralApps: the page it edits and the text it puts there.
@@ -200,5 +203,26 @@ func devBuildOf(t *testing.T, dir string) (b struct {
 	return b
 }
 
-// devRunnerMode reports whether the tests run tifa dev with the module runner.
-func devRunnerMode() bool { return os.Getenv("TIFA_DEV_SSR") == "runner" }
+// devRunnerMode reports whether the tests run tifa dev with the module runner, see devArgs.
+func devRunnerMode() bool {
+	if ssr := os.Getenv("TIFA_E2E_DEV_SSR"); ssr != "" {
+		return ssr == "runner"
+	}
+	return config.Default().Dev.SSR == "runner"
+}
+
+// devArgs is the command line args of tifa with --ssr added after dev when the environment
+// variable TIFA_E2E_DEV_SSR names the server render the tests run tifa dev with, runner or bundle.
+// Without it tifa dev runs as it does by default. The commands under dev, such as dev stop, are left
+// as they are.
+func devArgs(t *testing.T, args ...string) []string {
+	t.Helper()
+	ssr := os.Getenv("TIFA_E2E_DEV_SSR")
+	switch {
+	case ssr != "" && ssr != "runner" && ssr != "bundle":
+		t.Fatalf("TIFA_E2E_DEV_SSR=%q: use runner or bundle", ssr)
+	case ssr == "" || len(args) == 0 || args[0] != "dev" || len(args) > 1 && !strings.HasPrefix(args[1], "-"):
+		return args
+	}
+	return slices.Concat([]string{"dev", "--ssr=" + ssr}, args[1:])
+}

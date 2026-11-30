@@ -205,7 +205,7 @@ func (s *server) openSharedFront(dist fs.FS, cfg config.SSR) error {
 	if pool == nil && dev {
 		if pool, err = ssr.NewDevPool(runner, update, cfg); err != nil {
 			return fmt.Errorf("the front end in .tifa/dist renders through tifa dev, which wrote it with the module runner "+
-				"(TIFA_DEV_SSR=runner) and no SSR bundle: keep tifa dev running, or run tifa build: %w", err)
+				"(dev.ssr: runner) and no SSR bundle: keep tifa dev running, or run tifa build: %w", err)
 		}
 		tests.pool, tests.poolKey = pool, key
 	}

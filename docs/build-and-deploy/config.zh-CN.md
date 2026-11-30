@@ -2,7 +2,7 @@
 summary: '应用的设置从哪里来：tifa.yaml、参数、环境变量、.env、PORT、应用的选项、值的格式、配置错误'
 audience: app
 order: 17
-translatedFrom: 9df0a2a24148
+translatedFrom: d4c2b22b6359
 read_when:
   - '用 tifa.String 之类的函数定义应用的选项，或者在 OnStart 里读取它'
   - '浏览器需要一个只有程序运行时才知道的值（比如公钥或 API 基础地址），而 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -28,7 +28,7 @@ Tifa 应用的默认值是为小机器定的，开箱即用。只有需要时才
 
 每个来源只设置它写出的键，所以部署文件只放它要改的内容。程序只读自己的键：`-c` 的文件里的其他键和其他环境变量都不管。`tifa.yaml` 更严格，见下文。既不是 Tifa 的设置、也不是应用的设置的参数，比如用 `--addr` 代替 `--server-addr`，会让程序以 `unknown flag` 停止。
 
-`tifa.yaml` 放的是 Tifa 设置的值。`build.*`、`i18n.*`、`site.*` 和 `deploy.*` 设置只能在这里设置，值的类型或格式不对时 `tifa build` 会失败。程序不读这个文件：改了它要重新构建。
+`tifa.yaml` 放的是 Tifa 设置的值。`build.*`、`dev.*`、`i18n.*`、`site.*` 和 `deploy.*` 设置只能在这里设置，值的类型或格式不对时 `tifa build` 会失败。程序不读这个文件：改了它要重新构建。`tifa dev` 在启动时读 `dev.ssr`。
 
 `tifa.yaml` 只放 Tifa 的设置，不放应用的任何键。里面有不是 Tifa 设置的键，比如 `deploy.ssh` 或拼错的 `server.adr`，会让 `tifa check`、`tifa build`、`tifa dev` 和部署命令在那一行失败，附近有相近的名字时会给出最接近的那个。应用自己的选项，即使放在 Tifa 的某一节里（比如 `server.name`），也只能用参数、环境变量、`.env` 或 `-c` 的文件来设置，永远不要写进 `tifa.yaml`。
 
@@ -155,7 +155,7 @@ var (
 - 应用的密钥（`tifa.Secret`）是作为参数给出的，
 - `-c` 的文件读不了或不是 YAML，或者 `.env` 的某一行读不了。
 
-不是设置的参数会让程序以 `unknown flag` 停止。不是设置的键或变量不算错误，所以拼错的，比如 `SERVER_PORT`，什么也改不了：`./bin/app config` 会显示每项设置最终是什么。`build.*` 设置只从 `tifa.yaml` 读：部署文件、`BUILD_*` 变量或 `--build-*` 参数都改不了它们。
+不是设置的参数会让程序以 `unknown flag` 停止。不是设置的键或变量不算错误，所以拼错的，比如 `SERVER_PORT`，什么也改不了：`./bin/app config` 会显示每项设置最终是什么。`build.*` 和 `dev.*` 设置只从 `tifa.yaml` 读：部署文件、`BUILD_*` 或 `DEV_*` 变量、`--build-*` 或 `--dev-*` 参数都改不了它们。
 
 在这些情况下，它也会在 `OnStart` 之前拒绝启动，并写出相关的设置：
 

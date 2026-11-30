@@ -17,7 +17,7 @@ import (
 // goToolIn runs go tool tifa in dir, as a user runs it, and returns its output and exit status.
 func goToolIn(t *testing.T, dir string, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	cmd := exec.Command("go", append([]string{"tool", "tifa"}, args...)...)
+	cmd := exec.Command("go", append([]string{"tool", "tifa"}, devArgs(t, args...)...)...)
 	cmd.Dir = dir
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut

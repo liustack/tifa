@@ -20,6 +20,7 @@ import (
 
 type Config struct {
 	Build  Build
+	Dev    Dev
 	I18n   I18n
 	Site   Site
 	Server Server
@@ -95,6 +96,14 @@ type Build struct {
 	// I18nextCache makes the tifa Vite plugin add a cache of translations to i18next in the SSR
 	// bundle, see docs/reference/i18next.md. It is on by default.
 	I18nextCache bool
+}
+
+// Dev is read by tifa dev only, from the project tifa.yaml.
+type Dev struct {
+	// SSR is how tifa dev renders pages on the server: "runner" (the default) imports the server
+	// modules from Vite's dev server through its module runner, "bundle" builds an SSR bundle on every
+	// change, as tifa build does.
+	SSR string
 }
 
 type Server struct {
@@ -283,6 +292,7 @@ func goMemoryLimit(m Machine, vms int) int64 {
 func Default() Config {
 	return Config{
 		Build:   Build{Public: "public", I18nextCache: true},
+		Dev:     Dev{SSR: "runner"},
 		I18n:    I18n{Prefix: "off"},
 		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, RequestLog: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
 		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize},
@@ -309,10 +319,10 @@ type field struct {
 }
 
 // projectOnly reports whether the setting is read by the tifa CLI from the project tifa.yaml and
-// nowhere else: the build settings, the languages of the app, the address of the site and where
-// tifa deploy puts the app.
+// nowhere else: the build settings, those of tifa dev, the languages of the app, the address of the
+// site and where tifa deploy puts the app.
 func (f field) projectOnly() bool {
-	return strings.HasPrefix(f.key, "build.") || strings.HasPrefix(f.key, "i18n.") || strings.HasPrefix(f.key, "site.") || strings.HasPrefix(f.key, "deploy.")
+	return strings.HasPrefix(f.key, "build.") || strings.HasPrefix(f.key, "dev.") || strings.HasPrefix(f.key, "i18n.") || strings.HasPrefix(f.key, "site.") || strings.HasPrefix(f.key, "deploy.")
 }
 
 func fields(c *Config) []field {
@@ -321,6 +331,7 @@ func fields(c *Config) []field {
 		{"build.public_dotfiles", "Comma-separated paths of public/ whose names start with a dot, which are copied although dot files are left out otherwise", dotfilesValue{&c.Build.PublicDotfiles}},
 		{"build.debug_info", "Keep the DWARF debug info and the full source paths in the program, for debuggers such as Delve", boolValue{&c.Build.DebugInfo}},
 		{"build.i18next_cache", "Keep the strings i18next translates in the SSR bundle and give them again for the same call", boolValue{&c.Build.I18nextCache}},
+		{"dev.ssr", "How tifa dev renders pages on the server: runner imports the server modules from Vite's dev server, bundle builds an SSR bundle on every change", devSSRValue{&c.Dev.SSR}},
 		{"i18n.default", "Default language of the app, a BCP 47 tag such as zh-CN, needed when the app has several", languageValue{&c.I18n.Default}},
 		{"i18n.prefix", "always puts the language in the URL of every route that has languages, the default one too", prefixValue{&c.I18n.Prefix}},
 		{"site.url", "Scheme and host the site is served at, such as https://shop.example.com", siteURLValue{&c.Site.URL}},

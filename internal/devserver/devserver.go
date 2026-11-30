@@ -576,7 +576,7 @@ func (d *dev) rebuild(ctx context.Context, s steps, began func()) {
 	} else if ran.inPlace() && d.running() {
 		if err := d.reload(ctx, ran.bundle, ran.content); err != nil {
 			if ctx.Err() == nil {
-				title := "The app did not load the SSR bundle"
+				title := "The app did not load the new server render"
 				if errors.As(err, new(contentError)) {
 					title = "The app did not load the content"
 				}

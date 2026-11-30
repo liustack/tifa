@@ -79,7 +79,7 @@ func TestBackgroundForwardsEveryFlag(t *testing.T) {
 	// Set each flag but --background to a value that is not its default, and read them back from
 	// the command line forwardArgs makes.
 	all := newDevCmd()
-	sample := map[string]string{"bool": "true", "string": "sample value", "int": "7", "duration": "3s"}
+	sample := map[string]string{"bool": "true", "string": "sample value", "int": "7", "duration": "3s", "runner|bundle": "bundle"}
 	var args []string
 	all.Flags().VisitAll(func(f *pflag.Flag) {
 		if f.Name == "background" || f.Name == "help" {

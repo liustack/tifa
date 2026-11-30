@@ -92,7 +92,7 @@ While `tifa dev` runs, `go tool tifa errors` prints the errors since the last bu
 
 It lists:
 
-- What the overlay shows: `Build failed` with the original message of the Go compiler or of Vite, `The app did not start`, `The app stopped` or `The app did not load the SSR bundle`. It stays until the next build ends.
+- What the overlay shows: `Build failed` with the original message of the Go compiler or of Vite, `The app did not start`, `The app stopped` or `The app did not load the new server render`. It stays until the next build ends.
 - Unexpected errors of requests, the ones that go to `OnError` (or are logged as a 500 without it): the request, the status and the message users see, and the error with its stack trace in your source files, as the error page shows them under `tifa dev`. Requests of API routes count too, also in an app without pages.
 - Errors of the browser that pages reported: `Hydration mismatch`, `Recoverable error`, `Uncaught error` and `Unhandled rejection`, as the panel names them, with the page that reported each first.
 - Pages whose two renders differ (see [Log](dev-errors.md#log)).

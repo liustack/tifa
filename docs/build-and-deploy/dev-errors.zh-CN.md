@@ -2,7 +2,7 @@
 summary: '找出 `tifa dev` 报错的原因：日志、失败的构建、浏览器里的错误和渲染失败的页面'
 audience: app
 order: 4
-translatedFrom: 2ad032cb2a4d
+translatedFrom: 7a08fa14c5ce
 read_when:
   - '读 `tifa dev` 的日志，或者找出在它下面某次构建、请求或渲染为什么失败'
 ---
@@ -60,7 +60,7 @@ tifa dev: 07:36:30 ready in 58.3s, open http://127.0.0.1:9527
 - 如果安装的 React 或 React DOM 低于 19.3.0（见 [生成的文件和应用的配置](../reference/generated-files.zh-CN.md#the-apps-tsconfig-and-vite-config)），bundle 步骤会带着那条错误失败。装上更新的版本后要重启 `tifa dev`。
 - 如果最开始的第一次构建就失败，就没有旧版本可以提供。每个请求都得到 502 和原始错误，修好之后会自己恢复。
 - 如果应用启动后马上退出，或者 30 秒内没有监听，覆盖层的标题是 `The app did not start`。正文显示退出状态和应用写到 stderr 的最后 40 行，`OnStart` 的错误和 panic 都在那里。只要输出以那个 panic 的报告结尾，panic 那一行即使堆栈更长也会保留。应用记下日志后继续运行的 `panic: ` 行则不会。如果运行中的应用退出了（比如请求之外发生了 panic），标题是 `The app stopped`，正文相同。到下一次构建之前，页面请求会得到 502 和同样的文字。`tifa dev` 的日志只说应用退出了，因为应用自己的输出已经打印在它上面。
-- 如果运行中的应用无法加载重建后的 SSR 包（比如 beastjs 编译不了，或者它的顶层代码抛了错），覆盖层标题是 `The app did not load the SSR bundle`。应用继续使用它已有的包。堆栈给出源文件里的位置，调用了 beastjs 没有的 `require` 的包，会连同该怎么做一起指出来。
+- 如果运行中的应用无法加载服务端渲染里改动过的模块（用 `dev.ssr: bundle` 时是重建后的 SSR 包），比如 beastjs 编译不了的代码，或者顶层代码抛了错的模块，覆盖层标题是 `The app did not load the new server render`。应用继续使用它已有的服务端渲染。堆栈给出源文件里的位置，调用了 beastjs 没有的 `require` 的包，会连同该怎么做一起指出来。
 
 你可以关掉覆盖层。关掉它不影响以后的重新加载。
 

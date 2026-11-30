@@ -33,7 +33,7 @@ func bgApp(t *testing.T) string {
 // exit status.
 func tifaIn(t *testing.T, cwd string, env []string, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	cmd := exec.Command(cli(t), args...)
+	cmd := exec.Command(cli(t), devArgs(t, args...)...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), env...)
 	var out, errOut bytes.Buffer
