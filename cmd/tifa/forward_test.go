@@ -115,6 +115,9 @@ const forwardHelperEnv = "TIFA_TEST_FORWARD_ROOT"
 const sleeperEnv = "TIFA_TEST_SLEEPER"
 
 func TestMain(m *testing.M) {
+	if os.Getenv(restartHelperEnv) != "" {
+		restartHelper()
+	}
 	if v := os.Getenv(sleeperEnv); v != "" {
 		if v == "deaf" {
 			signal.Ignore(syscall.SIGTERM)

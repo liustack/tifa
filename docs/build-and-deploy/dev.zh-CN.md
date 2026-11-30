@@ -2,7 +2,7 @@
 summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
 audience: app
 order: 2
-translatedFrom: 71b37c2d493d
+translatedFrom: c51b7b2c9bf1
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'
@@ -22,6 +22,8 @@ tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background]
 `tifa dev` 在 Windows 10 1809 及以后的版本上和其他系统一样运行，包括 `--background` 和[智能体与脚本](dev-scripts.zh-CN.md#agents-and-scripts)里的命令。Windows 上有哪些不同，见[在 Windows 上](#on-windows)。
 
 同一个应用里的第二个 `tifa dev` 不会启动。它会打印 `tifa: tifa dev is already running in this app at http://<address> (pid <N>)` 并报错退出，这发生在它启动 Vite 之前。有 `tifa dev` 在运行时，`tifa build` 也会同样停下，因为两者都写 `.tifa/dist`。锁是 `.tifa/dev.lock`，持有它的进程结束后它就消失。不带 `--addr` 时，9527 端口被占用，`tifa dev` 会依次试 9528 及以上，一共十个端口，`serving` 那一行会写出它用了哪一个。带 `--addr` 时，`tifa dev` 只用那个地址，被占用就失败。
+
+`tifa dev` 运行期间，如果应用构建所用的 Tifa 变了（运行了 `go get github.com/liustack/tifa@<version>` 或 `go tool tifa upgrade`，或者改了 `go.mod` 里 `replace` 指向的 Tifa 代码），`tifa dev` 会在下一次分析之前发现，`go.mod` 或 Go 文件一有改动就会分析。它停掉应用，用新的 Tifa 在同一个地址重新启动，打印 `tifa dev: Tifa changed from <old> to <new> while tifa dev ran: starting it again with the new one`，打开的页面会重新加载。带 `--background` 时，日志、`dev status` 和 `dev stop` 照常可用，在 Windows 上旧进程会一直等到新进程结束。新的 Tifa 构建不出来时，它的错误会像构建失败一样显示在页面上，下次保存时再试。
 
 `tifa dev` 提供的是普通 HTTP。项目文件里的 [HTTPS 设置](https.zh-CN.md#https)只对构建出来的程序生效，开发程序会忽略它们。
 

@@ -22,6 +22,8 @@ An app with a `package.json` needs its npm packages first. Right after a clone, 
 
 A second `tifa dev` in the same app does not start. It prints `tifa: tifa dev is already running in this app at http://<address> (pid <N>)` and exits with an error, before it starts Vite. `tifa build` stops the same way while a `tifa dev` runs, since both write `.tifa/dist`. The lock is `.tifa/dev.lock`, and it goes away with the process that holds it. Without `--addr`, a taken port 9527 moves `tifa dev` on to 9528 and up, ten ports in all, and the `serving` line names the one it took. With `--addr`, `tifa dev` uses exactly that address and fails when it is taken.
 
+When the Tifa the app builds with changes while `tifa dev` runs, after `go get github.com/liustack/tifa@<version>`, `go tool tifa upgrade` or an edit of the Tifa that a `replace` in `go.mod` points at, `tifa dev` notices before its next analysis, which a change of `go.mod` or of a Go file starts. It stops the app and starts again with the new Tifa on the same address, prints `tifa dev: Tifa changed from <old> to <new> while tifa dev ran: starting it again with the new one`, and open pages reload. With `--background` the log, `dev status` and `dev stop` keep working, and on Windows the old process waits for the new one to end. When the new Tifa does not build, its error shows in the page like a failed build, and the next save tries again.
+
 `tifa dev` serves plain HTTP. The [HTTPS settings](https.md#https) of the project file apply to the built program only: the dev program ignores them.
 
 ## Vite
