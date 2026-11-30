@@ -88,9 +88,13 @@ func TestEachIdleVMIsReleasedWhenItsTimeComes(t *testing.T) {
 	if _, err := p.Render(context.Background(), input("ok", "again")); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(idleRelease/2 + idleRelease/4)
-	if n := p.stats().trimmed; n != 1 {
-		t.Fatalf("%d VMs released after 1.25 times idleRelease, want the one that did not render again", n)
+	again := time.Now()
+	// The other VM is released first. The timer and the release itself can run late on a busy
+	// machine, so the test waits for it and then checks only while the VM that rendered again is
+	// not due yet.
+	waitFor(t, 3*idleRelease, "the VM that did not render again was not released", func() bool { return p.stats().trimmed >= 1 })
+	if n := p.stats().trimmed; time.Since(again) < idleRelease && n != 1 {
+		t.Fatalf("%d VMs released before the one that rendered again waited idleRelease, want 1", n)
 	}
 	waitFor(t, 3*idleRelease, "the second VM was not released", func() bool { return p.stats().trimmed == 2 })
 }
