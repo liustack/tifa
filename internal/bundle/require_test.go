@@ -170,12 +170,12 @@ func TestDevRequireCases(t *testing.T) {
 	root := devApp(t)
 	writeRequireCases(t, root, cases)
 	var output strings.Builder
-	d, err := NewDev(root, freePort(t), &output, nil)
+	d, err := NewDev(root, freePort(t), &output, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	// What Node printed is complete once it exited.

@@ -81,12 +81,12 @@ func nodeChildren(t *testing.T) int {
 func TestDevRunsOneNodeProcess(t *testing.T) {
 	root := devApp(t)
 	before := nodeChildren(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if n := nodeChildren(t) - before; n != 1 {
@@ -133,12 +133,12 @@ func TestDevIgnoresInheritedNodeEnv(t *testing.T) {
 		t.Run(env, func(t *testing.T) {
 			t.Setenv("NODE_ENV", env)
 			root := devApp(t)
-			d, err := NewDev(root, freePort(t), io.Discard, nil)
+			d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer d.Close()
-			if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+			if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			if !strings.Contains(d.head, "@react-refresh") {
@@ -167,12 +167,12 @@ func TestDevSSRUsesTheDevServerURLsOfAssets(t *testing.T) {
 			"(globalThis as any).result = small + ' ' + large\n",
 	})
 	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil)
+	d, err := NewDev(root, port, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	code, err := os.ReadFile(filepath.Join(root, ".tifa", "dist", "ssr.js"))
@@ -210,12 +210,12 @@ func TestDevHeadLinksTheStylesheetsOfTheServerRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil)
+	d, err := NewDev(root, port, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	link := `<link rel="stylesheet" href="` + DevBase + `app/page/page.css" data-vite-dev-id="` +
@@ -310,12 +310,12 @@ func TestAppResolvesImportsByTheTsconfigPaths(t *testing.T) {
 func TestDevResolvesImportsByTheTsconfigPaths(t *testing.T) {
 	root := aliasApp(t)
 	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil)
+	d, err := NewDev(root, port, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	code, err := os.ReadFile(filepath.Join(root, ".tifa", "dist", "ssr.js"))
@@ -349,12 +349,12 @@ func TestDevWarnsOfTheRequiresLeftInTheBundle(t *testing.T) {
 	})
 	build := func() string {
 		var output strings.Builder
-		d, err := NewDev(root, freePort(t), &output, nil)
+		d, err := NewDev(root, freePort(t), &output, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer d.Close()
-		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
 		// What Node printed is complete once it exited.
@@ -415,11 +415,11 @@ func TestDevPrintsAllTheSSRWorkerPrinted(t *testing.T) {
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), print] }\n"})
 	output := &slowOutput{}
-	d, err := NewDev(root, freePort(t), output, nil)
+	d, err := NewDev(root, freePort(t), output, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, buildErr := d.Build(context.Background(), filepath.Join(root, "public"), nil, true)
+	_, buildErr := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil)
 	if err := d.Close(); err != nil || buildErr != nil {
 		t.Fatalf("build: %v, close: %v", buildErr, err)
 	}
@@ -446,13 +446,13 @@ func TestDevBuildsOnANewWorkerEveryBuild(t *testing.T) {
 		"  globalThis.keepAlive ??= setInterval(() => {}, 60000)\n" +
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), thread] }\n"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
 	for i := 1; i <= 4; i++ {
-		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 			t.Fatalf("build %d: %v", i, err)
 		}
 	}
@@ -485,18 +485,18 @@ func TestDevBuildsOnANewWorkerAfterTheThreadDied(t *testing.T) {
 		"  return new Promise(() => {})\n" +
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), crash] }\n"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err == nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err == nil {
 		t.Fatal("the build on the thread the plugin ended worked")
 	}
 	if err := os.Remove(broken); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("the build after the plugin was fixed: %v", err)
 	}
 }
@@ -514,12 +514,12 @@ func TestDevWarnsOfHeadTagsThatProductionLacks(t *testing.T) {
 		"] }\n" +
 		"export default { plugins: [tifa(), react(), meta] }\n"})
 	output := &slowOutput{}
-	d, err := NewDev(root, freePort(t), output, nil)
+	d, err := NewDev(root, freePort(t), output, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, buildErr := d.Build(context.Background(), filepath.Join(root, "public"), nil, true)
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	_, buildErr := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil)
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Close(); err != nil || buildErr != nil {
@@ -550,11 +550,17 @@ func TestDevWarnsOfHeadTagsThatProductionLacks(t *testing.T) {
 // devBuild builds the dev output of root in a dev session of its own, as a start of tifa dev does.
 func devBuild(t *testing.T, root string) {
 	t.Helper()
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	devBuildIn(t, root, testDevRunner)
+}
+
+// devBuildIn is devBuild with the module runner when runner is set, with an SSR bundle otherwise.
+func devBuildIn(t *testing.T, root string, runner bool) {
+	t.Helper()
+	d, err := NewDev(root, freePort(t), io.Discard, nil, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, buildErr := d.Build(context.Background(), filepath.Join(root, "public"), nil, true)
+	_, buildErr := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil)
 	if err := d.Close(); err != nil || buildErr != nil {
 		t.Fatalf("build: %v, close: %v", buildErr, err)
 	}
@@ -564,7 +570,7 @@ func devBuild(t *testing.T, root string) {
 // map of an earlier build next to its bundle: the server would read places of other code.
 func TestDevLeavesNoSourceMapOfAnEarlierBuild(t *testing.T) {
 	root := devApp(t)
-	devBuild(t, root)
+	devBuildIn(t, root, false)
 	sourceMap := filepath.Join(root, ".tifa", "dist", "ssr.js.map")
 	if _, err := os.Stat(sourceMap); err != nil {
 		t.Fatal(err)
@@ -575,7 +581,7 @@ func TestDevLeavesNoSourceMapOfAnEarlierBuild(t *testing.T) {
 		"app/page/view.tsx": "const added = 1\n\nexport default function View({ name }: { name: string }) {\n" +
 			"  return <ul>{['a', 'b'].map((x) => <li key={x}>{name + x + added}</li>)}</ul>\n}\n",
 	})
-	devBuild(t, root)
+	devBuildIn(t, root, false)
 	if _, err := os.Stat(sourceMap); !os.IsNotExist(err) {
 		t.Errorf("ssr.js.map of the earlier build: %v, want none", err)
 	}
@@ -593,12 +599,12 @@ func TestDevBaseURLIsTheSiteRoot(t *testing.T) {
 		".tifa/server.ts":  "import view from '../app/page/view'\n(globalThis as any).result = view\n",
 	})
 	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil)
+	d, err := NewDev(root, port, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d%sapp/page/base.ts", port, DevBase))
@@ -633,7 +639,7 @@ func TestDevStylesChecksThePlainStylesheets(t *testing.T) {
 		"app/page/view.tsx":  "import './page.css'\nexport default function View() { return <p className=\"page\">p</p> }\n",
 		".tifa/server.ts":    "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -642,7 +648,7 @@ func TestDevStylesChecksThePlainStylesheets(t *testing.T) {
 	if err := d.Styles(context.Background()); err == nil {
 		t.Fatal("Styles before a Build worked")
 	}
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	plain := d.PlainStyles()
@@ -674,7 +680,7 @@ func TestDevStylesChecksThePlainStylesheets(t *testing.T) {
 		}
 	}
 	// The SSR build of the edited stylesheets makes the same bundle.
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if again, err := os.ReadFile(filepath.Join(dist, "ssr.js")); err != nil || !bytes.Equal(again, ssr) {
@@ -697,7 +703,7 @@ func TestDevStylesChecksThePlainStylesheets(t *testing.T) {
 		"?url":       "import './page.css'\nimport url from './theme.css?url'\nexport default function View() { return <link href={url} /> }\n",
 	} {
 		writeTree(t, root, map[string]string{"app/page/card.module.css": ".card { color: red }\n", "app/page/view.tsx": view})
-		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 			t.Fatalf("%s: Build: %v", name, err)
 		}
 		if d.PlainStyles()("app/page/page.css") {
@@ -725,12 +731,12 @@ func TestDevPlainStylesAreModulesOfTheBundle(t *testing.T) {
 			"export default function View() { return <p className=\"page\" style={{ color }}>p</p> }\n",
 		".tifa/server.ts": "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if !d.Reads()("app/tokens.css") {
@@ -752,23 +758,23 @@ func TestDevBuildFailsOnABrokenStylesheet(t *testing.T) {
 		"app/page/view.tsx": "import './page.css'\nexport default function View() { return <p className=\"page\">p</p> }\n",
 		".tifa/server.ts":   "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
 	public := filepath.Join(root, "public")
 	for i := range 2 {
-		if _, err := d.Build(context.Background(), public, nil, true); err == nil || !strings.Contains(err.Error(), "missing.css") {
+		if _, err := d.Build(context.Background(), public, nil, true, nil); err == nil || !strings.Contains(err.Error(), "missing.css") {
 			t.Fatalf("build %d with a broken stylesheet: %v", i, err)
 		}
 	}
 	writeTree(t, root, map[string]string{"app/page/page.css": ".page { color: red }\n"})
-	if _, err := d.Build(context.Background(), public, nil, true); err != nil {
+	if _, err := d.Build(context.Background(), public, nil, true, nil); err != nil {
 		t.Fatalf("Build after the fix: %v", err)
 	}
 	writeTree(t, root, map[string]string{"app/page/page.css": "@import './gone.css';\n"})
-	if _, err := d.Build(context.Background(), public, nil, true); err == nil || !strings.Contains(err.Error(), "gone.css") {
+	if _, err := d.Build(context.Background(), public, nil, true, nil); err == nil || !strings.Contains(err.Error(), "gone.css") {
 		t.Fatalf("build with a stylesheet broken since the last: %v", err)
 	}
 }
@@ -831,13 +837,13 @@ func TestDevStylesheetsInTheBundleTakeTheFullPath(t *testing.T) {
 			root := devApp(t)
 			tc.files[".tifa/server.ts"] = "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n"
 			writeTree(t, root, tc.files)
-			d, err := NewDev(root, freePort(t), io.Discard, nil)
+			d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer d.Close()
 			public := filepath.Join(root, "public")
-			if _, err := d.Build(context.Background(), public, nil, true); err != nil {
+			if _, err := d.Build(context.Background(), public, nil, true, nil); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			before, err := os.ReadFile(filepath.Join(root, ".tifa", "dist", "ssr.js"))
@@ -851,7 +857,7 @@ func TestDevStylesheetsInTheBundleTakeTheFullPath(t *testing.T) {
 				return
 			}
 			writeTree(t, root, map[string]string{tc.edited: tc.next})
-			if _, err := d.Build(context.Background(), public, nil, true); err != nil {
+			if _, err := d.Build(context.Background(), public, nil, true, nil); err != nil {
 				t.Fatalf("Build after the edit: %v", err)
 			}
 			after, err := os.ReadFile(filepath.Join(root, ".tifa", "dist", "ssr.js"))

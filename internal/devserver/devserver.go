@@ -272,7 +272,7 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 		for _, c := range batch {
 			d.log.Printf("%s %s", c.path, c.op)
 		}
-		d.b.noteContent(batch)
+		d.b.note(batch)
 		styles, other := splitStyles(batch, d.plainStyle, d.isEmbedded, d.publicDir())
 		if d.hub.current().Error != "" {
 			// A failed build or reload shows its error until a rebuild clears it. The styles step

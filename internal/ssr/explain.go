@@ -99,34 +99,28 @@ type segment struct {
 	column, file, line, sourceColumn int
 }
 
+// places names the places of stack traces in the files the code came from: sources for the
+// bundle a Pool loads, devSources for the modules the dev VMs of tifa dev import.
+type places interface {
+	// explain returns err with the places of its stack trace named in the sources, see
+	// sources.explain.
+	explain(err error, loading bool) error
+	// appPlace returns the place in the sources of the first frame of stack in code of the app.
+	appPlace(stack string) (string, bool)
+	// rename returns stack with each place it can name in the sources named there.
+	rename(stack string) string
+	// first names the first place of frame in the sources.
+	first(frame string) (string, bool)
+}
+
 // explain returns err with the stack trace of the exception of the bundle it carries, the places
 // in it given in the sources, and for a missing require which code called it and what to do.
 // loading says that the bundle failed as it loaded, before any render. Errors that carry no stack
 // trace come back as they are.
 func (s *sources) explain(err error, loading bool) error {
-	var head, stack string
-	var reported *scriptError
-	var js *beastjs.Error
-	switch {
-	case errors.As(err, &reported):
-		head, stack, _ = strings.Cut(reported.text, "\n")
-	case errors.As(err, &js):
-		head, stack = js.Name+": "+js.Message, js.Stack
-	}
-	if strings.TrimSpace(stack) == "" {
+	head, stack, text, ok := explainStack(err, s.rename)
+	if !ok {
 		return err
-	}
-	frames := strings.Split(strings.TrimRight(stack, "\n"), "\n")
-	more := len(frames) - maxFrames
-	if more > 0 {
-		frames = frames[:maxFrames]
-	}
-	text := err.Error() + "\n" + bundlePlace.ReplaceAllStringFunc(strings.Join(frames, "\n"), func(place string) string {
-		line, column := placeOf(place)
-		return s.name(line, column)
-	})
-	if more > 0 {
-		text += fmt.Sprintf("\n    ... %d more frames", more)
 	}
 	if head == missingRequire {
 		if place := bundlePlace.FindString(stack); place != "" {
@@ -138,6 +132,51 @@ func (s *sources) explain(err error, loading bool) error {
 		text += "\n" + s.nodeModuleAdvice(stack, loading)
 	}
 	return &explainedError{err: err, text: text}
+}
+
+// explainStack returns the head and the stack trace of the exception err carries, and err's text
+// with its frames, at most maxFrames, renamed by rename. ok is false for an error without a stack
+// trace.
+func explainStack(err error, rename func(string) string) (head, stack, text string, ok bool) {
+	var reported *scriptError
+	var js *beastjs.Error
+	switch {
+	case errors.As(err, &reported):
+		head, stack, _ = strings.Cut(reported.text, "\n")
+	case errors.As(err, &js):
+		head, stack = js.Name+": "+js.Message, js.Stack
+	}
+	if strings.TrimSpace(stack) == "" {
+		return "", "", "", false
+	}
+	frames := strings.Split(strings.TrimRight(stack, "\n"), "\n")
+	more := len(frames) - maxFrames
+	if more > 0 {
+		frames = frames[:maxFrames]
+	}
+	text = err.Error() + "\n" + rename(strings.Join(frames, "\n"))
+	if more > 0 {
+		text += fmt.Sprintf("\n    ... %d more frames", more)
+	}
+	return head, stack, text, true
+}
+
+// rename names each place of the bundle in stack by its place in the sources.
+func (s *sources) rename(stack string) string {
+	return bundlePlace.ReplaceAllStringFunc(stack, func(place string) string {
+		line, column := placeOf(place)
+		return s.name(line, column)
+	})
+}
+
+// first names the first place of the bundle in frame by its place in the sources.
+func (s *sources) first(frame string) (string, bool) {
+	place := bundlePlace.FindString(frame)
+	if place == "" {
+		return "", false
+	}
+	line, column := placeOf(place)
+	return s.name(line, column), true
 }
 
 // placeOf reads the line and column, both from 1, of a match of bundlePlace.

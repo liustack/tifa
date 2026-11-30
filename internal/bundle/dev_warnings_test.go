@@ -13,14 +13,16 @@ import (
 // the ones before, and a warning of Vite or Rolldown is not among them.
 func TestDevListsThePluginWarnings(t *testing.T) {
 	root := devApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
+	// changed is what tifa dev tells Build: the module runner reads the files again.
+	changed := []string{"app/page/view.tsx", "app/page/cycle.ts", "app/page/cycle2.ts"}
 	build := func() []string {
 		t.Helper()
-		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+		if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, changed); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
 		return d.Warnings()

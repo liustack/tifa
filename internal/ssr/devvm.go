@@ -1,0 +1,686 @@
+package ssr
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/liustack/beastjs"
+
+	"github.com/liustack/tifa/internal/config"
+)
+
+// The dev VMs of tifa dev with TIFA_DEV_SSR=runner. tifa dev builds no SSR bundle then: a dev VM
+// imports the server modules of the app from Vite's dev server, through the module runner of the
+// app's Vite (vite/module-runner), which asks the runner endpoint of the driver for each module
+// (runnerEndpoint in js/vite/driver.mjs). Only server.DevMain makes a dev pool (NewDevPool), and
+// only a dev VM has the two Go functions that reach the dev server, __tifa_vite and __tifa_eval:
+// the VMs of NewPool and Load do no I/O.
+//
+// A dev VM keeps the modules it imported. After a bundle step, Update says which modules changed,
+// and a VM drops those and the modules that import them before its next render, then imports the
+// entry again (devServer.refresh). A VM that may hold modules of two different builds of the
+// dependencies Vite optimized, or that missed an update, is replaced by a fresh one.
+
+// DevRunner is where the dev VMs reach Vite's dev server: the address of the runner endpoint of
+// tifa dev's driver on 127.0.0.1, and the token it asks for.
+type DevRunner struct {
+	Addr  string
+	Token string
+}
+
+// DevUpdate is what the last bundle step of tifa dev says about the server modules.
+type DevUpdate struct {
+	// Epoch names the build of the dependencies Vite optimized, and of the dev server, that the
+	// modules come from. Generation counts the bundle steps, and Changed lists the modules whose
+	// code changed since the one before.
+	Epoch      string
+	Generation int
+	Changed    []string
+	// Assets is the value of __TIFA_ASSETS__: the tags that load the stylesheets and the browser
+	// modules.
+	Assets string
+}
+
+const (
+	// devMemory is what a dev VM may take beyond ssr.vm_memory: it holds every module apart, with
+	// the code nobody calls that the SSR bundle leaves out.
+	devMemory = 512 << 20
+	// devWait is the least ssr.wait_timeout of a dev pool: a render may wait for a VM that loads
+	// the modules after a change.
+	devWait = time.Minute
+	// devInvokeTimeout is how long a dev VM waits for one answer of the dev server, which may
+	// restart or optimize dependencies first.
+	devInvokeTimeout = 2 * time.Minute
+	// devHistory is how many updates a dev pool keeps the changed modules of. A VM further behind
+	// is replaced.
+	devHistory = 64
+	// devEntry is the server entry, which defines startRender.
+	devEntry = "/.tifa/server.ts"
+)
+
+// devRunnerEnd is what devServer puts in place of the export line of the module runner.
+//
+//go:embed devrunner.js
+var devRunnerEnd string
+
+// devServer is the dev server for the VMs of a dev pool: how to reach it, the script that makes
+// the module runner, and what the updates said.
+type devServer struct {
+	runner  DevRunner
+	client  *http.Client
+	name    string // the file of the module runner, which names the script in stack traces
+	script  string
+	modules *devSources
+
+	mu     sync.Mutex
+	latest DevUpdate
+	// since is the generation the epoch last changed at: a VM loaded before it is replaced.
+	since int
+	// changed holds the changed modules of the last devHistory updates, by generation.
+	changed map[int][]string
+}
+
+// NewDevPool makes the pool of server.DevMain under tifa dev with the module runner: it loads one
+// VM, which imports the server modules through runner, and loads more as renders need them, up to
+// cfg.VMs. Its VMs may take devMemory more than cfg.VMMemory, and renders wait at least devWait.
+func NewDevPool(runner DevRunner, u DevUpdate, cfg config.SSR) (*Pool, error) {
+	cfg.VMMemory += devMemory
+	cfg.WaitTimeout = max(cfg.WaitTimeout, devWait)
+	p, err := newPool(cfg, true)
+	if err != nil {
+		return nil, err
+	}
+	ds, err := openDevServer(runner)
+	if err != nil {
+		return nil, err
+	}
+	ds.update(u)
+	p.devServer, p.sources = ds, ds.modules
+	if err := p.prewarm(1); err != nil {
+		return nil, errors.Join(fmt.Errorf("ssr: import the server modules: %w", err), p.Close())
+	}
+	return p, nil
+}
+
+// Update tells the dev pool of a new bundle step: each VM brings its modules up to date before
+// its next render.
+func (p *Pool) Update(u DevUpdate) error {
+	if p.devServer == nil {
+		return errors.New("ssr: Update of a pool that loads an SSR bundle")
+	}
+	p.devServer.update(u)
+	// An idle VM brings its modules up to date now: an error of the code a module runs as it is
+	// imported fails the update, as one of an SSR bundle fails NewPool, and the next render finds
+	// the VM ready.
+	p.mu.Lock()
+	n := len(p.idle)
+	if n == 0 {
+		p.mu.Unlock()
+		return nil
+	}
+	vm := p.idle[n-1]
+	p.idle[n-1] = nil
+	p.idle = p.idle[:n-1]
+	p.mu.Unlock()
+	vm, err := p.refresh(vm)
+	p.putIdle(vm)
+	return err
+}
+
+// Runner returns where the dev VMs of p reach the dev server, and false for a pool of a bundle.
+func (p *Pool) Runner() (DevRunner, bool) {
+	if p.devServer == nil {
+		return DevRunner{}, false
+	}
+	return p.devServer.runner, true
+}
+
+// openDevServer asks the runner endpoint for the module runner and makes the script of the VMs.
+func openDevServer(runner DevRunner) (*devServer, error) {
+	ds := &devServer{runner: runner, client: &http.Client{Timeout: devInvokeTimeout}, changed: map[int][]string{}}
+	var boot struct {
+		Runner     string `json:"runner"`
+		RunnerFile string `json:"runnerFile"`
+		Root       string `json:"root"`
+	}
+	text, _, err := ds.ask(context.Background(), http.MethodGet, "/boot", nil)
+	if err == nil {
+		err = json.Unmarshal(text, &boot)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("ssr: reach Vite's dev server: %w", err)
+	}
+	if ds.script, err = runnerScript(boot.Runner); err != nil {
+		return nil, fmt.Errorf("ssr: %s: %w", boot.RunnerFile, err)
+	}
+	ds.name = boot.RunnerFile
+	ds.modules = &devSources{root: boot.Root, modules: map[string]*sources{}}
+	return ds, nil
+}
+
+// exportLine matches the line that ends the module runner of Vite and exports its names.
+var exportLine = regexp.MustCompile(`(?m)^export \{[^}]*\};?\s*\z`)
+
+// runnerScript makes the module a dev VM runs from the source of vite/module-runner: the module
+// with its export line replaced by devrunner.js. The module imports nothing and ends with one
+// export line: runnerScript refuses a module without it, and an import fails to load, as a VM has
+// no module loader. Its top level makes a TextDecoder, which a VM has only once host.js of the server entry ran: a stand-in that
+// is gone by then takes its place.
+func runnerScript(module string) (string, error) {
+	end := exportLine.FindStringIndex(module)
+	if end == nil {
+		return "", errors.New("the module runner of Vite does not end with the one export line tifa dev replaces")
+	}
+	body := module[:end[0]]
+	return "const __tifaNoTextDecoder = typeof TextDecoder === 'undefined'\n" +
+		"if (__tifaNoTextDecoder) globalThis.TextDecoder = class TextDecoder { decode() { throw new TypeError('TextDecoder is not ready') } }\n" +
+		body + "\n" + devRunnerEnd, nil
+}
+
+// ask sends a request to the runner endpoint and returns the body of its answer and the epoch it
+// names.
+func (ds *devServer) ask(ctx context.Context, method, target string, body []byte) ([]byte, string, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+ds.runner.Addr+target, bytes.NewReader(body))
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("X-Tifa-Token", ds.runner.Token)
+	res, err := ds.client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer res.Body.Close()
+	text, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, "", err
+	}
+	if res.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("%s %s: %s: %s", method, target, res.Status, text)
+	}
+	return text, res.Header.Get("X-Tifa-Epoch"), nil
+}
+
+// update keeps u, see Pool.Update.
+func (ds *devServer) update(u DevUpdate) {
+	ds.mu.Lock()
+	defer ds.mu.Unlock()
+	if u.Epoch != ds.latest.Epoch {
+		ds.since = u.Generation
+	}
+	ds.changed[u.Generation] = u.Changed
+	delete(ds.changed, u.Generation-devHistory)
+	ds.latest = u
+}
+
+// plan says what vm needs before it renders: nothing, to drop the modules of changed and import
+// the entry again, or, with fresh, to be replaced.
+func (ds *devServer) plan(link *devLink) (u DevUpdate, changed []string, fresh bool) {
+	ds.mu.Lock()
+	defer ds.mu.Unlock()
+	u = ds.latest
+	if link.mixed || link.generation < ds.since {
+		return u, nil, true
+	}
+	for g := link.generation + 1; g <= u.Generation; g++ {
+		ids, ok := ds.changed[g]
+		if !ok {
+			return u, nil, true
+		}
+		changed = append(changed, ids...)
+	}
+	return u, changed, false
+}
+
+// load loads a dev VM: the globals every VM has, the module runner, then the server entry. Its
+// modules are those of the latest update.
+func (ds *devServer) load(p *Pool, limit time.Duration, stop <-chan struct{}) (*VM, error) {
+	return loadWith(func(vm *VM) error {
+		link, err := newDevLink(ds, vm, stop)
+		if err != nil {
+			return err
+		}
+		module, err := vm.EvalFile(ds.name, ds.script, beastjs.EvalModule)
+		if err != nil {
+			return err
+		}
+		if err := link.awaitValue(vm, module); err != nil {
+			return err
+		}
+		ds.mu.Lock()
+		u := ds.latest
+		ds.mu.Unlock()
+		if err := vm.setAssets(u.Assets); err != nil {
+			return err
+		}
+		link.generation, link.assets = u.Generation, u.Assets
+		return link.await(vm, "globalThis.__tifa_dev.load()")
+	}, p.memory, p.stack, p.timeout, true, limit, stop)
+}
+
+// refresh brings the modules of vm up to date before a render, and returns the VM to render in
+// and give back to the pool: vm, or a fresh VM loaded in its place after vm was closed. An error
+// is what the render fails with, and the VM it returns stays behind: the next render tries again,
+// with the changes made meanwhile, so a broken module fails each render until it is fixed.
+func (p *Pool) refresh(vm *pooledVM) (*pooledVM, error) {
+	link := vm.link
+	u, changed, fresh := p.devServer.plan(link)
+	if fresh {
+		next, err := loadVM(p)
+		if err != nil {
+			return vm, p.sources.explain(err, true)
+		}
+		p.closeVM(vm)
+		return next, nil
+	}
+	if link.generation < u.Generation {
+		if err := link.update(vm.VM, changed); err != nil {
+			return vm, p.sources.explain(err, true)
+		}
+		link.generation = u.Generation
+	}
+	if link.assets != u.Assets {
+		if err := vm.setAssets(u.Assets); err != nil {
+			return vm, err
+		}
+		link.assets = u.Assets
+	}
+	return vm, nil
+}
+
+// setAssets sets globalThis.__TIFA_ASSETS__, which the server entry reads for each render under
+// tifa dev with the module runner.
+func (vm *VM) setAssets(assets string) error {
+	_, err := vm.Call(`(assets) => { globalThis.__TIFA_ASSETS__ = assets }`, assets)
+	return err
+}
+
+// devLink is how a dev VM reaches the dev server: the requests it sent and the answers that came.
+// Only the goroutine that holds the VM uses it, but for the answers, which come on replies.
+type devLink struct {
+	server *devServer
+	ctx    context.Context
+	cancel context.CancelFunc
+	// replies brings the answers of the requests in waiting, by their number.
+	replies chan devReply
+	waiting map[int]devPromise
+	next    int
+	// epoch is the epoch of the answers the VM got, and mixed is set once two answers named
+	// different epochs: the VM may hold modules of two builds of the dependencies.
+	epoch string
+	mixed bool
+	// generation is the update the modules of the VM are from, and assets the __TIFA_ASSETS__ it
+	// has.
+	generation int
+	assets     string
+}
+
+type devReply struct {
+	id    int
+	text  string
+	epoch string
+}
+
+// devPromise settles the promise __tifa_vite returned.
+type devPromise struct{ resolve, reject beastjs.Value }
+
+// devLinks finds the devLink of a VM, for the Go functions of dev VMs.
+var devLinks sync.Map // *beastjs.VM to *devLink
+
+// devFunctions are the Go functions of the dev VMs, made once a dev pool loads its first VM, so
+// that a program that never runs tifa dev has none.
+var devFunctions = sync.OnceValue(func() []*beastjs.Builtin {
+	return []*beastjs.Builtin{
+		beastjs.NewBuiltin(devFunctionNames[0], 2, devInvoke),
+		beastjs.NewBuiltin(devFunctionNames[1], 3, devEval),
+	}
+})
+
+// devFunctionNames are the names of devFunctions on the global object.
+var devFunctionNames = [...]string{"__tifa_vite", "__tifa_eval"}
+
+// newDevLink gives vm the Go functions of a dev VM. stop ends the requests in flight.
+func newDevLink(ds *devServer, vm *VM, stop <-chan struct{}) (*devLink, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	if stop != nil {
+		go func() {
+			select {
+			case <-stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
+	link := &devLink{server: ds, ctx: ctx, cancel: cancel, replies: make(chan devReply), waiting: map[int]devPromise{}}
+	vm.link = link
+	devLinks.Store(vm.VM, link)
+	global := vm.GlobalObject()
+	defer global.Free()
+	for i, b := range devFunctions() {
+		fn, err := vm.NewBuiltinFunction(b)
+		if err != nil {
+			return nil, err
+		}
+		atom, err := vm.NewAtom(devFunctionNames[i])
+		if err == nil {
+			err = vm.SetPropertyValue(global, atom, fn)
+		}
+		fn.Free()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return link, nil
+}
+
+// close ends the requests of the link in flight and forgets its promises.
+func (l *devLink) close() {
+	l.cancel()
+	for id, w := range l.waiting {
+		w.resolve.Free()
+		w.reject.Free()
+		delete(l.waiting, id)
+	}
+	devLinks.Range(func(vm, link any) bool {
+		if link == l {
+			devLinks.Delete(vm)
+		}
+		return true
+	})
+}
+
+// devInvoke is __tifa_vite(name, data): it asks the dev server what the module runner asks for,
+// with data the JSON of its arguments, and returns a promise of the JSON text of the answer,
+// {result} or {error}, which the runner's transport hands on. The request runs on a goroutine of
+// its own: drain settles the promise. beastjs's RegisterAsyncFunc would take its place.
+func devInvoke(a beastjs.Args) (beastjs.Value, error) {
+	link, ok := devLinks.Load(a.VM())
+	if !ok {
+		return beastjs.UndefinedValue, errors.New("__tifa_vite: not a dev VM")
+	}
+	name, ok1 := a.String(0)
+	data, ok2 := a.String(1)
+	if !ok1 || !ok2 {
+		return beastjs.UndefinedValue, errors.New("__tifa_vite: want a name and the JSON of the data")
+	}
+	l := link.(*devLink)
+	pc, err := a.VM().NewPromiseCapability()
+	if err != nil {
+		return beastjs.UndefinedValue, err
+	}
+	id := l.next
+	l.next++
+	l.waiting[id] = devPromise{resolve: pc.Resolve, reject: pc.Reject}
+	body, err := json.Marshal(struct {
+		Name string         `json:"name"`
+		Data jsonTextString `json:"data"`
+	}{name, jsonTextString(data)})
+	if err != nil {
+		return beastjs.UndefinedValue, err
+	}
+	go func() {
+		text, epoch, err := l.server.ask(l.ctx, http.MethodPost, "/invoke", body)
+		if err != nil {
+			text, _ = json.Marshal(map[string]any{"error": map[string]string{"name": "Error", "message": "tifa dev: Vite's dev server: " + err.Error()}})
+		}
+		select {
+		case l.replies <- devReply{id: id, text: string(text), epoch: epoch}:
+		case <-l.ctx.Done():
+		}
+	}()
+	return pc.Promise, nil
+}
+
+// jsonTextString is JSON text that goes into a JSON value as it is.
+type jsonTextString string
+
+func (s jsonTextString) MarshalJSON() ([]byte, error) { return []byte(s), nil }
+
+// drain runs the jobs of vm and settles the answers of the dev server they wait for until no
+// request is in flight, and returns how long it waited for answers. beastjs's vm.Await would take
+// its place.
+func (l *devLink) drain(vm *VM) (waited time.Duration, err error) {
+	for {
+		if _, err := vm.ExecutePendingJobs(); err != nil {
+			return waited, err
+		}
+		if len(l.waiting) == 0 {
+			return waited, nil
+		}
+		start := time.Now()
+		var r devReply
+		select {
+		case r = <-l.replies:
+		case <-l.ctx.Done():
+			return waited + time.Since(start), ErrClosed
+		}
+		waited += time.Since(start)
+		if r.epoch != "" {
+			if l.epoch == "" {
+				l.epoch = r.epoch
+			} else if r.epoch != l.epoch {
+				l.mixed = true
+			}
+		}
+		w := l.waiting[r.id]
+		delete(l.waiting, r.id)
+		_, err := w.resolve.Call(beastjs.UndefinedValue, r.text)
+		w.resolve.Free()
+		w.reject.Free()
+		if err != nil {
+			return waited, err
+		}
+	}
+}
+
+// await evaluates source, which gives a promise, and waits until it settles. A rejection is the
+// error, with the stack trace of the reason.
+func (l *devLink) await(vm *VM, source string) error {
+	promise, err := vm.EvalValue(source, beastjs.EvalGlobal)
+	if err != nil {
+		return err
+	}
+	return l.awaitValue(vm, promise)
+}
+
+// awaitValue is await of the promise, which it frees.
+func (l *devLink) awaitValue(vm *VM, promise beastjs.Value) error {
+	defer promise.Free()
+	settled := false
+	var failed error
+	then, err := promise.Then(func(beastjs.Value) { settled = true }, func(reason beastjs.Value) {
+		settled = true
+		failed = beastjs.ErrorFromValue(reason)
+	})
+	then.Free()
+	if err != nil {
+		return err
+	}
+	if _, err := l.drain(vm); err != nil {
+		return err
+	}
+	if !settled {
+		return errors.New("ssr: the server modules wait for work that nothing settles")
+	}
+	if l.mixed {
+		return errors.New("ssr: Vite optimized the dependencies again while the VM imported the server modules")
+	}
+	return failed
+}
+
+// update drops the modules of changed and those that import them, imports the entry again and
+// takes the functions RenderVM calls of the new entry.
+func (l *devLink) update(vm *VM, changed []string) error {
+	if len(changed) == 0 {
+		return nil
+	}
+	ids, err := json.Marshal(changed)
+	if err != nil {
+		return err
+	}
+	if err := vm.SetEvalTimeout(startTimeout); err != nil {
+		return err
+	}
+	if err := l.await(vm, "globalThis.__tifa_dev.update("+strconv.Quote(string(ids))+")"); err != nil {
+		return err
+	}
+	vm.freeFunctions()
+	if err := vm.takeFunctions(); err != nil {
+		return err
+	}
+	for _, check := range []string{takeReads, takeConsole} {
+		if _, err := vm.Eval(check, beastjs.EvalGlobal); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// devEval is __tifa_eval(code, id, params): it compiles the code of the module id, as the module
+// runner of Vite gives it, into an async function of params, which takes what the module imports
+// and exports with. Its stack frames name id, and the source map at the end of the code goes to
+// the devSources of the pool, which names the places in the sources. The function starts a line
+// before the code, which the runner tells the dev server (startOffset in devrunner.js).
+// A //# sourceURL of beastjs would let the runner's own evaluator do this.
+func devEval(a beastjs.Args) (beastjs.Value, error) {
+	link, ok := devLinks.Load(a.VM())
+	if !ok {
+		return beastjs.UndefinedValue, errors.New("__tifa_eval: not a dev VM")
+	}
+	code, ok1 := a.String(0)
+	id, ok2 := a.String(1)
+	params, ok3 := a.String(2)
+	if !ok1 || !ok2 || !ok3 {
+		return beastjs.UndefinedValue, errors.New("__tifa_eval: want the code, the module ID and the parameters")
+	}
+	code, sourceMap := cutSourceMap(code)
+	wrapped := "(async function (" + params + ") {\"use strict\";\n" + code + "\n})"
+	name := strings.ReplaceAll(id, "\x00", "�")
+	link.(*devLink).server.modules.set(name, wrapped, sourceMap)
+	return a.VM().EvalFile(name, wrapped, beastjs.EvalGlobal)
+}
+
+// sourceMapURL starts the comment with the inline source map Vite ends the code of a module with.
+const sourceMapURL = "\n//# sourceMappingURL=data:application/json;"
+
+// cutSourceMap returns code without the inline source map at its end, and the map, nil without
+// one.
+func cutSourceMap(code string) (string, []byte) {
+	i := strings.LastIndex(code, sourceMapURL)
+	if i < 0 {
+		return code, nil
+	}
+	data := strings.TrimSpace(code[i+len(sourceMapURL):])
+	_, encoded, ok := strings.Cut(data, "base64,")
+	if !ok {
+		return code, nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return code, nil
+	}
+	return code[:i], raw
+}
+
+// devSources names the places of the modules of the dev VMs in their sources: by the source map
+// of each module, which devEval keeps by the name it compiled the module under. The sources are
+// named relative to root, the root of the app.
+type devSources struct {
+	root    string
+	mu      sync.Mutex
+	modules map[string]*sources
+}
+
+// modulePlace matches a place in a module in a beastjs stack trace: its name, line and column.
+var modulePlace = regexp.MustCompile(`([^\s()]+):(\d+):(\d+)`)
+
+func (d *devSources) set(name, code string, sourceMap []byte) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.modules[name] = &sources{code: code, raw: sourceMap}
+}
+
+// source returns the file, line and column, from 0, of a match of modulePlace.
+func (d *devSources) source(place string) (string, int, int, bool) {
+	m := modulePlace.FindStringSubmatch(place)
+	if m == nil {
+		return "", 0, 0, false
+	}
+	d.mu.Lock()
+	s := d.modules[m[1]]
+	d.mu.Unlock()
+	if s == nil {
+		return "", 0, 0, false
+	}
+	line, _ := strconv.Atoi(m[2])
+	column, _ := strconv.Atoi(m[3])
+	file, sourceLine, sourceColumn, ok := s.source(line, column)
+	if !ok {
+		return "", 0, 0, false
+	}
+	return d.relative(m[1], file), sourceLine, sourceColumn, true
+}
+
+// relative names file, a source of the module name, relative to the root of the app.
+func (d *devSources) relative(name, file string) string {
+	if !path.IsAbs(file) && !isWindowsAbs(file) {
+		file = path.Join(path.Dir(name), file)
+	}
+	root := strings.TrimSuffix(strings.ReplaceAll(d.root, `\`, "/"), "/") + "/"
+	return strings.TrimPrefix(file, root)
+}
+
+// isWindowsAbs reports whether file starts with a drive letter, as Vite writes a path on Windows.
+func isWindowsAbs(file string) bool {
+	return len(file) > 2 && file[1] == ':' && (file[2] == '/' || file[2] == '\\')
+}
+
+func (d *devSources) name(place string) string {
+	if file, line, column, ok := d.source(place); ok {
+		return fmt.Sprintf("%s:%d:%d", file, line+1, column+1)
+	}
+	return place
+}
+
+func (d *devSources) explain(err error, _ bool) error {
+	_, _, text, ok := explainStack(err, d.rename)
+	if !ok {
+		return err
+	}
+	return &explainedError{err: err, text: text}
+}
+
+func (d *devSources) rename(stack string) string {
+	return modulePlace.ReplaceAllStringFunc(stack, d.name)
+}
+
+func (d *devSources) first(frame string) (string, bool) {
+	place := modulePlace.FindString(frame)
+	if place == "" {
+		return "", false
+	}
+	return d.name(place), true
+}
+
+func (d *devSources) appPlace(stack string) (string, bool) {
+	for _, place := range modulePlace.FindAllString(stack, maxFrames) {
+		file, line, column, ok := d.source(place)
+		if !ok || frameworkFile(file) {
+			continue
+		}
+		return fmt.Sprintf("%s:%d:%d", file, line+1, column+1), true
+	}
+	return "", false
+}

@@ -36,11 +36,11 @@ func devParent(root string) {
 	if err != nil {
 		panic(err)
 	}
-	d, err := NewDev(root, port, io.Discard, nil)
+	d, err := NewDev(root, port, io.Discard, nil, false)
 	if err != nil {
 		panic(err)
 	}
-	_, err = d.Build(context.Background(), filepath.Join(root, "public"), nil, true)
+	_, err = d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil)
 	fmt.Fprintln(os.Stderr, "the build ended:", err)
 	select {}
 }
@@ -124,13 +124,13 @@ func TestDevDriverEndsWhenItsParentDiesDuringABuild(t *testing.T) {
 func TestDevCloseEndsABuildThatNeverEnds(t *testing.T) {
 	shortCloseTimeout(t)
 	root, marker := stuckApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	built := make(chan error, 1)
 	go func() {
-		_, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true)
+		_, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil)
 		built <- err
 	}()
 	pid := driverPid(t, marker)
@@ -170,11 +170,11 @@ func TestDevCloseKillsADriverThatDoesNotExit(t *testing.T) {
 		"  process.stdin.on('end', () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0))\n" +
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), block] }\n"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	pid := driverPid(t, marker)
@@ -215,7 +215,7 @@ func TestDevKeepsTheStdinListenersOfPlugins(t *testing.T) {
 func TestDevBuildEndsWithItsContext(t *testing.T) {
 	shortCloseTimeout(t)
 	root, marker := stuckApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestDevBuildEndsWithItsContext(t *testing.T) {
 	defer cancel()
 	built := make(chan error, 1)
 	go func() {
-		_, err := d.Build(ctx, filepath.Join(root, "public"), nil, true)
+		_, err := d.Build(ctx, filepath.Join(root, "public"), nil, true, nil)
 		built <- err
 	}()
 	pid := driverPid(t, marker)

@@ -221,12 +221,12 @@ func TestAppConvertsTheContentWithoutPages(t *testing.T) {
 func TestDevConvertsTheContentWithoutPages(t *testing.T) {
 	root, c := contentApp(t)
 	writeTree(t, root, map[string]string{"package.json": `{"type":"module"}`})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	before, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, false)
+	before, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, false, nil)
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestDevConvertsTheContentWithoutPages(t *testing.T) {
 		t.Errorf("content.json lost the headings of b:\n%s", got)
 	}
 	// The body changes under open pages, which keep their build.
-	after, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, false)
+	after, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, false, nil)
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -266,12 +266,12 @@ func TestDevConvertsTheContentWithoutPages(t *testing.T) {
 // and a failure leaves the content as it was.
 func TestDevConvertsTheContent(t *testing.T) {
 	root, c := contentApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if n, err := d.Content(context.Background(), true, c, false, nil); err != nil || n != 2 {
@@ -322,13 +322,13 @@ func TestDevConvertsTheContent(t *testing.T) {
 func TestDevKeepsTheBodiesTheAppLoaded(t *testing.T) {
 	root, c := contentApp(t)
 	writeTree(t, root, map[string]string{"package.json": `{"type":"module"}`})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
 	ctx := context.Background()
-	if _, err := d.Build(ctx, filepath.Join(root, "public"), nil, false); err != nil {
+	if _, err := d.Build(ctx, filepath.Join(root, "public"), nil, false, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if _, err := d.Content(ctx, false, c, false, nil); err != nil {
@@ -407,7 +407,7 @@ func TestDevRunsNumberTheirBodyFoldersApart(t *testing.T) {
 	root := t.TempDir()
 	seen := map[int]bool{}
 	for range 5 {
-		d, err := NewDev(root, freePort(t), io.Discard, nil)
+		d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -119,7 +119,7 @@ func (p *buildPipeline) Embedded() func(string) bool {
 	}
 	return p.embedded
 }
-func (p *buildPipeline) Bundle(context.Context) (string, error) {
+func (p *buildPipeline) Bundle(context.Context, []string) (string, error) {
 	p.mu.Lock()
 	bundling := p.bundling
 	p.mu.Unlock()

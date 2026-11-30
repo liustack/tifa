@@ -20,9 +20,12 @@ type Pipeline interface {
 	Analyze(ctx context.Context) (fingerprint string, err error)
 	// Generate writes the generated Go and TypeScript from the last analysis.
 	Generate(ctx context.Context) error
-	// Bundle builds the front end: under tifa dev the SSR bundle, while Vite's dev server serves
-	// the browser modules. A detail that is not empty goes at the end of the step's log line.
-	Bundle(ctx context.Context) (detail string, err error)
+	// Bundle builds the front end: under tifa dev the SSR bundle, or brings the server modules of
+	// Vite's dev server up to date, while the dev server serves the browser modules. changed lists
+	// the files that changed since the last Bundle that worked, relative to the application
+	// directory with forward slashes. A detail that is not empty goes at the end of the step's log
+	// line.
+	Bundle(ctx context.Context, changed []string) (detail string, err error)
 	// Content scans content/ again and converts the entries that changed into the files the app
 	// reads, without go build: those whose Markdown changed, and those near one of the files of
 	// changed (relative to the application directory with forward slashes), which also names the
@@ -322,6 +325,9 @@ type builder struct {
 	// contentFiles are the files under content/ that changed since the last content step that
 	// worked, for Pipeline.Content.
 	contentFiles []string
+	// changedFiles are the files that changed since the last bundle step that worked, for
+	// Pipeline.Bundle.
+	changedFiles []string
 	// A step that takes longer than slow logs that it still runs, then again every every.
 	// Zero means defaultSlow and defaultEvery.
 	slow, every time.Duration
@@ -385,9 +391,13 @@ func (b *builder) progress(name string, start time.Time) func() {
 	}
 }
 
-// noteContent records the files of changes that are under content/, for the next content step.
-func (b *builder) noteContent(changes []change) {
+// note records the files of changes for the next bundle step, and those under content/ for the
+// next content step.
+func (b *builder) note(changes []change) {
 	for _, c := range changes {
+		if c.op != restarted && !slices.Contains(b.changedFiles, c.path) {
+			b.changedFiles = append(b.changedFiles, c.path)
+		}
 		if strings.HasPrefix(c.path, contentDir) && !slices.Contains(b.contentFiles, c.path) {
 			b.contentFiles = append(b.contentFiles, c.path)
 		}
@@ -466,9 +476,10 @@ func (b *builder) build(ctx context.Context, s steps, needBundle func()) (steps,
 		b.pending = s
 	}
 	if s.bundle {
-		if err := b.stepDetail("bundle", func() (string, error) { return b.p.Bundle(ctx) }); err != nil {
+		if err := b.stepDetail("bundle", func() (string, error) { return b.p.Bundle(ctx, b.changedFiles) }); err != nil {
 			return steps{}, err
 		}
+		b.changedFiles = nil
 		if b.learnReads != nil {
 			b.learnReads(b.p.Reads())
 		}

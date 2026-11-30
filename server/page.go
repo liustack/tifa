@@ -63,9 +63,23 @@ type frontBuild struct {
 	// Public holds the content hash of each file of dist/public by its path there, which
 	// serveFile turns into the ETag of the file. Absent under tifa dev.
 	Public map[string]string `json:"public"`
+	// Dev is set under tifa dev with the module runner (TIFA_DEV_SSR=runner), which builds no
+	// ssr.js: where the dev VMs import the server modules from, see bundle.DevServer.
+	Dev *devBuild `json:"dev"`
 	// bundle is the hash of ssr.js. tifa dev keeps the build ID when only ssr.js changes, so
 	// what a render depends on is the build ID and the bundle.
 	bundle string
+}
+
+// devBuild is the dev field of build.json, see bundle.DevServer.
+type devBuild struct {
+	Runner struct {
+		Addr  string `json:"addr"`
+		Token string `json:"token"`
+	} `json:"runner"`
+	Epoch      string   `json:"epoch"`
+	Generation int      `json:"generation"`
+	Changed    []string `json:"changed"`
 }
 
 // front is what the server serves from a dist directory. A Server swaps it as a whole, see
@@ -109,7 +123,10 @@ func (s *server) readFront(dist fs.FS, render func(context.Context, ssr.Input) (
 		return nil, errors.New("tifa: build.json has no build ID")
 	}
 	f.headScripts, f.headStyles = ssr.InlineHashes(f.build.Head)
-	if render != nil {
+	if render != nil && f.build.Dev != nil {
+		// The modules a render runs are those of the update.
+		f.build.bundle = fmt.Sprintf("dev:%s:%d", f.build.Dev.Epoch, f.build.Dev.Generation)
+	} else if render != nil {
 		source, err := fs.ReadFile(dist, "ssr.js")
 		if err != nil {
 			return nil, err
@@ -214,6 +231,11 @@ func (s *server) setFront(dist fs.FS, render func(context.Context, ssr.Input) (s
 // When it fails, the front end served before stays. Under tifa dev (s.dev set) the pool logs
 // the Intl calls that leave the locale or the time zone to the defaults.
 func (s *server) openFront(dist fs.FS, cfg config.SSR) error {
+	if s.dev != nil {
+		if opened, err := s.openDevFront(dist, cfg); opened || err != nil {
+			return err
+		}
+	}
 	source, err := fs.ReadFile(dist, "ssr.js")
 	if errors.Is(err, fs.ErrNotExist) {
 		return s.setFront(dist, nil)
@@ -246,6 +268,49 @@ func (s *server) openFront(dist fs.FS, cfg config.SSR) error {
 	}
 	f.pool, f.source, f.timeout = pool, sum, cfg.Timeout
 	return s.swapFront(f)
+}
+
+// openDevFront serves the front end in dist under tifa dev with the module runner, and reports
+// false for a build.json without its dev field. A pool whose VMs reach the same dev server stays,
+// and brings its modules up to date (ssr.Pool.Update): an error of the code a module runs as it
+// is imported fails here.
+func (s *server) openDevFront(dist fs.FS, cfg config.SSR) (bool, error) {
+	data, err := fs.ReadFile(dist, "build.json")
+	if err != nil {
+		return false, fmt.Errorf("tifa: read the build: %w", err)
+	}
+	var b frontBuild
+	if err := json.Unmarshal(data, &b); err != nil {
+		return false, fmt.Errorf("tifa: build.json: %w", err)
+	}
+	if b.Dev == nil {
+		return false, nil
+	}
+	runner := ssr.DevRunner{Addr: b.Dev.Runner.Addr, Token: b.Dev.Runner.Token}
+	update := ssr.DevUpdate{Epoch: b.Dev.Epoch, Generation: b.Dev.Generation, Changed: b.Dev.Changed, Assets: b.Head}
+	if old := s.front.Load(); old != nil && old.pool != nil && !old.shared {
+		if current, ok := old.pool.Runner(); ok && current == runner {
+			if err := old.pool.Update(update); err != nil {
+				return true, err
+			}
+			f, err := s.readFront(dist, old.pool.RenderPage)
+			if err != nil {
+				return true, err
+			}
+			f.pool, f.timeout = old.pool, cfg.Timeout
+			return true, s.swapFront(f)
+		}
+	}
+	pool, err := ssr.NewDevPool(runner, update, cfg)
+	if err != nil {
+		return true, err
+	}
+	f, err := s.readFront(dist, pool.RenderPage)
+	if err != nil {
+		return true, errors.Join(err, pool.Close())
+	}
+	f.pool, f.timeout = pool, cfg.Timeout
+	return true, s.swapFront(f)
 }
 
 // sourceHash is the hash of an SSR bundle and its source map, which a pool runs.

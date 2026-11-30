@@ -24,6 +24,8 @@ type fakePipeline struct {
 	// content is what HasContent returns. contents records the arguments of each Content.
 	content  bool
 	contents []string
+	// bundles records the changed files each Bundle got.
+	bundles []string
 }
 
 func (p *fakePipeline) step(name string) error {
@@ -38,7 +40,8 @@ func (p *fakePipeline) Analyze(context.Context) (string, error) {
 	return p.fingerprint, p.step("Analyze")
 }
 func (p *fakePipeline) Generate(context.Context) error { return p.step("Generate") }
-func (p *fakePipeline) Bundle(context.Context) (string, error) {
+func (p *fakePipeline) Bundle(_ context.Context, changed []string) (string, error) {
+	p.bundles = append(p.bundles, fmt.Sprint(changed))
 	return p.detail, p.step("Bundle")
 }
 func (p *fakePipeline) Content(_ context.Context, all bool, changed []string) (string, error) {
@@ -168,7 +171,7 @@ func TestRebuildContent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			b, p := built(t)
 			p.content, p.contents = tc.content, nil
-			b.noteContent(tc.changes)
+			b.note(tc.changes)
 			ran, err := b.build(context.Background(), plan(tc.changes, nil), nil)
 			if err != nil {
 				t.Fatal(err)
@@ -188,18 +191,44 @@ func TestFailedContentCarriesOver(t *testing.T) {
 	b, p := built(t)
 	p.content, p.fail = true, "Content"
 	first := []change{{"content/blog/en/a/index.md", modified}}
-	b.noteContent(first)
+	b.note(first)
 	if _, err := b.build(context.Background(), plan(first, nil), nil); err == nil {
 		t.Fatal("build succeeded, want the error of Content")
 	}
 	p.calls, p.contents, p.fail = nil, nil, ""
 	next := []change{{"app/a.tsx", modified}}
-	b.noteContent(next)
+	b.note(next)
 	if _, err := b.build(context.Background(), plan(next, nil), nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"Bundle", "Content"}; !slices.Equal(p.calls, want) || !slices.Equal(p.contents, []string{"false [content/blog/en/a/index.md]"}) {
 		t.Fatalf("next build ran %v with %q", p.calls, p.contents)
+	}
+}
+
+// The bundle step gets the files that changed since the last bundle that worked, a failed one
+// keeps them for the next, and a restart of Vite's dev server names no file.
+func TestBundleGetsTheChangedFiles(t *testing.T) {
+	b, p := built(t)
+	p.bundles, p.fail = nil, "Bundle"
+	first := []change{{"app/a.tsx", modified}, {"app/b.ts", created}}
+	b.note(first)
+	if _, err := b.build(context.Background(), plan(first, nil), nil); err == nil {
+		t.Fatal("build succeeded, want the error of Bundle")
+	}
+	p.fail = ""
+	next := []change{{"app/a.tsx", modified}, {"app/c.ts", removed}, {viteServer, restarted}}
+	b.note(next)
+	if _, err := b.build(context.Background(), plan(next, nil), nil); err != nil {
+		t.Fatal(err)
+	}
+	last := []change{{"app/d.tsx", modified}}
+	b.note(last)
+	if _, err := b.build(context.Background(), plan(last, nil), nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"[app/a.tsx app/b.ts]", "[app/a.tsx app/b.ts app/c.ts]", "[app/d.tsx]"}; !slices.Equal(p.bundles, want) {
+		t.Fatalf("Bundle got %q, want %q", p.bundles, want)
 	}
 }
 

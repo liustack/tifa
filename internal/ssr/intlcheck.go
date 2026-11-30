@@ -59,10 +59,7 @@ func (p *Pool) warnIntl(vm *beastjs.VM) error {
 		if seen {
 			continue
 		}
-		stack := bundlePlace.ReplaceAllStringFunc(w.Stack, func(place string) string {
-			line, column := placeOf(place)
-			return p.sources.name(line, column)
-		})
+		stack := p.sources.rename(w.Stack)
 		core.Logger().Warn("tifa: ssr: "+w.Call+" without "+missing+" at "+place+". "+intlAdvice, "stack", stack)
 	}
 	return nil
@@ -72,9 +69,8 @@ func (p *Pool) warnIntl(vm *beastjs.VM) error {
 // bundle.
 func (p *Pool) firstPlace(stack string) string {
 	frame, _, _ := strings.Cut(stack, "\n")
-	if place := bundlePlace.FindString(frame); place != "" {
-		line, column := placeOf(place)
-		return p.sources.name(line, column)
+	if place, ok := p.sources.first(frame); ok {
+		return place
 	}
 	frame = strings.TrimSpace(frame)
 	if i := strings.LastIndexByte(frame, '('); i >= 0 {
