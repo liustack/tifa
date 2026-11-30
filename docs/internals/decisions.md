@@ -1425,8 +1425,11 @@ tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.S
 ```
 
 - Tifa calls the function only when the stats are read (`<program> stats`, `tifa deploy stats`, a route of the app), never per request, with a deadline of about a second. An error, a panic or a missed deadline goes into that section only, and the other sections still come back.
-- A name used twice, or one of Tifa's own (`ssr`, `memo`, `runtime`, `process`), fails at the call.
-- The result is grouped by name and written as JSON. Metrics in the Prometheus format stay a route the app writes from `tifa.Stats()`.
+- What OnStart adds belongs to that start: Tifa clears it before OnStart runs and when the server stops, so a test program that starts the app twice adds the same names again without a clash.
+- Within one start, a name added twice panics and says where both calls are. So does one of Tifa's own names (`ssr`, `memo`, `runtime`, `process`), a name outside lowercase letters, digits, `-`, `_` and `.` (starting with a letter), and a call after the server listens, as `SetHTTPHandler` does.
+- A name is a section: one per library, named after it (`sqlite`), and the library gives the whole process in it. An app picks its own names for its own sections (`cache-users`, `cache-orders`).
+- The result is grouped by name and written with `encoding/json`. Values are plain Go structs with their Go field names and no json tags, as Tifa's own sections. Units come from the types: a `time.Duration` field (named `...Time` or `...Duration`) is nanoseconds, a byte count is named `...Bytes`, a moment is a `time.Time`. Counters only grow from the start of the process, every other number is its current value, with no mark of which is which. A section that does not encode shows its error, and the others still come back.
+- Metrics in the Prometheus format, with its names and units, stay a route the app writes from `tifa.Stats()`.
 - Libraries do not import Tifa: they give a function that returns a plain Go value, and the app wires it. liustack/sqlite gives `sqlite.Stats()`, the whole process, with no SQL and no blocking.
 - Two default sections join `ssr` and `memo`: `runtime` (goroutines, GOMAXPROCS, live heap and heap goal, total memory, GC count and pauses, GOGC and GOMEMLIMIT, CPU time), read from `runtime/metrics`, and `process` (build info, uptime).
 - `tifa deploy stats` sums `ssr` and `memo` over the servers and shows the sections of the app per server.
