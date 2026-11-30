@@ -68,78 +68,7 @@ it and stop it.`,
 			if background {
 				return runBackground(cmd, dir, root)
 			}
-			// Everything below writes into .tifa, so the lock comes first.
-			lock, err := lockDev(root)
-			var busy *busyError
-			if errors.As(err, &busy) {
-				return busyDev(dir, busy.holder)
-			}
-			if err != nil {
-				return err
-			}
-			defer lock.Close()
-			// A tifa dev that --background started has the log of the app for its standard error.
-			if stderrIsLog(root) {
-				if err := lock.SetLog(logPath(root)); err != nil {
-					return err
-				}
-			}
-			// Without --addr the default port moves on when taken. A named address does not.
-			ln, err := listenDev(addr, cmd.Flags().Changed("addr"))
-			if err != nil {
-				return err
-			}
-			defer ln.Close()
-			if err := lock.SetURL("http://" + ln.Addr().String()); err != nil {
-				return err
-			}
-			fmt.Fprintf(cmd.ErrOrStderr(), "tifa dev: serving http://%s\n", ln.Addr())
-			settings, err := codegen.ProjectSettings(root)
-			if err != nil {
-				return err
-			}
-			vitePort, err := freePort()
-			if err != nil {
-				return err
-			}
-			logger := log.New(cmd.ErrOrStderr(), "tifa dev: ", log.Ltime)
-			// The app and the driver of Vite get only the files tifa dev names for them.
-			if err := closeInheritedOnExec(); err != nil {
-				logger.Printf("the app and Vite may inherit the files tifa dev inherited: %v", err)
-			}
-			// Without it go build, Node and the app could outlive a tifa dev that is killed, so tifa dev
-			// does not start them then.
-			if err := bindChildren(); err != nil {
-				return fmt.Errorf("tifa dev could not tie the app, Vite and go build to its own life, so it does not start them: %w", err)
-			}
-			ctx, stop, err := stopContext(cmd.Context())
-			if err != nil {
-				return err
-			}
-			defer stop()
-			// The driver reports changes outside the root and restarts of Vite's dev server from
-			// the goroutine that reads its answers. outside never blocks there, so front.Close can
-			// always wait for the driver.
-			outside := &devserver.Outside{}
-			front, err := bundle.NewDev(root, vitePort, &lineLogger{log: logger}, outside)
-			if err != nil {
-				return err
-			}
-			defer front.Close()
-			exe := filepath.Join(root, devOutput, "tifa-dev"+exeSuffix)
-			return devserver.Run(ctx, ln, devserver.Options{
-				Dir:     root,
-				Ignore:  []string{devOutput},
-				App:     []string{exe, "serve", "--dist", filepath.Join(root, codegen.Dir, codegen.DistDir)},
-				Vite:    net.JoinHostPort("127.0.0.1", strconv.Itoa(vitePort)),
-				Outside: outside,
-				// The app may wait shutdown_timeout for requests, again for handlers, and once more
-				// for OnShutdown.
-				StopTimeout: 3*settings.Server.ShutdownTimeout + time.Second,
-				Pipeline:    &devPipeline{root: root, exe: exe, front: front, warn: cmd.ErrOrStderr()},
-				Stdout:      cmd.OutOrStdout(),
-				Stderr:      cmd.ErrOrStderr(),
-			})
+			return runDev(cmd, dir, addr, root)
 		},
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", ".", "application root, the directory holding go.mod and app/")
@@ -147,6 +76,82 @@ it and stop it.`,
 	cmd.Flags().BoolVar(&background, "background", false, "start detached from the terminal, log to .tifa/dev.log and return once the app answers")
 	cmd.AddCommand(newDevStatusCmd(&dir), newDevLogsCmd(&dir), newDevStopCmd(&dir))
 	return cmd
+}
+
+// runDev runs tifa dev in this process until it is asked to stop.
+func runDev(cmd *cobra.Command, dir, addr, root string) error {
+	// Everything below writes into .tifa, so the lock comes first.
+	lock, err := lockDev(root)
+	var busy *busyError
+	if errors.As(err, &busy) {
+		return busyDev(dir, busy.holder)
+	}
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	// A tifa dev that --background started has the log of the app for its standard error.
+	if stderrIsLog(root) {
+		if err := lock.SetLog(logPath(root)); err != nil {
+			return err
+		}
+	}
+	// Without --addr the default port moves on when taken. A named address does not.
+	ln, err := listenDev(addr, cmd.Flags().Changed("addr"))
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	if err := lock.SetURL("http://" + ln.Addr().String()); err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "tifa dev: serving http://%s\n", ln.Addr())
+	settings, err := codegen.ProjectSettings(root)
+	if err != nil {
+		return err
+	}
+	vitePort, err := freePort()
+	if err != nil {
+		return err
+	}
+	logger := log.New(cmd.ErrOrStderr(), "tifa dev: ", log.Ltime)
+	// The app and the driver of Vite get only the files tifa dev names for them.
+	if err := closeInheritedOnExec(); err != nil {
+		logger.Printf("the app and Vite may inherit the files tifa dev inherited: %v", err)
+	}
+	// Without it go build, Node and the app could outlive a tifa dev that is killed, so tifa dev
+	// does not start them then.
+	if err := bindChildren(); err != nil {
+		return fmt.Errorf("tifa dev could not tie the app, Vite and go build to its own life, so it does not start them: %w", err)
+	}
+	ctx, stop, err := stopContext(cmd.Context())
+	if err != nil {
+		return err
+	}
+	defer stop()
+	// The driver reports changes outside the root and restarts of Vite's dev server from
+	// the goroutine that reads its answers. outside never blocks there, so front.Close can
+	// always wait for the driver.
+	outside := &devserver.Outside{}
+	front, err := bundle.NewDev(root, vitePort, &lineLogger{log: logger}, outside)
+	if err != nil {
+		return err
+	}
+	defer front.Close()
+	exe := filepath.Join(root, devOutput, "tifa-dev"+exeSuffix)
+	return devserver.Run(ctx, ln, devserver.Options{
+		Dir:     root,
+		Ignore:  []string{devOutput},
+		App:     []string{exe, "serve", "--dist", filepath.Join(root, codegen.Dir, codegen.DistDir)},
+		Vite:    net.JoinHostPort("127.0.0.1", strconv.Itoa(vitePort)),
+		Outside: outside,
+		// The app may wait shutdown_timeout for requests, again for handlers, and once more
+		// for OnShutdown.
+		StopTimeout: 3*settings.Server.ShutdownTimeout + time.Second,
+		Pipeline:    &devPipeline{root: root, exe: exe, front: front, warn: cmd.ErrOrStderr()},
+		Stdout:      cmd.OutOrStdout(),
+		Stderr:      cmd.ErrOrStderr(),
+	})
 }
 
 // stopSignals are the signals that stop tifa dev: Ctrl-C, SIGTERM and SIGHUP, which a terminal sends
