@@ -2,7 +2,7 @@
 summary: '应用的设置从哪里来：tifa.yaml、参数、环境变量、.env、PORT、应用的选项、值的格式、配置错误'
 audience: app
 order: 17
-translatedFrom: ab3b24a02906
+translatedFrom: 9df0a2a24148
 read_when:
   - '用 tifa.String 之类的函数定义应用的选项，或者在 OnStart 里读取它'
   - '浏览器需要一个只有程序运行时才知道的值（比如公钥或 API 基础地址），而 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -120,7 +120,7 @@ var (
 - 参数是键、默认值和一行帮助。每个都返回一个普通的值：读 `shop.DBURL` 即可，测试里可以设 `shop.DBURL = "test.db"`。
 - 值来自和 Tifa 设置相同的来源：参数 `--db-url`、变量 `DB_URL`、`.env`、`-c` 的文件，然后是默认值。`tifa.yaml` 只放 Tifa 的设置。
 - 类型有：`String`（`string`）、`Strings`（`[]string`）、`Int`（`int`）、`Bool`（`bool`）、`Duration`（`time.Duration`）和 `Size`（`int64` 字节）。它们的值的写法和 Tifa 设置的一样，见[值的格式](#value-formats)。`Strings` 是用逗号分隔的文本，比如 `FEED_HOSTS=a.example,b.example`。
-- `Secret`（`string`）用于密码、令牌或密钥。它没有默认值，没有来源设置它时是空的。它来自环境变量、`.env` 或 `-c` 的文件，不来自参数：参数会出现在进程列表里，机器上的每个用户都看得到，所以程序拒绝它，并说明该把值放在哪里。`./bin/app config` 会写出它来自哪里，但不写值，只写注释 `# api_key: (hidden)`。关于密钥的错误，比如文件里有一个没加引号的数字，会写出键和来源，但不写值。以 `*`、`!`、`&` 或其他 YAML 符号开头的密钥要放进引号里。
+- `Secret`（`string`）用于密码、令牌或密钥。它没有默认值，没有来源设置它时是空的。它来自环境变量、`.env` 或 `-c` 的文件，不来自参数：参数会出现在进程列表里，机器上的每个用户都看得到，所以程序拒绝它，并说明该把值放在哪里，`--help` 里会列出这个密钥和它的环境变量，不会给它列参数。`./bin/app config` 会写出它来自哪里，但不写值，只写注释 `# api_key: (hidden)`。关于密钥的错误，比如文件里有一个没加引号的数字，会写出键和来源，但不写值。以 `*`、`!`、`&` 或其他 YAML 符号开头的密钥要放进引号里。
 - 值都是单个值。结构化的数据放进应用的一个文件里，选项只保存它的路径。
 - 无效的值会得到默认值，程序会把它和其他无效的设置和选项一起列出来，并在 `OnStart` 之前停止。
 - 在 `go test` 里，不管参数、变量和 `.env` 是什么，选项都保持默认值。

@@ -57,10 +57,27 @@ func (c *Ctx) bindForm(mediaType string, v any, flat bool) error {
 		if err := c.r.ParseForm(); err != nil {
 			return bodyError(err, "invalid form body")
 		}
+		if !flat && looksLikeJSON(c.r.PostForm) {
+			return publicError(http.StatusBadRequest, "the body is JSON but its Content-Type is application/x-www-form-urlencoded, which is what curl -d sends: send Content-Type: application/json")
+		}
 	default:
 		return publicError(http.StatusUnsupportedMediaType, "")
 	}
 	return decodeForm(c.r.PostForm, files, v, "form field", flat)
+}
+
+// looksLikeJSON reports whether a parsed URL-encoded body is a JSON text that came with the form
+// type, as curl -d sends it: one key that starts with { or [ (the text up to its first =, or all
+// of it). A real form with this shape names its only field with a brace first, which no page or
+// client writes.
+func looksLikeJSON(form url.Values) bool {
+	if len(form) != 1 {
+		return false
+	}
+	for key := range form {
+		return strings.HasPrefix(key, "{") || strings.HasPrefix(key, "[")
+	}
+	return false
 }
 
 // BindQuery decodes the query string into the struct v, with the names and value types of a
