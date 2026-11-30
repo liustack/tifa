@@ -763,7 +763,7 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 ### The flags of go build
 
-**Settled (2026-11-27).** `tifa build` passes `-trimpath` and `-ldflags=-w` by default, and never `-s`. `build.debug_info: true` leaves out both, for Delve. The flags of `GOFLAGS` stay: a `-trimpath` there in any form, or a `-w` or `-s` in its `-ldflags`, decides instead. `tifa dev` never passes `-trimpath`, so its panics give full paths an editor can open, and it follows `build.debug_info` for `-w` (2026-11-30: DWARF cost a fifth of a Go rebuild there). `--debug-info` of both commands sets it for one run.
+**Settled (2026-11-27).** `tifa build` passes `-trimpath` and `-ldflags=-w` by default, and never `-s`. `build.debug_info: true` leaves out both, for Delve. The flags of `GOFLAGS` stay: a `-trimpath` there in any form, or a `-w` or `-s` in its `-ldflags`, decides instead. `tifa dev` never passes `-trimpath`, so its panics give full paths an editor can open, and it follows `build.debug_info` for `-w` (2026-11-30: DWARF cost about 0.1 s of a 0.86 s Go rebuild there). `--debug-info` of both commands sets it for one run.
 
 **Why.** A program with no folders of the build machine shows no user name or home folder in its panics, and the same code builds the same program on another machine. `-s` would take the symbol table that `go tool nm` reads, for little size.
 

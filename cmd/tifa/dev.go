@@ -524,7 +524,7 @@ func (p *devPipeline) GoBuild(ctx context.Context) error {
 	if err := codegen.Write(p.root, p.files); err != nil {
 		return err
 	}
-	// The program of tifa dev follows build.debug_info, which costs a fifth of a rebuild when on,
+	// The program of tifa dev follows build.debug_info, which costs about 0.1 s of a rebuild when on,
 	// and keeps full paths. It needs the languages of the last analysis.
 	settings, err := codegen.BuildSettings(p.root)
 	if err != nil {
