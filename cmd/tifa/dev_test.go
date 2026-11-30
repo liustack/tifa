@@ -67,7 +67,7 @@ func TestDevAnalyzeIsStable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(pages, "node_modules", "vite")); err != nil {
 		t.Skip("run pnpm install --frozen-lockfile in test/apps/pages first")
 	}
-	front, err := bundle.NewDev(pages, 0, io.Discard, nil)
+	front, err := bundle.NewDev(pages, 0, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func copyTestApp(t *testing.T, dir string) string {
 // without collections that gets a folder under content/ is told that nothing declares it.
 func TestDevContentScansAFolderWithoutCollections(t *testing.T) {
 	root := copyTestApp(t, filepath.Join("..", "..", "test", "apps", "api"))
-	front, err := bundle.NewDev(root, 0, io.Discard, nil)
+	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestDevContentScansAgainAfterAFailedConversion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	front, err := bundle.NewDev(root, port, io.Discard, nil)
+	front, err := bundle.NewDev(root, port, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestDevContentScansAgainAfterAFailedConversion(t *testing.T) {
 	if err := p.Generate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Bundle(ctx); err != nil {
+	if _, err := p.Bundle(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Content(ctx, true, nil); err == nil || !strings.Contains(err.Error(), "image ./missing.png not found") {
@@ -252,7 +252,7 @@ func TestDevContentScansAgainAfterAFailedConversion(t *testing.T) {
 // else changed or deleted comes back with the next bundle, though no route changed.
 func TestDevBundleWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 	root := copyTestApp(t, filepath.Join("..", "..", "test", "apps", "api"))
-	front, err := bundle.NewDev(root, 0, io.Discard, nil)
+	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestDevBundleWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 	if err := p.Generate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Bundle(ctx); err != nil {
+	if _, err := p.Bundle(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	mainGo := filepath.Join(root, codegen.Dir, "main.go")
@@ -297,7 +297,7 @@ func TestDevBundleWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 	if _, err := p.Analyze(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Bundle(ctx); err != nil {
+	if _, err := p.Bundle(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(mainGo); err != nil || string(got) != string(want) {
@@ -312,7 +312,7 @@ func TestDevBundleWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 // on the disk before the program is built.
 func TestDevGoBuildWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 	root := copyTestApp(t, filepath.Join("..", "..", "test", "apps", "api"))
-	front, err := bundle.NewDev(root, 0, io.Discard, nil)
+	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestDevGoBuildWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 	if err := p.Generate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Bundle(ctx); err != nil {
+	if _, err := p.Bundle(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	mainGo := filepath.Join(root, codegen.Dir, "main.go")
@@ -375,7 +375,7 @@ func TestDevStylesWarnsOfPublicFilesInStylesheets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	front, err := bundle.NewDev(root, 0, io.Discard, nil)
+	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}

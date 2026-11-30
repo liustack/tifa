@@ -31,14 +31,24 @@
 //	                             takes every stylesheet for its side effect alone, see
 //	                             devStyles. Both
 //	                             answer with modules and incomplete, as client does
+//	{op: "ssrGraph", changed}    tifa dev with the module runner (TIFA_DEV_SSR=runner), in place of
+//	                             ssr: brings the ssr environment of the dev server up to date for
+//	                             the dev VMs of the app, which import its modules through the
+//	                             runner endpoint (see runnerEndpoint). It drops the modules of the
+//	                             files changed, transforms every module the server render reaches
+//	                             and waits for the dependency optimizer, see ssrGraph. It answers
+//	                             with ids, the modules whose code changed, epoch, styles,
+//	                             stylesheets, plainStyles, modules and warnings
 //	{op: "styles", files}        transforms each stylesheet of files, absolute paths, in the client
 //	                             environment of the dev server, as the browser gets it, and fails
 //	                             with the error of the first that does not transform
-//	{op: "serve", port, pollFiles}
-//	                             starts the dev server on 127.0.0.1:port, answers with the tags
-//	                             that load Vite's client and the React refresh runtime. With
+//	{op: "serve", port, pollFiles, runner}
+//	                             starts the dev server on 127.0.0.1:port, answers with head, the
+//	                             tags that load Vite's client and the React refresh runtime. With
 //	                             pollFiles it then restarts with a watcher that polls, unless the
-//	                             watcher uses FSEvents
+//	                             watcher uses FSEvents. With runner the ssr environment of the dev
+//	                             server serves the dev VMs of the app (see ssrGraph), and the answer
+//	                             has runner too, the address and token of the runner endpoint
 //	{op: "content", alone, command, partial}
 //	                             converts the Markdown of the content collections with the tifa
 //	                             plugin of the running dev server, see markdownPlugin. With alone,
@@ -68,11 +78,13 @@
 // stdin ends: it lets the request it runs, the SSR worker and its output finish, and after the
 // close timeout stops and exits, which also ends a request that still runs. So a plugin that never
 // ends does not keep the driver and Vite's dev server alive after tifa is gone.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
+import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
 import readline from 'node:readline'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
 
 const closeTimeout = Number(process.argv[2])
@@ -138,6 +150,7 @@ const realRoot = fs.realpathSync(root)
 let server = null
 let listening = false // server.listen returned
 let ssrWorker = null // builds the SSR bundle when this process is not a production one
+let runner = null // the runner endpoint, when the dev VMs of the app import from the dev server
 const retiring = new Set() // the closes of the SSR workers that replaceSSRWorker replaced
 let watched = null // what records returns
 // records returns record of watchedBuilds for the builds of this thread.
@@ -528,7 +541,14 @@ const ops = {
     }
   },
 
-  async serve({ port, pollFiles: poll }) {
+  async ssrGraph({ changed }) {
+    if (!server) throw new Error("the server render is prepared by Vite's dev server, which is not running")
+    return afterRestarts(() => ssrGraph(changed ?? []))
+  },
+
+  async serve({ port, pollFiles: poll, runner: ssrRunner }) {
+    // The tifa plugin reads it as it loads the config, also when Vite restarts the dev server.
+    devState.ssrRunner = !!ssrRunner
     const earlier = new Set([...process.stdin.listeners('end'), ...process.listeners('SIGTERM')])
     server = await vite.createServer({ root, customLogger: logger, server: { host: '127.0.0.1', port, strictPort: true } })
     checkPlugin(server.config)
@@ -547,6 +567,7 @@ const ops = {
     await server.listen()
     listening = true
     if ((poll && !watcherUsesFSEvents()) || devState.pollFiles) await pollFiles()
+    if (ssrRunner) runner ??= await runnerEndpoint()
     // The plugins add the tags a page needs to the head of an empty document, as they would for
     // an index.html: Vite's client, and the React refresh runtime with @vitejs/plugin-react.
     // tifa build has no index.html and never runs transformIndexHtml, so any other tag would be
@@ -560,7 +581,7 @@ const ops = {
         logger.warn(`A plugin adds ${tag} to the head with transformIndexHtml. tifa dev leaves it out, and tifa build never has it, so production does not either`)
       }
     }
-    return { head: kept.join('\n') }
+    return { head: kept.join('\n'), ...(runner ? { runner: { addr: runner.addr, token: runner.token } } : {}) }
   },
 
   async content({ alone, command, partial }) {
@@ -922,6 +943,257 @@ function startSSRWorker() {
   }
 }
 
+// afterRestarts runs work on the dev server once no restart runs, and again when one came in
+// between and made it fail.
+async function afterRestarts(work) {
+  for (;;) {
+    await restartsDone()
+    const begun = restarts.begun
+    try {
+      return await work()
+    } catch (err) {
+      if (restarts.begun === begun && !restarts.running) throw err
+    }
+  }
+}
+
+// serverEntry is the entry of the server render, as the dev server names it.
+const serverEntry = '/.tifa/server.ts'
+
+// epoch names the module instances a dev VM may keep: the dev server it imported them from (a
+// restart may bring another config and plugins) and the run of the dependency optimizer of the ssr
+// environment whose files they import. An optimizer run that changes the files of the dependencies
+// gives them a new browserHash, and Vite drops every module of the environment then. A VM of another
+// epoch is thrown away, never patched: two runs would give it two copies of React or i18next.
+function epoch() {
+  return `${restarts.begun}:${server.environments.ssr.depsOptimizer?.metadata.browserHash ?? ''}`
+}
+
+// optimizerTimeout is how long ssrGraph waits for the dependency optimizer of the ssr environment.
+const optimizerTimeout = 120_000
+
+// optimizerIdle returns once the dependency optimizer of env has no work: its scan has ended and
+// every dependency it discovered is optimized, with the request it may wait for finished.
+async function optimizerIdle(env) {
+  const optimizer = env.depsOptimizer
+  if (!optimizer) return
+  // tifa dev reads what the optimizer does from these fields, which are not public: a Vite that
+  // changed them fails here rather than letting a VM import half the modules of a run.
+  const { metadata } = optimizer
+  if (typeof metadata?.browserHash !== 'string' || typeof metadata.discovered !== 'object') {
+    throw new Error("tifa dev does not know the dependency optimizer of this Vite: run tifa dev with TIFA_DEV_SSR=bundle, and tell Tifa's maintainers which Vite this is")
+  }
+  const deadline = Date.now() + optimizerTimeout
+  for (;;) {
+    if (Date.now() > deadline) throw new Error(`Vite's dependency optimizer of the server render did not finish in ${optimizerTimeout / 1000} s`)
+    await env.waitForRequestsIdle()
+    if (optimizer.scanProcessing) {
+      await optimizer.scanProcessing
+      continue
+    }
+    const pending = Object.values(optimizer.metadata.discovered)
+      .map((dep) => dep.processing)
+      .filter(Boolean)
+    if (pending.length === 0) return
+    await Promise.all(pending)
+  }
+}
+
+// transformed holds the transform of each module of the ssr environment that an ssrGraph answered
+// with, by module id: the last one that reached the module. A module whose transform is another one
+// now changed since, whoever dropped it: tifa, Vite's watcher, a change of tsconfig.json or the
+// dependency optimizer. A module stays after it leaves the graph, since the dev VMs keep what they
+// imported: one that comes back changed is named then.
+const transformed = new Map()
+
+// ssrGraph brings the ssr environment of the dev server up to date after the files changed (relative
+// to the root) changed. The dev server's watcher may not have seen an edit yet, so the modules of those
+// files go first. Then it transforms every module the server render reaches
+// from serverEntry, through static and dynamic imports and the files plugins added, as the SSR build
+// did: an error of a module fails here, before any VM imports it. The dependencies the optimizer
+// finds meanwhile are optimized before it returns. When that run changed the files of the
+// dependencies, which drops every module (see epoch), it transforms them all again, so the VMs import
+// one run only.
+//
+// It answers with ids, the modules whose code changed since the last call, which the dev VMs drop
+// with their importers, epoch,
+// the styles the head links (the stylesheets the modules import, in the order they run), stylesheets,
+// their files, plainStyles, whether every stylesheet is imported for its side effect alone (see
+// plainStylesheet in the tifa plugin), modules, the files outside node_modules it read, and the
+// warnings of the tifa plugin for them.
+async function ssrGraph(changed) {
+  const env = server.environments.ssr
+  // changed holds paths relative to the root, and the dev server may know a file by its real path.
+  const files = new Set(changed.flatMap((rel) => [path.join(root, rel), path.join(realRoot, rel)]))
+  for (const file of files) {
+    for (const mod of env.moduleGraph.getModulesByFile(vite.normalizePath(file)) ?? []) env.moduleGraph.invalidateModule(mod)
+  }
+  for (let rounds = 1; ; rounds++) {
+    const before = epoch()
+    const graph = await crawl(env)
+    await optimizerIdle(env)
+    if (epoch() === before) {
+      const failed = await checkStyles(graph.stylesheets)
+      if (failed) throw failed
+      const plugin = server.config.plugins.find((p) => p.name === 'tifa:ssr')
+      const warnings = plugin?.api?.devWarnings([...graph.ids]) ?? []
+      const modules = new Set(graph.modules)
+      const watching = server.config.plugins.find((p) => p.name === 'tifa:dev-watch-files')
+      // A plugin may watch a pattern, such as Tailwind's *, which names no file to list.
+      for (const file of watching.api.devWatchFiles()) if (path.isAbsolute(file)) addInput(modules, file)
+      const loads = await importsAtRunTime(env, graph.ids)
+      if (loads.length > 0) {
+        warnings.push(
+          'the server modules may load modules at run time, which the SSR bundle of tifa build cannot do: once the app ' +
+            'is built, a server render that reaches one of these places fails. The list is a hint, it may name code no ' +
+            `render reaches:\n${loads.join('\n')}`,
+        )
+      }
+      const ids = []
+      for (const id of graph.ids) {
+        const result = env.moduleGraph.getModuleById(id)?.transformResult
+        if (transformed.has(id) && transformed.get(id) !== result) ids.push(id)
+        transformed.set(id, result)
+      }
+      return { ...graph, ids, modules: [...modules].sort(), epoch: epoch(), styles: styleLinks(graph.stylesheets), warnings }
+    }
+    if (rounds === 5) throw new Error("Vite's dependency optimizer of the server render kept changing the dependencies")
+  }
+}
+
+// importsAtRunTime lists the modules of ids outside node_modules that import a module whose name is
+// known only at run time, such as import(name), relative to the root. The module runner loads it,
+// the SSR bundle of tifa build cannot (see hostLoads in the tifa plugin), so tifa dev warns of it
+// as the build of the SSR bundle does.
+async function importsAtRunTime(env, ids) {
+  const { ssrDynamicImportKey } = await import('vite/module-runner')
+  const call = new RegExp(`${ssrDynamicImportKey}\\(\\s*(?!(?:'[^'\\n]*'|"[^"\\n]*"|\`[^\`$]*\`)\\s*[,)])`)
+  const found = []
+  for (const id of ids) {
+    if (id.includes('/node_modules/') || id.startsWith('\0')) continue
+    const code = env.moduleGraph.getModuleById(id)?.transformResult?.code ?? ''
+    if (call.test(code)) found.push(vite.normalizePath(path.relative(realRoot, id.split('?')[0])))
+  }
+  return found.sort()
+}
+
+// crawl transforms the modules the server render reaches in env, and returns their ids, the files
+// outside node_modules they read, the stylesheets in the order the modules run and whether all of
+// those are plain. The modules of the dependency optimizer are bundles of node_modules: it stops
+// there.
+async function crawl(env) {
+  const optimizer = env.depsOptimizer
+  const done = new Map() // url -> {mod, deps}
+  const transform = async (url) => {
+    if (done.has(url)) return
+    done.set(url, null)
+    const result = await env.transformRequest(url)
+    const mod = await env.moduleGraph.getModuleByUrl(url)
+    // What the code imports, static imports first in their order, then the dynamic imports of a
+    // name in the code: what the module runner fetches. The other imported modules of the graph
+    // are files a plugin watches (addWatchFile), which are read but not imported.
+    const deps = []
+    for (const written of [...(result?.deps ?? []), ...(result?.dynamicDeps ?? [])]) {
+      // A virtual module is written /@id/ with __x00__ for its NUL, as Vite's unwrapId reads it.
+      const dep = written.startsWith('/@id/') ? written.slice('/@id/'.length).replace('__x00__', '\0') : written
+      const imported = await env.moduleGraph.getModuleByUrl(dep)
+      if (optimizer?.isOptimizedDepFile(imported?.id ?? imported?.file ?? dep)) continue
+      deps.push(dep)
+    }
+    done.set(url, { mod, deps })
+    await Promise.all(deps.map(transform))
+  }
+  await transform(serverEntry)
+  const ids = new Set()
+  const modules = new Set()
+  const stylesheets = []
+  let plain = true
+  const style = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/
+  const visited = new Set()
+  const visit = (url) => {
+    const { mod, deps } = done.get(url) ?? {}
+    if (!mod || visited.has(mod)) return
+    visited.add(mod)
+    if (mod.id) {
+      ids.add(mod.id)
+      addInput(modules, mod.id)
+    }
+    if (mod.id && style.test(mod.id)) {
+      const id = mod.id
+      if (id.startsWith('\0') || id.includes('?') || /\.module\.[^/\\]*$/.test(id)) plain = false
+      else stylesheets.push(mod.file)
+    }
+    for (const watched of mod.importedModules) addInput(modules, watched.file ?? watched.id)
+    for (const dep of deps) visit(dep)
+  }
+  visit(serverEntry)
+  return { ids, modules: [...modules].sort(), stylesheets, plainStyles: plain }
+}
+
+// runnerEndpoint starts the HTTP server the dev VMs of the app reach Vite's dev server through,
+// on 127.0.0.1 and a free port, and returns its address, its token and close. A request without
+// the token, which only tifa dev and its app have, gets 403. It outlives restarts of the dev server
+// and waits for one that runs. Every answer carries the epoch the modules come from in X-Tifa-Epoch.
+//
+//	POST /invoke {name, data}   what the module runner asks the server: fetchModule with its
+//	                            arguments, or getBuiltins. The answer is {result} or {error},
+//	                            which the runner's transport hands on
+//	GET /boot                   {runner, runnerFile, root}: the source of the module runner of
+//	                            the app's Vite (vite/module-runner), its path, and the root with
+//	                            forward slashes, which the ids of modules start with
+async function runnerEndpoint() {
+  const token = crypto.randomBytes(32).toString('hex')
+  const expected = Buffer.from(token)
+  const authorized = (req) => {
+    const given = Buffer.from(String(req.headers['x-tifa-token'] ?? ''))
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected)
+  }
+  const reply = (res, status, value) => {
+    res.writeHead(status, { 'content-type': 'application/json', 'x-tifa-epoch': server ? epoch() : '' })
+    res.end(JSON.stringify(value))
+  }
+  const http_ = http.createServer(async (req, res) => {
+    if (!authorized(req)) return reply(res, 403, { error: { message: 'tifa dev: wrong token' } })
+    try {
+      if (req.method === 'GET' && req.url === '/boot') {
+        const file = fileURLToPath(import.meta.resolve('vite/module-runner'))
+        return reply(res, 200, {
+          runner: fs.readFileSync(file, 'utf8'),
+          runnerFile: file,
+          root: vite.normalizePath(root),
+        })
+      }
+      if (req.method !== 'POST' || req.url !== '/invoke') return reply(res, 404, { error: { message: `tifa dev: no ${req.method} ${req.url}` } })
+      let body = ''
+      req.setEncoding('utf8')
+      for await (const chunk of req) body += chunk
+      const { name, data } = JSON.parse(body)
+      const result = await afterRestarts(async () => {
+        if (!server) throw new Error("Vite's dev server is not running")
+        const env = server.environments.ssr
+        switch (name) {
+          case 'fetchModule':
+            return env.fetchModule(...data)
+          case 'getBuiltins':
+            return env.config.resolve.builtins.map((b) => (typeof b === 'string' ? { type: 'string', value: b } : { type: 'RegExp', source: b.source, flags: b.flags }))
+          default:
+            throw new Error(`tifa dev: the module runner asked for ${name}, which tifa does not know`)
+        }
+      })
+      reply(res, 200, { result })
+    } catch (err) {
+      reply(res, 200, { error: { name: err?.name ?? 'Error', message: message(err), stack: err?.stack } })
+    }
+  })
+  await new Promise((resolve, reject) => {
+    http_.once('error', reject)
+    http_.listen(0, '127.0.0.1', resolve)
+  })
+  http_.unref()
+  const { address, port } = http_.address()
+  return { addr: `${address}:${port}`, token, close: () => http_.close() }
+}
+
 // changedOutside writes a notice for an event of the dev server's watcher about a file outside
 // the root and outside node_modules: the dev server watches what it loads from there, such as a
 // package of the workspace, and the SSR bundle may import it too.
@@ -1066,6 +1338,7 @@ lines.on('close', async () => {
   setTimeout(() => process.exit(0), closeTimeout)
   await queue
   await Promise.all([ssrWorker?.close(), ...retiring])
+  runner?.close()
   await server?.close()
   // Node writes to a pipe in the background, and exit drops what it has not written yet.
   await Promise.all([written(process.stdout), written(process.stderr)])

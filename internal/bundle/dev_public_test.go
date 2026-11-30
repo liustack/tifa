@@ -54,14 +54,14 @@ func TestDevRebuildSyncsPublicInPlace(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "outside", "folder"), filepath.Join(public, "folder")); err != nil {
 		t.Fatal(err)
 	}
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
 	build := func() {
 		t.Helper()
-		if _, err := d.Build(context.Background(), public, nil, true); err != nil {
+		if _, err := d.Build(context.Background(), public, nil, true, nil); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
 	}
@@ -155,12 +155,12 @@ func TestDevRebuildSyncsPublicInPlace(t *testing.T) {
 // With no public/ at all, the first build works and leaves no file in dist/public.
 func TestDevBuildWithoutPublic(t *testing.T) {
 	root := devApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 }
@@ -172,12 +172,12 @@ func TestDevBuildFollowsALinkedPublic(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "elsewhere"), filepath.Join(root, "public")); err != nil {
 		t.Fatal(err)
 	}
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if got := readFile(t, filepath.Join(root, ".tifa", "dist", "public", "a.txt")); got != "a" {
@@ -191,20 +191,20 @@ func TestDevCopiesNamedDotFiles(t *testing.T) {
 	root := devApp(t)
 	public := filepath.Join(root, "public")
 	writeTree(t, root, map[string]string{"public/.nojekyll": "", "public/.env": "secret", "public/a.txt": "a"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
 	out := filepath.Join(root, ".tifa", "dist", "public")
 	exists := func(name string) bool { _, err := os.Stat(filepath.Join(out, name)); return err == nil }
-	if _, err := d.Build(context.Background(), public, []string{".nojekyll"}, true); err != nil {
+	if _, err := d.Build(context.Background(), public, []string{".nojekyll"}, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(".nojekyll") || exists(".env") || !exists("a.txt") {
 		t.Errorf("named: .nojekyll %v, .env %v", exists(".nojekyll"), exists(".env"))
 	}
-	if _, err := d.Build(context.Background(), public, nil, true); err != nil {
+	if _, err := d.Build(context.Background(), public, nil, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if exists(".nojekyll") {

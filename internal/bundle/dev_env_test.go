@@ -18,12 +18,12 @@ func TestDevSSRBundleHasTheEnvOfTheBrowser(t *testing.T) {
 		"app/page/view.tsx": "export default function View() {\n" +
 			"  return <p>{'mode=' + import.meta.env.MODE + ' dev=' + import.meta.env.DEV + ' prod=' + import.meta.env.PROD + ' ssr=' + import.meta.env.SSR + ' base=' + import.meta.env.BASE_URL}</p>\n}\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	ssr, err := os.ReadFile(filepath.Join(root, ".tifa", "dist", "ssr.js"))

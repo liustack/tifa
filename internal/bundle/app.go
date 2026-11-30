@@ -43,6 +43,9 @@ type Build struct {
 	// modification time, so a browser could not revalidate the file without it. tifa dev leaves
 	// it out, and its files keep the modification time of the directory it serves.
 	Public map[string]string `json:"public,omitempty"`
+	// Dev is set by tifa dev alone, which builds no SSR bundle: what the dev VMs of the app import
+	// the server modules with. The build.json of tifa build never has it.
+	Dev *DevServer `json:"dev,omitempty"`
 }
 
 // clientEntry is the browser entry tifa generates, as Vite's manifest names it.

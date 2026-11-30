@@ -1323,6 +1323,8 @@ const pollInterval = 1000
 // process of tifa dev. Vite bundles the config, this file with it, so they meet on globalThis.
 // The driver sets it up, so outside tifa dev it is empty:
 //   - pollFiles: the dev server's watcher is to poll, for a system that ran out of watches.
+//   - ssrRunner: the dev VMs of the app import the server modules from the ssr environment of the
+//     dev server, see devSSREnvironment.
 //   - changed(event, file): gets every event of the dev server's watcher.
 //   - scanned(watcher): returns once the watcher has read the files it was given.
 //   - restart(run): runs run, a restart of the dev server, so the driver knows when one runs.
@@ -1409,7 +1411,10 @@ export function tifa(settings = {}) {
           },
           // An application may turn the source map off, which the config of a plugin would
           // override.
-          ssr: ssrEnvironment(path.join(gen, 'server.ts'), dist, config.environments?.ssr?.build?.sourcemap, app('ssr')),
+          ssr: {
+            ...ssrEnvironment(path.join(gen, 'server.ts'), dist, config.environments?.ssr?.build?.sourcemap, app('ssr')),
+            ...(command === 'serve' && devState().ssrRunner ? devSSREnvironment(path.join(gen, 'server.ts')) : {}),
+          },
         },
       }
     },
@@ -1446,6 +1451,8 @@ export function tifa(settings = {}) {
   }
   return [
     plugin,
+    devJSXPlugin(),
+    devWatchFilesPlugin(),
     generated(),
     lazyRoutes(),
     markdownPlugin(() => root, settings.markdown),
@@ -1453,6 +1460,110 @@ export function tifa(settings = {}) {
     localesPlugin(() => root),
     warningsPlugin(),
   ]
+}
+
+// devSSREnvironment is what the ssr environment of Vite's dev server adds to ssrEnvironment under
+// tifa dev with the module runner (TIFA_DEV_SSR=runner, devState().ssrRunner), where the dev VMs of
+// the app import the server modules from the dev server through Vite's module runner
+// (internal/ssr/devvm.go) and no SSR bundle is built:
+//   - __TIFA_ASSETS__ is read from the global the dev VM sets, as the tags the pages load change
+//     with the stylesheets the modules import.
+//   - The dependencies are pre-bundled, as Vite's dev SSR leaves CommonJS, such as React, as it is
+//     and beastjs has no require. The optimizer bundles with Rolldown alone, without the plugins of
+//     the app: it gets the stand-ins of Node modules and the changes to seroval and React DOM that a
+//     render needs (see devOptimizerPlugins), and the platform, conditions and defines of the SSR
+//     build. An outdated request of a pre-bundled module fails (ignoreOutdatedRequests stays off),
+//     so a module never mixes two runs of the optimizer: tifa dev then imports everything again.
+function devSSREnvironment(entry) {
+  return {
+    define: { ...ssrEnvironment(entry, '').define, __TIFA_ASSETS__: 'globalThis.__TIFA_ASSETS__' },
+    optimizeDeps: {
+      noDiscovery: false,
+      entries: [entry],
+      rolldownOptions: {
+        platform: 'neutral',
+        plugins: devOptimizerPlugins(),
+        transform: { define: ssrEnvironment(entry, '').define },
+        resolve: { conditionNames: ssrEnvironment(entry, '').resolve.conditions, mainFields: ssrEnvironment(entry, '').resolve.mainFields },
+      },
+    },
+  }
+}
+
+// devOptimizerPlugins are the Rolldown plugins of the optimizer of the ssr environment under tifa
+// dev: the stand-ins of Node modules that ssrPlugin gives the SSR build, and the changes to seroval
+// and React DOM's string renderer that a render needs. The rewrites that only make renders faster
+// are left out: dev renders the same pages, more slowly.
+export function devOptimizerPlugins() {
+  return [
+    {
+      name: 'tifa:dev-node-modules',
+      resolveId(source, importer, extra) {
+        if (source === nodeHelper || source === asyncHooksHelper) return { id: source, moduleSideEffects: false }
+        if (!importer || !(source.startsWith('node:') || nodeBuiltins.has(source))) return null
+        if (extra?.kind === 'import-statement') {
+          const code = fs.readFileSync(importer, 'utf8')
+          if (asyncHooks.has(source) && [...importsOf(code, source, (code) => this.parse(code))].every((name) => serverHooks.has(name))) {
+            return { id: asyncHooksHelper, moduleSideEffects: false }
+          }
+          return nodeModuleStub(source, importer)
+        }
+        return { id: source, external: true, moduleSideEffects: false }
+      },
+      load(id) {
+        if (id === nodeHelper) return { code: nodeHelperCode, map: { mappings: '' } }
+        if (id === asyncHooksHelper) return { code: asyncHooksCode, map: { mappings: '' } }
+        if (id.startsWith(nodeStub)) return nodeModuleCode(id, (code) => this.parse(code), undefined)
+        return null
+      },
+    },
+    serovalPlugin(),
+    prerenderPlugin(),
+  ]
+}
+
+// devWatchFilesPlugin keeps, under tifa dev with the module runner, the context of the start of each
+// environment, whose getWatchFiles lists the files the plugins watch (addWatchFile). The SSR build
+// lists them among the files it read, and the driver does the same from these (devWatchFiles). A
+// plugin without perEnvironmentStartEndDuringDev starts in the client environment only, so the
+// files of every environment count.
+function devWatchFilesPlugin() {
+  const started = new Map()
+  return {
+    name: 'tifa:dev-watch-files',
+    apply: () => !!devState().ssrRunner,
+    perEnvironmentStartEndDuringDev: true,
+    api: {
+      devWatchFiles: () => [...new Set([...started.values()].flatMap((context) => context.getWatchFiles()))],
+    },
+    buildStart() {
+      started.set(this.environment.name, this)
+    },
+  }
+}
+
+// devJSXPlugin gives the ssr environment of Vite's dev server the production JSX runtime. The dev
+// server compiles JSX for React's development runtime, whose jsxDEV is undefined in the production
+// build of React that the ssr environment loads (it defines NODE_ENV as production, as the SSR build
+// does), so react/jsx-dev-runtime there is a module that hands jsxDEV to jsx and jsxs.
+function devJSXPlugin() {
+  const id = '\0tifa-jsx-dev-runtime'
+  return {
+    name: 'tifa:dev-jsx',
+    apply: () => !!devState().ssrRunner,
+    enforce: 'pre',
+    applyToEnvironment: (env) => env.name === 'ssr',
+    resolveId(source) {
+      return source === 'react/jsx-dev-runtime' ? id : null
+    },
+    load(loaded) {
+      if (loaded !== id) return null
+      return (
+        "import { jsx, jsxs, Fragment } from 'react/jsx-runtime'\nexport { Fragment }\n" +
+        'export function jsxDEV(type, props, key, isStatic) { return isStatic ? jsxs(type, props, key) : jsx(type, props, key) }\n'
+      )
+    },
+  }
 }
 
 // warningsPlugin gives the driver the warnings the plugins of tifa print, see takeWarnings. A
@@ -2463,10 +2574,25 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
   let jsxRuntimes // the files of React's JSX runtime in the bundle to whether the plugin knows them
   let reactHooks // React's react.production.js files to the hooks they export as wrappers of the dispatcher
   let rawQueryWarned // the places of the reads of the raw query the build has warned about
-  let viteEnvFound // the reads of import.meta.env.VITE_* in the app: file, line, column and name, in the order the modules came
+  // The reads of import.meta.env.VITE_* in the app by module id: file, line, column and name. Under
+  // tifa dev a module is transformed again after each edit, which replaces its reads.
+  let viteEnvFound
+  // The warnings of the raw query reads by module id, which tifa dev lists for the modules of the
+  // server render (see devWarnings).
+  let rawQueryFound
   const plugin = {
     name: 'tifa:ssr',
     applyToEnvironment: (env) => env.name === 'ssr',
+    api: {
+      // devWarnings returns the warnings of the transforms of the modules ids under tifa dev, where
+      // buildEnd does not run after each edit: those of the raw query reads, and the one of the
+      // reads of import.meta.env.VITE_*.
+      devWarnings(ids) {
+        const warnings = ids.flatMap((id) => rawQueryFound?.get(id) ?? [])
+        const env = viteEnvWarning(ids.flatMap((id) => viteEnvFound?.get(id) ?? []))
+        return env ? [...warnings, env] : warnings
+      },
+    },
     buildStart() {
       coreJS = findPackage(getRoot(), 'core-js')
       coreJSState = coreJSAdapted = false
@@ -2477,7 +2603,8 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
       jsxRuntimes = new Map()
       reactHooks = new Map()
       rawQueryWarned = new Set()
-      viteEnvFound = []
+      viteEnvFound = new Map()
+      rawQueryFound = new Map()
     },
     outputOptions(options) {
       const root = getRoot()
@@ -2540,7 +2667,8 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
           const file = path.relative(getRoot(), id).split(path.sep).join('/')
           for (const r of parsed.errors.length > 0 ? [] : viteEnvReads(parsed.program)) {
             const before = source.slice(0, r.offset)
-            viteEnvFound.push({ file, line: before.split('\n').length, column: r.offset - before.lastIndexOf('\n'), name: r.name })
+            if (!viteEnvFound.has(id)) viteEnvFound.set(id, [])
+            viteEnvFound.get(id).push({ file, line: before.split('\n').length, column: r.offset - before.lastIndexOf('\n'), name: r.name })
           }
         }
         // A component of the app that reads, while rendering, a query parameter the server may not
@@ -2555,15 +2683,16 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
           for (const r of parsed.errors.length > 0 ? [] : rawQueryReads(parsed.program, file, settings.query)) {
             const before = source.slice(0, r.offset)
             const place = `${file}:${before.split('\n').length}:${r.offset - before.lastIndexOf('\n')}`
-            if (rawQueryWarned.has(place)) continue
-            rawQueryWarned.add(place)
             const where =
               r.names === undefined
                 ? ', in a module that is no page.tsx or layout.tsx and so renders under pages that read other parameters. The server renders a page with the query parameters its Load and the Loads of its Layouts read only'
                 : `, and the server renders this code with ${r.names.length === 0 ? 'no query parameters' : `the query parameters ${r.names.join(', ')}`} only, those the Load of the page and the Loads of its Layouts read`
-            this.warn(
-              `${place}: ${r.read} is read while rendering${where}. Another parameter is missing on the server, so the page hydrates differently in the browser. To render by a parameter, read it in the Load and here by its name. The useSearch of a route gives the types of those parameters and lets any other through, so it does not make a read safe. A read only the browser needs goes in a useEffect.`,
-            )
+            const warning = `${place}: ${r.read} is read while rendering${where}. Another parameter is missing on the server, so the page hydrates differently in the browser. To render by a parameter, read it in the Load and here by its name. The useSearch of a route gives the types of those parameters and lets any other through, so it does not make a read safe. A read only the browser needs goes in a useEffect.`
+            if (!rawQueryFound.has(id)) rawQueryFound.set(id, [])
+            rawQueryFound.get(id).push(warning)
+            if (rawQueryWarned.has(place)) continue
+            rawQueryWarned.add(place)
+            this.warn(warning)
           }
         }
         // A formatter of the app that reads the clock fails the build. Its source is read again,
@@ -2591,6 +2720,9 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
       },
     },
     async load(id) {
+      // Under tifa dev a module loads again after an edit: what its last transform found goes.
+      viteEnvFound.delete(id)
+      rawQueryFound.delete(id)
       // A plain stylesheet: Vite's CSS step turns it into an empty module for the SSR build, as the
       // server needs no CSS, so neither it nor a plugin that compiles CSS, such as Tailwind's, gets
       // its text. The module stays, with its id, so the stylesheets the pages link are the same.
@@ -3033,14 +3165,8 @@ for (const name of ['renderToString', 'renderToStaticMarkup']) {
     buildEnd() {
       // One warning for the build, with every name, at the first read of them in the order of the
       // files (the modules are transformed in no fixed order).
-      if (viteEnvFound.length > 0) {
-        viteEnvFound.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line || a.column - b.column))
-        const names = [...new Set(viteEnvFound.map((r) => `import.meta.env.${r.name}`))]
-        const first = viteEnvFound[0]
-        this.warn(
-          `${first.file}:${first.line}:${first.column}: ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} fixed when the build runs, so every environment gets the value of the build. A value that is known only when the program runs comes from the Load of the page (see docs/guides/environment.md).`,
-        )
-      }
+      const env = viteEnvWarning([...viteEnvFound.values()].flat())
+      if (env) this.warn(env)
       // React writes the key of the state of useActionState with a server action from the key path
       // of the component, see dropKeyPathNames.
       if (namesDropped && serverActions.size > 0) {
@@ -3149,7 +3275,22 @@ for (const name of ['renderToString', 'renderToStaticMarkup']) {
       }
     },
   }
-  return [plugin, serovalPlugin(), routerCorePlugin(), historyPlugin(), prerenderPlugin()]
+  // Vite's dev server runs buildStart for the client environment alone unless a plugin asks for
+  // each: these set up their state there, which their transforms of the ssr environment read.
+  const plugins = [plugin, serovalPlugin(), routerCorePlugin(), historyPlugin(), prerenderPlugin()]
+  if (devState().ssrRunner) for (const p of plugins) if (p.buildStart) p.perEnvironmentStartEndDuringDev = true
+  return plugins
+}
+
+// viteEnvWarning returns the one warning of a build for the reads found of import.meta.env.VITE_*, with
+// every name, at the first read of them in the order of the files (the modules are transformed in no
+// fixed order), or '' without reads.
+function viteEnvWarning(found) {
+  if (found.length === 0) return ''
+  found.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line || a.column - b.column))
+  const names = [...new Set(found.map((r) => `import.meta.env.${r.name}`))]
+  const first = found[0]
+  return `${first.file}:${first.line}:${first.column}: ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} fixed when the build runs, so every environment gets the value of the build. A value that is known only when the program runs comes from the Load of the page (see docs/guides/environment.md).`
 }
 
 // rolldownRuntime is the ID of the module of rolldown's helpers.

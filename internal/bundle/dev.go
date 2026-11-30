@@ -36,13 +36,23 @@ const DevBase = "/__tifa/vite/"
 // The dev server, the SSR builds and the export reader share one Node process. The browser
 // modules use the development build of React and QuickJS runs the production one, and Vite reads
 // NODE_ENV once per thread, so the driver builds the SSR bundle on a worker thread of its own.
+//
+// With the module runner (NewDev with runner set, TIFA_DEV_SSR=runner) no SSR bundle is built: the
+// dev VMs of the app import the server modules from the ssr environment of the dev server through
+// Vite's module runner (internal/ssr/devvm.go), and build.json tells the app where to reach it, see
+// DevServer.
 type Dev struct {
 	node   *Node
 	root   string
 	dist   string
 	port   int    // where Vite's dev server listens on 127.0.0.1
 	head   string // the tags pages load the browser modules with, set once the dev server runs
-	styles string // the tags that link the stylesheets of the last SSR bundle
+	styles string // the tags that link the stylesheets of the last SSR bundle or server render
+	// useRunner is set for the module runner. runner is where the dev VMs reach the dev server,
+	// set once it runs, and generation counts the Builds, see DevServer.
+	useRunner  bool
+	runner     DevRunner
+	generation int
 
 	// converted holds the entries of the last conversion that worked, by the file of their body
 	// in a build, and headings what the plugin found in each. Content compares with them.
@@ -79,6 +89,27 @@ type Dev struct {
 	styleFiles map[string]bool
 	// warnings are the warnings of the tifa plugin in the last SSR bundle, see Warnings.
 	warnings []string
+}
+
+// DevRunner is where the dev VMs of the app reach Vite's dev server under tifa dev with the module
+// runner: the address of the runner endpoint of the driver on 127.0.0.1, and the token it asks for.
+type DevRunner struct {
+	Addr  string `json:"addr"`
+	Token string `json:"token"`
+}
+
+// DevServer is what build.json tells the app under tifa dev with the module runner, in place of an
+// SSR bundle. tifa build, and tifa dev with an SSR bundle, write none.
+type DevServer struct {
+	Runner DevRunner `json:"runner"`
+	// Epoch names the module instances a VM may keep, see epoch in js/vite/driver.mjs. A VM that
+	// imported under another epoch is replaced.
+	Epoch string `json:"epoch"`
+	// Generation counts the Builds of this tifa dev, and Changed lists the modules whose code changed
+	// since the Build before it. A VM that took every generation drops those and their importers and
+	// imports the entry again, any other is replaced.
+	Generation int      `json:"generation"`
+	Changed    []string `json:"changed"`
 }
 
 // Reads returns whether the last SSR bundle that Build made read the file rel, given relative to
@@ -137,7 +168,10 @@ var devRuns atomic.Int64
 // as a package of the workspace. notices, when not nil, hears of each of those outside files that
 // changes, and of each restart of the dev server, from another goroutine: tifa dev watches only
 // the root.
-func NewDev(root string, port int, output io.Writer, notices Notices) (*Dev, error) {
+//
+// With runner the dev VMs of the app import the server modules through Vite's module runner, and
+// Build builds no SSR bundle.
+func NewDev(root string, port int, output io.Writer, notices Notices, runner bool) (*Dev, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -147,7 +181,7 @@ func NewDev(root string, port int, output io.Writer, notices Notices) (*Dev, err
 	n.notices = notices
 	return &Dev{
 		node: n,
-		root: root, dist: filepath.Join(root, ".tifa", "dist"), port: port,
+		root: root, dist: filepath.Join(root, ".tifa", "dist"), port: port, useRunner: runner,
 		bodies: int(time.Now().UnixNano()) + int(devRuns.Add(1)),
 	}, nil
 }
@@ -210,15 +244,21 @@ func (d *Dev) Close() error { return d.node.Close() }
 //
 // Build leaves the content alone: Content converts it.
 //
+// With the module runner Build builds no SSR bundle: it brings the ssr environment of the dev server
+// up to date (op ssrGraph of the driver), which transforms every module the server render reaches,
+// so an error in one fails Build as the SSR build does, and writes into build.json what the dev VMs
+// of the app import with (see DevServer). changed lists the files that changed since the last Build,
+// relative to the root with forward slashes, which the dev server's watcher may not have seen yet.
+// The bundle builds ignore it.
+//
 // When ctx ends, Build closes the Dev, which ends a build that never would, so that tifa dev can
 // stop.
-func (d *Dev) Build(ctx context.Context, public string, dotfiles []string, pages bool) (string, error) {
+func (d *Dev) Build(ctx context.Context, public string, dotfiles []string, pages bool, changed []string) (string, error) {
 	stop := context.AfterFunc(ctx, func() { d.Close() })
 	defer stop()
 	if err := os.MkdirAll(d.dist, 0o755); err != nil {
 		return "", err
 	}
-	ssr := filepath.Join(d.dist, "ssr.js")
 	var b Build
 	var modules, stylesheets []string
 	incomplete := ""
@@ -228,40 +268,62 @@ func (d *Dev) Build(ctx context.Context, public string, dotfiles []string, pages
 		d.mu.Lock()
 		if d.head == "" {
 			var result struct {
-				Head string `json:"head"`
+				Head   string    `json:"head"`
+				Runner DevRunner `json:"runner"`
 			}
-			if err := d.node.call("serve", map[string]any{"port": d.port, "pollFiles": d.poll}, &result); err != nil {
+			if err := d.node.call("serve", map[string]any{"port": d.port, "pollFiles": d.poll, "runner": d.useRunner}, &result); err != nil {
 				d.mu.Unlock()
 				return "", fmt.Errorf("starting Vite's dev server: %w", err)
 			}
 			entry := DevBase + clientEntry
 			d.head = result.Head + `<script type="module" src="` + html.EscapeString(entry) + `"></script>`
+			d.runner = result.Runner
 		}
 		d.mu.Unlock()
-		for {
-			var result struct {
-				Styles      string   `json:"styles"`
-				Stylesheets []string `json:"stylesheets"`
-				PlainStyles bool     `json:"plainStyles"`
-				Modules     []string `json:"modules"`
-				Incomplete  string   `json:"incomplete"`
-				Warnings    []string `json:"warnings"`
+		var result struct {
+			IDs         []string `json:"ids"`
+			Epoch       string   `json:"epoch"`
+			Styles      string   `json:"styles"`
+			Stylesheets []string `json:"stylesheets"`
+			PlainStyles bool     `json:"plainStyles"`
+			Modules     []string `json:"modules"`
+			Incomplete  string   `json:"incomplete"`
+			Warnings    []string `json:"warnings"`
+		}
+		if d.useRunner {
+			if changed == nil {
+				changed = []string{}
 			}
-			// Unminified, so that errors in the server render point at readable code.
-			if err := d.node.call("ssr", map[string]any{"assets": d.styles + d.head, "minify": false}, &result); err != nil {
+			if err := d.node.call("ssrGraph", map[string]any{"changed": changed}, &result); err != nil {
 				return "", err
 			}
-			modules, incomplete = result.Modules, result.Incomplete
-			stylesheets, plain = result.Stylesheets, result.PlainStyles
-			warnings = result.Warnings
-			if result.Styles == d.styles {
-				break
-			}
 			d.styles = result.Styles
+			d.generation++
+			b.Dev = &DevServer{Runner: d.runner, Epoch: result.Epoch, Generation: d.generation, Changed: result.IDs}
+		} else {
+			for {
+				// Unminified, so that errors in the server render point at readable code.
+				if err := d.node.call("ssr", map[string]any{"assets": d.styles + d.head, "minify": false}, &result); err != nil {
+					return "", err
+				}
+				if result.Styles == d.styles {
+					break
+				}
+				d.styles = result.Styles
+			}
 		}
+		modules, incomplete = result.Modules, result.Incomplete
+		stylesheets, plain = result.Stylesheets, result.PlainStyles
+		warnings = result.Warnings
 		b.Head = d.styles + d.head
-	} else if err := os.Remove(ssr); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+	}
+	if !pages || d.useRunner {
+		// No SSR bundle: the app has no pages, or its dev VMs import the server modules.
+		for _, name := range []string{"ssr.js", "ssr.js.map"} {
+			if err := os.Remove(filepath.Join(d.dist, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", err
+			}
+		}
 	}
 	// public/ is brought up to date in place: a rebuild that finds it unchanged writes nothing, and a
 	// request for a public file never meets a gap.

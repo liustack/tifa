@@ -156,7 +156,11 @@ func runDev(cmd *cobra.Command, dir, addr, root string) error {
 	// the goroutine that reads its answers. outside never blocks there, so front.Close can
 	// always wait for the driver.
 	outside := &devserver.Outside{}
-	front, err := bundle.NewDev(root, vitePort, &lineLogger{log: logger}, outside)
+	runner, err := devSSRRunner()
+	if err != nil {
+		return err
+	}
+	front, err := bundle.NewDev(root, vitePort, &lineLogger{log: logger}, outside, runner)
 	if err != nil {
 		return err
 	}
@@ -198,6 +202,24 @@ func stopSignals() []os.Signal {
 }
 
 // devPipeline runs the steps of tifa build for devserver, one at a time.
+// envDevSSR picks how the app of tifa dev renders pages on the server: "bundle" (the default)
+// from an SSR bundle that every change builds again, "runner" from the server modules of Vite's
+// dev server through its module runner. It is internal and undocumented until one of them is the
+// only way.
+const envDevSSR = "TIFA_DEV_SSR"
+
+// devSSRRunner reports whether TIFA_DEV_SSR picks the module runner.
+func devSSRRunner() (bool, error) {
+	switch v := os.Getenv(envDevSSR); v {
+	case "", "bundle":
+		return false, nil
+	case "runner":
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s=%q: want bundle or runner", envDevSSR, v)
+	}
+}
+
 type devPipeline struct {
 	root  string
 	exe   string
@@ -208,6 +230,8 @@ type devPipeline struct {
 	debugInfo *bool
 	m         *analyze.Manifest // the last successful analysis
 	files     map[string][]byte // the generated files of that analysis, as written last
+	// bundled are the generated files the last Bundle that worked wrote, see Bundle.
+	bundled map[string][]byte
 	// public is build.public of that analysis, see Public.
 	public string
 	// converted is the Fingerprint of the collections of the last conversion that worked.
@@ -475,7 +499,11 @@ func (p *devPipeline) Generate(context.Context) error { return codegen.Write(p.r
 // change, so the TypeScript is generated again from the last analysis first. It is written on
 // every bundle: Write leaves the files that hold the right content alone and puts back one that
 // something else changed or deleted.
-func (p *devPipeline) Bundle(ctx context.Context) (string, error) {
+//
+// The front end gets the files of changed and the generated files that differ from those of the
+// last Bundle that worked, relative to the root with forward slashes: Vite's dev server may not
+// have seen them change yet.
+func (p *devPipeline) Bundle(ctx context.Context, changed []string) (string, error) {
 	if p.m == nil {
 		return "", errors.New("bundle before the first successful analysis")
 	}
@@ -507,11 +535,23 @@ func (p *devPipeline) Bundle(ctx context.Context) (string, error) {
 	if err := p.publicHint(); err != nil {
 		return "", err
 	}
-	_, err = p.front.Build(ctx, filepath.Join(p.root, settings.Public), settings.PublicDotfiles, pages)
-	if err == nil {
-		p.setWarnings("build plugins", p.front.Warnings())
+	paths := slices.Clone(changed)
+	for name, code := range files {
+		if old, ok := p.bundled[name]; ok && !bytes.Equal(old, code) {
+			paths = append(paths, codegen.Dir+"/"+name)
+		}
 	}
-	return "", err
+	for name := range p.bundled {
+		if _, ok := files[name]; !ok {
+			paths = append(paths, codegen.Dir+"/"+name)
+		}
+	}
+	if _, err := p.front.Build(ctx, filepath.Join(p.root, settings.Public), settings.PublicDotfiles, pages, paths); err != nil {
+		return "", err
+	}
+	p.bundled = files
+	p.setWarnings("build plugins", p.front.Warnings())
+	return "", nil
 }
 
 // GoBuild builds the executable that tifa dev runs. Its compiler messages go into the error, which

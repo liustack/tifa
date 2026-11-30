@@ -95,8 +95,8 @@ var ErrClosed = errors.New("ssr: pool closed")
 // trimIdle). VMs whose live size grows too far are replaced after loading a spare,
 // without taking capacity away from renders.
 type Pool struct {
-	bytecode    *beastjs.SharedBytecode
-	sources     *sources
+	bytecode    *beastjs.SharedBytecode // nil for the dev VMs of tifa dev, see devServer
+	sources     places
 	memory      uintptr
 	stack       uintptr // stack slots of each VM, see Load
 	timeout     time.Duration
@@ -105,6 +105,9 @@ type Pool struct {
 	most        int           // ssr.vms, the most VMs the pool grows to
 	dev         bool          // the checks of tifa dev, see warnIntl
 	done        chan struct{} // closed when Close starts
+	// devServer is where the dev VMs of tifa dev import the server modules from, nil for a pool
+	// of an SSR bundle. See NewDevPool.
+	devServer *devServer
 
 	mu sync.Mutex
 	// idle holds the idle VMs in the order they went idle, the one that came back last at the end,
@@ -242,6 +245,22 @@ const maxRetryDelay = 30 * time.Second
 // dev, set under tifa dev, logs each place where the bundle calls Intl or a toLocale* method
 // without a locale or, for a date, a timeZone, see warnIntl.
 func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, error) {
+	p, err := newPool(cfg, dev)
+	if err != nil {
+		return nil, err
+	}
+	p.sources = &sources{code: source, raw: sourceMap}
+	if p.bytecode, err = Compile(source, p.memory, startTimeout); err != nil {
+		return nil, fmt.Errorf("ssr: compile bundle: %w", p.sources.explain(err, true))
+	}
+	if err := p.prewarm(min(cfg.VMs, startVMs)); err != nil {
+		return nil, errors.Join(fmt.Errorf("ssr: prewarm VM: %w", err), p.Close())
+	}
+	return p, nil
+}
+
+// newPool checks cfg and makes a pool with no VM.
+func newPool(cfg config.SSR, dev bool) (*Pool, error) {
 	switch {
 	case cfg.VMs < 1:
 		return nil, fmt.Errorf("ssr: ssr.vms must be at least 1, got %d", cfg.VMs)
@@ -256,8 +275,7 @@ func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, 
 	case cfg.WaitTimeout <= 0:
 		return nil, fmt.Errorf("ssr: ssr.wait_timeout must be positive, got %s", cfg.WaitTimeout)
 	}
-	p := &Pool{
-		sources:     &sources{code: source, raw: sourceMap},
+	return &Pool{
 		memory:      uintptr(cfg.VMMemory),
 		stack:       uintptr(cfg.VMStackDepth),
 		timeout:     cfg.Timeout,
@@ -268,21 +286,21 @@ func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, 
 		done:        make(chan struct{}),
 		swapWake:    make(chan struct{}, 1),
 		warned:      map[string]bool{},
-	}
-	var err error
-	if p.bytecode, err = Compile(source, p.memory, startTimeout); err != nil {
-		return nil, fmt.Errorf("ssr: compile bundle: %w", p.sources.explain(err, true))
-	}
-	for range min(cfg.VMs, startVMs) {
+	}, nil
+}
+
+// prewarm loads the first n VMs of the pool, and fails with the error of the first that fails.
+func (p *Pool) prewarm(n int) error {
+	for range n {
 		vm, err := loadVM(p)
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("ssr: prewarm VM: %w", p.sources.explain(err, true)), p.Close())
+			return p.sources.explain(err, true)
 		}
 		p.size++
 		p.putIdle(vm)
 	}
 	p.started = true
-	return p, nil
+	return nil
 }
 
 // Render waits for an idle VM and renders in into a whole HTML document.
@@ -348,6 +366,13 @@ func (p *Pool) renderInVM(ctx context.Context, in Input) (string, error) {
 	if err := p.stopped(ctx); err != nil {
 		p.putIdle(vm)
 		return "", err
+	}
+	if p.devServer != nil {
+		var refreshErr error
+		if vm, refreshErr = p.refresh(vm); refreshErr != nil {
+			p.putIdle(vm)
+			return "", refreshErr
+		}
 	}
 	timeout := p.timeout
 	if !in.Deadline.IsZero() {
@@ -633,21 +658,20 @@ func (p *Pool) Close() error {
 }
 
 func openVM(p *Pool) (*pooledVM, error) {
-	// The first VMs load under startTimeout, which stops a bundle that never ends. Once they have
-	// loaded, the bundle ends, and a VM that replaces one has no limit: on a machine short of CPU
-	// its load can take longer, and a limit would throw that work away on every try and leave the
-	// pool without the VM until the machine eases. Close interrupts it instead.
-	limit, stop := startTimeout, (<-chan struct{})(nil)
-	if p.started {
-		limit, stop = 0, p.done
-	}
+	limit, stop := loadLimits(p)
 	select {
 	case <-stop:
 		// A VM loaded now would only be closed.
 		return nil, ErrClosed
 	default:
 	}
-	vm, err := load(p.bytecode, p.memory, p.stack, p.timeout, p.dev, limit, stop)
+	var vm *VM
+	var err error
+	if p.devServer != nil {
+		vm, err = p.devServer.load(p, limit, stop)
+	} else {
+		vm, err = load(p.bytecode, p.memory, p.stack, p.timeout, p.dev, limit, stop)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -659,6 +683,23 @@ func openVM(p *Pool) (*pooledVM, error) {
 	size := vm.MemorySize()
 	p.held.Add(int64(size))
 	return &pooledVM{VM: vm, live: size, baseline: size, threshold: vm.GCThreshold()}, nil
+}
+
+// loadLimits returns how long a VM of p may take to load, 0 for no limit, and what interrupts the
+// load. The first VMs of a bundle load under startTimeout, which stops a bundle that never ends.
+// Once they have loaded, the bundle ends, and a VM that replaces one has no limit: on a machine
+// short of CPU its load can take longer, and a limit would throw that work away on every try and
+// leave the pool without the VM until the machine eases. Close interrupts it instead. The modules
+// of a dev VM change with every edit, so that each load may never end: every dev load has the
+// limit, and Close interrupts it, also the first, which may wait for the dev server.
+func loadLimits(p *Pool) (time.Duration, <-chan struct{}) {
+	switch {
+	case p.devServer != nil:
+		return startTimeout, p.done
+	case p.started:
+		return 0, p.done
+	}
+	return startTimeout, nil
 }
 
 // load loads a VM for refill and replaceGrown, which retry a Go panic, from the engine, as they

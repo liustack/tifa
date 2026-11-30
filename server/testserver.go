@@ -170,15 +170,28 @@ func StartTest(ctx context.Context, app App, srv *http.Server) (stop func(closeS
 // bundle and cfg renders on VMs that are loaded already. The process keeps one pool: another
 // bundle or other settings close it and make a new one. No server uses the old one then, as one
 // runs at a time. Closing the front end leaves the pool alone.
+//
+// The front end tifa dev writes with the module runner has no SSR bundle: its pages render through
+// the running tifa dev, whose dev server the VMs import the server modules from, so a test can run
+// while tifa dev does, as with an SSR bundle.
 func (s *server) openSharedFront(dist fs.FS, cfg config.SSR) error {
-	source, err := fs.ReadFile(dist, "ssr.js")
-	if errors.Is(err, fs.ErrNotExist) {
-		return s.setFront(dist, nil)
-	}
+	runner, update, dev, err := devFront(dist)
 	if err != nil {
 		return err
 	}
-	key := sha256.Sum256(fmt.Appendf([]byte(source), "\x00%+v", cfg))
+	var source []byte
+	if dev {
+		source = fmt.Appendf(nil, "dev\x00%s\x00%s\x00%s\x00%d", runner.Addr, runner.Token, update.Epoch, update.Generation)
+	} else {
+		source, err = fs.ReadFile(dist, "ssr.js")
+		if errors.Is(err, fs.ErrNotExist) {
+			return s.setFront(dist, nil)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	key := sha256.Sum256(fmt.Appendf(source, "\x00%+v", cfg))
 	tests.mu.Lock()
 	defer tests.mu.Unlock()
 	if tests.pool != nil && tests.poolKey != key {
@@ -189,6 +202,13 @@ func (s *server) openSharedFront(dist fs.FS, cfg config.SSR) error {
 		}
 	}
 	pool := tests.pool
+	if pool == nil && dev {
+		if pool, err = ssr.NewDevPool(runner, update, cfg); err != nil {
+			return fmt.Errorf("the front end in .tifa/dist renders through tifa dev, which wrote it with the module runner "+
+				"(TIFA_DEV_SSR=runner) and no SSR bundle: keep tifa dev running, or run tifa build: %w", err)
+		}
+		tests.pool, tests.poolKey = pool, key
+	}
 	if pool == nil {
 		sourceMap, err := fs.ReadFile(dist, "ssr.js.map")
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {

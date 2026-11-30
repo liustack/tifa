@@ -272,12 +272,12 @@ func TestDevInputsListTheWatchFiles(t *testing.T) {
 		"vite.config.ts": "import path from 'node:path'\nimport react from '@vitejs/plugin-react'\nimport tifa from './.tifa/vite.js'\n" +
 			"export default { plugins: [tifa(), react(), { name: 'watch', buildStart() { this.addWatchFile(path.join(process.cwd(), 'extra/watched.txt')) } }] }\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	var in inputs
@@ -321,7 +321,7 @@ func TestDevReadsTheFilesOfTheSSRBundle(t *testing.T) {
 		"app/page/notes.md": "# Notes\n",
 		"app/page/view.tsx": "import intro from './intro.md?raw'\nexport default function View() {\n  return <p>{intro}</p>\n}\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +329,7 @@ func TestDevReadsTheFilesOfTheSSRBundle(t *testing.T) {
 	if d.Reads()("app/page/intro.md") {
 		t.Fatal("Reads names a file before the first build")
 	}
-	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true); err != nil {
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	reads := d.Reads()

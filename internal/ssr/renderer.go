@@ -109,6 +109,15 @@ func Load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.
 // finalizer callbacks after it get too, and stop, which ends the load with an interrupt once it is
 // closed. A nil stop never does.
 func load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.Duration, dev bool, limit time.Duration, stop <-chan struct{}) (*VM, error) {
+	return loadWith(func(vm *VM) error {
+		_, err := vm.EvalSharedBytecode(bytecode)
+		return err
+	}, memory, stack, timeout, dev, limit, stop)
+}
+
+// loadWith is load with run in place of running the bundle: what defines startRender, after the
+// globals every VM has. The dev VMs of tifa dev import the server modules there, see devServer.
+func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration, dev bool, limit time.Duration, stop <-chan struct{}) (*VM, error) {
 	js, err := beastjs.NewVM()
 	if err != nil {
 		return nil, err
@@ -185,7 +194,7 @@ func load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.
 		_, err = vm.Eval(consoleCheck, beastjs.EvalGlobal)
 	}
 	if err == nil {
-		_, err = vm.EvalSharedBytecode(bytecode)
+		err = run(vm)
 	}
 	if err == nil {
 		err = vm.takeFunctions()
@@ -199,7 +208,7 @@ func load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.
 		}
 	}
 	if err != nil {
-		return nil, errors.Join(err, vm.VM.Close())
+		return nil, errors.Join(err, vm.Close())
 	}
 	// What loading left as garbage goes now, so that the live size of the VM is what the bundle
 	// keeps, and the first render gets the threshold of the next ones. The memory it took goes
@@ -251,6 +260,8 @@ var consoleCheck string
 // VM is a VM of the bundle, made by Load, with the functions RenderVM calls.
 type VM struct {
 	*beastjs.VM
+	// link is how a dev VM of tifa dev reaches Vite's dev server, nil for every other VM.
+	link *devLink
 	// global is the global object, which startRender gets as this, as a call by its name would
 	// give it. reset clears globalThis.renderResult, and readResult is the function of
 	// readResult.
@@ -275,10 +286,32 @@ func (vm *VM) takeFunctions() error {
 
 // Close frees the functions RenderVM calls and closes the VM.
 func (vm *VM) Close() error {
+	vm.freeFunctions()
+	if vm.link != nil {
+		vm.link.close()
+	}
+	return vm.VM.Close()
+}
+
+// freeFunctions frees the functions RenderVM calls.
+func (vm *VM) freeFunctions() {
 	for _, v := range [...]*beastjs.Value{&vm.global, &vm.reset, &vm.startRender, &vm.readResult} {
 		v.Free()
 	}
-	return vm.VM.Close()
+}
+
+// runJobs runs the jobs queued in vm, as ExecutePendingJobs does. A dev VM of tifa dev also waits
+// for the answers of Vite's dev server the jobs ask for, and runs the jobs they queue, until none
+// is pending (see devLink.drain). The time it waits moves *deadline later: the render does not pay
+// for the work of the dev server.
+func (vm *VM) runJobs(deadline *time.Time) error {
+	if vm.link == nil {
+		_, err := vm.ExecutePendingJobs()
+		return err
+	}
+	waited, err := vm.link.drain(vm)
+	*deadline = deadline.Add(waited)
+	return err
 }
 
 // RenderVM runs one request in vm: startRender(input, ...texts), then the microtasks it queued,
@@ -332,7 +365,7 @@ func RenderVM(vm *VM, input []byte, texts []string, timeout time.Duration) (stri
 	if err := budget(); err != nil {
 		return "", err
 	}
-	if _, err := vm.ExecutePendingJobs(); err != nil {
+	if err := vm.runJobs(&deadline); err != nil {
 		return "", phase("microtasks", err)
 	}
 	if err := budget(); err != nil {
@@ -346,7 +379,7 @@ func RenderVM(vm *VM, input []byte, texts []string, timeout time.Duration) (stri
 		if err := budget(); err != nil {
 			return "", err
 		}
-		if _, err := vm.ExecutePendingJobs(); err != nil {
+		if err := vm.runJobs(&deadline); err != nil {
 			return "", phase("microtasks", err)
 		}
 		if err := budget(); err != nil {
