@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-11-30
+
 ## [0.9.3] - 2026-11-30
 
 ### Changed
