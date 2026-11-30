@@ -1450,6 +1450,7 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 - A port on localhost: any process on the machine can read it, and ports clash.
 - A `stats.json` written every few seconds: stale numbers and a write every few seconds for something rarely read.
 - The socket on by default: a program run by hand or in a container opens nothing it was not asked to.
+- Commands of the app run through the socket inside the running program (2026-12-01), so that only one process writes a SQLite file. `release_command` runs the program of the new release while the old one serves, and the old one has none of the new migrations. A command would run in the program when one runs and alone when none does, a panic in it would take the site down, and the socket would change what it is for from reading to writing. Two processes writing one SQLite file are left to liustack/sqlite: its driver coordinates them through a channel of its own beside the database file.
 
 **Reopen when** `tifa deploy stats` is built: settle the flag's name, the folder of the socket for several programs on one machine, and Windows (a named pipe) then.
 
