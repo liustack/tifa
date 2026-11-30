@@ -379,6 +379,10 @@ echo the app said goodbye`)
 	oldLow := lowPortFile
 	lowPortFile = filepath.Join(home, ".run", "lowport")
 	t.Cleanup(func() { lowPortFile = oldLow })
+	// The /etc of the server is a folder of the home, empty unless a test fills it.
+	oldEtc := serverEtc
+	serverEtc = filepath.Join(home, ".run", "etc")
+	t.Cleanup(func() { serverEtc = oldEtc })
 	// ufw is there and on when a test writes .run/ufw.conf and the program .run/ufw.
 	oldConf, oldProgram := ufwConf, ufwProgram
 	ufwConf, ufwProgram = filepath.Join(home, ".run", "ufw.conf"), filepath.Join(home, ".run", "ufw")
