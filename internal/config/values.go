@@ -550,6 +550,19 @@ func (v prefixValue) Set(s string) error {
 func (v prefixValue) String() string { return *v.p }
 func (v prefixValue) kind() string   { return "string" }
 
+// devSSRValue is dev.ssr: runner or bundle.
+type devSSRValue struct{ p *string }
+
+func (v devSSRValue) Set(s string) error {
+	if s != "runner" && s != "bundle" {
+		return fmt.Errorf("invalid value %q, use runner or bundle", s)
+	}
+	*v.p = s
+	return nil
+}
+func (v devSSRValue) String() string { return *v.p }
+func (v devSSRValue) kind() string   { return "string" }
+
 // siteURLValue is site.url: the scheme and host a site is served at, such as https://shop.example.com.
 // A trailing slash is dropped. A path, a query or a fragment is refused: the pages of the app
 // are below the host.

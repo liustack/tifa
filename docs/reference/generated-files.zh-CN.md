@@ -2,7 +2,7 @@
 summary: '`tifa build` 写到 .tifa/ 里的文件，以及应用需要的 tsconfig.json 和 vite.config.ts'
 audience: app
 order: 8
-translatedFrom: 7155ef38a869
+translatedFrom: a969c79f24cf
 read_when:
   - '说不清 .tifa/ 下某个文件是从哪里来的'
   - '设置 `vite.config.ts` 或 `tsconfig.json` 的 `paths`，或者想知道 Tifa 为什么用 Vite 打包'
@@ -90,5 +90,5 @@ Tifa 用应用自己的 Vite 打包前端，因为有页面的应用是一个 Re
 它的代价：
 
 - 构建有页面的应用需要 Node、`vite` 和 `@vitejs/plugin-react`。Node 必须是 20.19、22.12 或更高，这是 Vite 8 需要的：在更旧的版本上，`tifa build`、`tifa dev`、`tifa gen` 和 `tifa check` 会停下来，并给出一行点出所发现版本的信息。没有页面的应用不需要 Node 也能构建，除非它的内容集合里有条目。
-- `tifa dev` 在应用旁边运行一个 Node 进程，Vite 的开发服务器在同一个地址后面，SSR 包则在它自己的一个 worker 线程上构建，因为 Vite 对每个线程只选一次 React 的构建。
+- `tifa dev` 在应用旁边运行一个 Node 进程，Vite 的开发服务器在同一个地址后面。服务端渲染从这个开发服务器导入模块，用 `dev.ssr: bundle` 时 SSR 包则在它自己的一个 worker 线程上构建，因为 Vite 对每个线程只选一次 React 的构建（见 [runner 还是 bundle](../build-and-deploy/dev.zh-CN.md#runner-or-bundle)）。
 - 有些功能会读取 Vite 和 Rolldown 内部做的事，比如 `dist/inputs.json` 背后的模块列表，所以新的 Vite 可能需要新的 Tifa。

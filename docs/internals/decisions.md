@@ -789,6 +789,19 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** Node or Vite is the first thing that fails when new apps are made, upgrades of Vite or Rolldown keep breaking what Tifa reads inside them, or the memory or time of a build on a small machine becomes a real complaint.
 
+### How tifa dev renders pages on the server
+
+**Settled (2026-12-01).** `tifa dev` renders through Vite's module runner by default: the beastjs VMs of the dev program import the server modules from Vite's dev server, and after a save each VM drops the changed modules and those that import them and imports them again. `dev.ssr: bundle` in `tifa.yaml`, or `tifa dev --ssr=bundle` for one run, builds an SSR bundle on every change as before. `tifa build` and the built program do not change, and only the dev program gets the functions that reach the dev server.
+
+**Why.** On the example shop (Apple M4, warm caches, the two modes taken in turns): a page or component edit took 0.25 s from save to new HTML against 2.6 s, a change of the route manifest 1.9 s against 4.5 s, and Node held 0.82 to 0.87 GB with peaks of 0.94 GB against 1.1 to 1.3 GB with peaks of 1.7 GB. All 400 pages of the shop and the pages of the test apps (MUI, Radix, i18next, lucide, Tailwind CSS, TanStack Query among them) rendered the same HTML in both modes, apart from pages that differ on every render. Other Vite frameworks render this way in dev. The cost is the app: about 280 MB after 20 page edits against 120 MB, and 360 MB after 600, since the modules are neither bundled nor trimmed. A dev VM past half its memory limit is replaced, which bounds it.
+
+**Turned down.**
+- An SSR bundle on every change as the default. The full build on each save is what made an edit take seconds and Node hold over a gigabyte. It stays as `bundle`, for a library that breaks only under `tifa dev` and for the build path production takes.
+- A short-lived child process for each SSR build, so that Node gives back what a build leaves behind. A worker thread per build already gives it back (v0.9.3), and the build itself, which is what a save waits for, stays as slow.
+- Vite inside beastjs, so that `tifa dev` needs no Node. Vite needs most of Node (the file system, servers, file watching, worker threads, child processes) and native bundlers such as Rolldown that a pure Go engine cannot load.
+
+**Reopen when** the module runner renders a page differently from the build in a way the dev environment cannot be made to match, upgrades of Vite keep breaking the parts Tifa uses (the dependency optimizer of the ssr environment, `perEnvironmentStartEndDuringDev`, `vite/module-runner`), or the memory of the dev program becomes a complaint on small machines.
+
 ### A looser check of the TanStack Router version
 
 **Turned down (2026-11-16).** Accepting the version before the pinned one too, and asking TanStack for public API in place of the internal parts Tifa uses.

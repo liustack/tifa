@@ -31,7 +31,7 @@
 //	                             takes every stylesheet for its side effect alone, see
 //	                             devStyles. Both
 //	                             answer with modules and incomplete, as client does
-//	{op: "ssrGraph", changed}    tifa dev with the module runner (TIFA_DEV_SSR=runner), in place of
+//	{op: "ssrGraph", changed}    tifa dev with the module runner (dev.ssr: runner), in place of
 //	                             ssr: brings the ssr environment of the dev server up to date for
 //	                             the dev VMs of the app, which import its modules through the
 //	                             runner endpoint (see runnerEndpoint). It drops the modules of the
@@ -983,7 +983,7 @@ async function optimizerIdle(env) {
   // changed them fails here rather than letting a VM import half the modules of a run.
   const { metadata } = optimizer
   if (typeof metadata?.browserHash !== 'string' || typeof metadata.discovered !== 'object') {
-    throw new Error("tifa dev does not know the dependency optimizer of this Vite: run tifa dev with TIFA_DEV_SSR=bundle, and tell Tifa's maintainers which Vite this is")
+    throw new Error("tifa dev does not know the dependency optimizer of this Vite: run tifa dev --ssr=bundle, and tell Tifa's maintainers which Vite this is")
   }
   const deadline = Date.now() + optimizerTimeout
   for (;;) {

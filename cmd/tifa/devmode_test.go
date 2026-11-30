@@ -1,11 +1,7 @@
 package main
 
-// testDevRunner runs the tests of tifa dev with the module runner when TIFA_DEV_SSR=runner, as
-// tifa dev does.
-var testDevRunner = func() bool {
-	runner, err := devSSRRunner()
-	if err != nil {
-		panic(err)
-	}
-	return runner
-}()
+import "github.com/liustack/tifa/internal/config"
+
+// testDevRunner runs the tests of tifa dev with the server render tifa dev picks by default, see
+// dev.ssr.
+var testDevRunner = config.Default().Dev.SSR == "runner"

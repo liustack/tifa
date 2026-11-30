@@ -1,4 +1,4 @@
-// The end of the module runner of Vite (vite/module-runner) under tifa dev with TIFA_DEV_SSR=runner,
+// The end of the module runner of Vite (vite/module-runner) under tifa dev with dev.ssr: runner,
 // in place of its export line. devvm.go runs the runner and this as one module: the names the
 // export line exported are in scope here.
 //

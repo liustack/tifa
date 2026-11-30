@@ -1463,7 +1463,7 @@ export function tifa(settings = {}) {
 }
 
 // devSSREnvironment is what the ssr environment of Vite's dev server adds to ssrEnvironment under
-// tifa dev with the module runner (TIFA_DEV_SSR=runner, devState().ssrRunner), where the dev VMs of
+// tifa dev with the module runner (dev.ssr: runner, devState().ssrRunner), where the dev VMs of
 // the app import the server modules from the dev server through Vite's module runner
 // (internal/ssr/devvm.go) and no SSR bundle is built:
 //   - __TIFA_ASSETS__ is read from the global the dev VM sets, as the tags the pages load change

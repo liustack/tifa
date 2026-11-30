@@ -175,7 +175,7 @@ func TestDevKeepsStartPagesWorking(t *testing.T) {
 	if out, err := goTest(); err != nil {
 		t.Fatalf("go test while tifa dev runs: %v\n%s", err, out)
 	}
-	if os.Getenv("TIFA_DEV_SSR") != "runner" {
+	if !devRunnerMode() {
 		return
 	}
 	release, err := interruptDev(d.cmd.Process)

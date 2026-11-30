@@ -37,7 +37,7 @@ const DevBase = "/__tifa/vite/"
 // modules use the development build of React and QuickJS runs the production one, and Vite reads
 // NODE_ENV once per thread, so the driver builds the SSR bundle on a worker thread of its own.
 //
-// With the module runner (NewDev with runner set, TIFA_DEV_SSR=runner) no SSR bundle is built: the
+// With the module runner (NewDev with runner set, dev.ssr: runner) no SSR bundle is built: the
 // dev VMs of the app import the server modules from the ssr environment of the dev server through
 // Vite's module runner (internal/ssr/devvm.go), and build.json tells the app where to reach it, see
 // DevServer.

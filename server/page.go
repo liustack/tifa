@@ -63,7 +63,7 @@ type frontBuild struct {
 	// Public holds the content hash of each file of dist/public by its path there, which
 	// serveFile turns into the ETag of the file. Absent under tifa dev.
 	Public map[string]string `json:"public"`
-	// Dev is set under tifa dev with the module runner (TIFA_DEV_SSR=runner), which builds no
+	// Dev is set under tifa dev with the module runner (dev.ssr: runner), which builds no
 	// ssr.js: where the dev VMs import the server modules from, see bundle.DevServer.
 	Dev *devBuild `json:"dev"`
 	// bundle is the hash of ssr.js. tifa dev keeps the build ID when only ssr.js changes, so
