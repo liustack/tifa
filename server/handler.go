@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"reflect"
 
 	"github.com/liustack/tifa"
 	"github.com/liustack/tifa/internal/core"
@@ -27,10 +28,10 @@ type sessionAnswer struct {
 
 // calledSession returns the session of a call from the browser when the call changed it.
 func calledSession(c *tifa.Ctx) (*core.BrowserSession, error) {
-	if c.Header(callHeader) == "" || !core.SessionChanged(c) {
+	if c.Header(callHeader) == "" || !core.SessionChanged(cc(c)) {
 		return nil, nil
 	}
-	v, err := core.BrowserSessionOf(c)
+	v, err := core.BrowserSessionOf(cc(c))
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +56,7 @@ func writeResult(c *tifa.Ctx, out any) error {
 		return err
 	}
 	what := "the result of " + c.Request().Method + " " + c.Request().URL.Path
-	return core.JSONForPage(c, http.StatusOK, callAnswer{Result: out, Session: session}, what)
+	return core.JSONForPage(cc(c), http.StatusOK, callAnswer{Result: out, Session: session}, what)
 }
 
 // Input decodes the input with bind, validates it, calls h and answers 204 when h succeeds. A call
@@ -116,7 +117,13 @@ func decode(c *tifa.Ctx, in any, bind func(*tifa.Ctx, any) error) error {
 	if err := bind(c, in); err != nil {
 		return err
 	}
-	switch v := in.(type) {
+	return validate(c, in)
+}
+
+// validate runs the Validate method of v, the input of a handler or the query struct of a Load,
+// when it has one: Validate() error or Validate(c *tifa.Ctx) error.
+func validate(c *tifa.Ctx, v any) error {
+	switch v := v.(type) {
 	case interface{ Validate(*tifa.Ctx) error }:
 		return v.Validate(c)
 	case interface{ Validate() error }:
@@ -146,7 +153,7 @@ func isFields(err error) bool {
 // BindForm decodes the input of a handler that takes files, *multipart.FileHeader or
 // []*multipart.FileHeader fields: the body is a multipart or URL-encoded form, and JSON is
 // answered with 415. The generated routes.go passes it in place of (*tifa.Ctx).Bind.
-func BindForm(c *tifa.Ctx, v any) error { return core.BindForm(c, v) }
+func BindForm(c *tifa.Ctx, v any) error { return core.BindForm(cc(c), v) }
 
 // carryCalledSession answers a call from the browser to a handler that wrote nothing and changed
 // the session, which has no input and no result for the session to ride on: 200, sessionHeader
@@ -172,5 +179,12 @@ func carryCalledSession(c *tifa.Ctx) error {
 // the query string into the parameter (a value that is not valid answers 400 before the function
 // runs) and the function runs once, as a Load that goes through tifa.Use does.
 func LoadInput[T, Q any](load func(*tifa.Ctx, Q) (T, error)) func(*tifa.Ctx) (any, error) {
-	return core.LoadInput(load)
+	// The key is the code pointer of the function the app wrote, not of the closure that adapts it.
+	f := core.LoadInput(reflect.ValueOf(load).Pointer(),
+		func(c *core.Ctx, q Q) (T, error) { return load((*tifa.Ctx)(c), q) },
+		func(c *core.Ctx, v any) error { return validate((*tifa.Ctx)(c), v) })
+	return func(c *tifa.Ctx) (any, error) { return f(cc(c)) }
 }
+
+// cc is the core view of c.
+func cc(c *tifa.Ctx) *core.Ctx { return (*core.Ctx)(c) }

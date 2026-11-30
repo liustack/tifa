@@ -16,9 +16,6 @@ import (
 	"strings"
 )
 
-// Bind decodes the request body into v by Content-Type: JSON, URL-encoded form or multipart form.
-// A multipart form also fills the fields of type *multipart.FileHeader and []*multipart.FileHeader
-// with its files. Client mistakes come back as Error with status 400, 408, 413 or 415.
 func (c *Ctx) Bind(v any) error {
 	mediaType, _, _ := mime.ParseMediaType(c.r.Header.Get("Content-Type"))
 	if mediaType == "application/json" {
@@ -80,10 +77,6 @@ func looksLikeJSON(form url.Values) bool {
 	return false
 }
 
-// BindQuery decodes the query string into the struct v, with the names and value types of a
-// form body. Query parameters that name no field are ignored. A query string that does not parse,
-// or a value that does not, comes back as Error with status 400. Every exported field of v must be
-// one a form fills (see formTypeProblem), or BindQuery returns an error whatever the query holds.
 func (c *Ctx) BindQuery(v any) error {
 	// URL.Query drops the parameters it cannot parse, so a broken one would look absent.
 	query, err := url.ParseQuery(c.Request().URL.RawQuery)

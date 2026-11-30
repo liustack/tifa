@@ -4,12 +4,10 @@ package tifa
 import (
 	"context"
 	"net/http"
+	"reflect"
 
 	"github.com/liustack/tifa/internal/core"
 )
-
-// Ctx wraps one request and its response. Load, the method handlers and OnRequest receive it.
-type Ctx = core.Ctx
 
 // Alternate is one version of a page in a language, see Ctx.SetAlternates.
 type Alternate = core.Alternate
@@ -40,7 +38,12 @@ var ErrSSRBusy = core.ErrSSRBusy
 // Use returns the result of a Layout function for this request, the Layout of the caller's
 // directory or of a directory above it: tifa.Use(c, project.Layout).
 // Each function runs at most once per request, a second caller waits for the first run.
-func Use[T any](c *Ctx, load func(*Ctx) (T, error)) (T, error) { return core.Use(c, load) }
+func Use[T any](c *Ctx, load func(*Ctx) (T, error)) (T, error) {
+	// Function values are not comparable, so the code pointer of the function the app wrote names
+	// it. This holds for the package-level Load functions of routes and Layouts. Closures of one
+	// literal, and method values of one method, share a code pointer and would share a result.
+	return core.Use(c.core(), reflect.ValueOf(load).Pointer(), func(cc *core.Ctx) (T, error) { return load((*Ctx)(cc)) })
+}
 
 // SetHTTPHandler wraps the handler of the whole server with wrap, which gets tifa's handler and
 // returns the handler to serve. Use it for plain net/http middleware, such as pprof or OpenTelemetry. The
@@ -87,4 +90,10 @@ type SitemapPage = core.SitemapPage
 // files, so pages that a date publishes show up at that date. An error it returns, a Path that
 // matches no page and a page with parameters that is neither listed nor excluded answer 500.
 // Call it in OnStart: it panics once the server listens. nil removes it.
-func SetSitemap(f func(c *Ctx) (Sitemap, error)) { core.SetSitemap(f) }
+func SetSitemap(f func(c *Ctx) (Sitemap, error)) {
+	if f == nil {
+		core.SetSitemap(nil)
+		return
+	}
+	core.SetSitemap(func(cc *core.Ctx) (Sitemap, error) { return f((*Ctx)(cc)) })
+}

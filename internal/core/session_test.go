@@ -460,7 +460,7 @@ func TestWhereSessionCanBeChanged(t *testing.T) {
 	// Reading works everywhere, writing only before the response is out and outside Load.
 	t.Run("Load", func(t *testing.T) {
 		c, w := sessionCtx(t, prodEnv(store), cookie)
-		_, err := Use(c, func(lc *Ctx) (int, error) {
+		_, err := use(c, func(lc *Ctx) (int, error) {
 			if Session[testSession](lc) == nil {
 				t.Error("Load cannot read")
 			}

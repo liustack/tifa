@@ -187,8 +187,8 @@ func TestSetAlternatesRefusesWhatCannotBeLinked(t *testing.T) {
 		{"query", []tifa.Alternate{{Language: "de", Path: "/a?x=1"}, {Language: "en-US", Path: "/a"}}, "must be an escaped URL path"},
 		{"markup", []tifa.Alternate{{Language: "de", Path: "/a</script>"}, {Language: "en-US", Path: "/a"}}, "must be an escaped URL path"},
 	} {
-		ctx := core.New(httptest.NewRecorder(), httptest.NewRequest("GET", "/store/bad", nil), "/store/bad", 1<<20)
-		core.SetLanguage(ctx, "zh-CN")
+		ctx := (*tifa.Ctx)(core.New(httptest.NewRecorder(), httptest.NewRequest("GET", "/store/bad", nil), "/store/bad", 1<<20))
+		core.SetLanguage(cc(ctx), "zh-CN")
 		ctx.SetAlternates(tc.list)
 		_, err := e.s.alternatesOf(ctx)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

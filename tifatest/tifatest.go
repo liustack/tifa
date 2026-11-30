@@ -50,9 +50,9 @@ import (
 func NewCtx(t testing.TB, r *http.Request) (*tifa.Ctx, *httptest.ResponseRecorder) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	c := core.New(&committer{ResponseWriter: w}, r, r.Pattern, config.Default().Server.BodyLimit)
-	core.SetLanguage(c, languageOf(tifa.Languages(), r.URL.Path))
-	if err := core.AttachSession(c, sessionEnv(t)); err != nil {
+	c := (*tifa.Ctx)(core.New(&committer{ResponseWriter: w}, r, r.Pattern, config.Default().Server.BodyLimit))
+	core.SetLanguage((*core.Ctx)(c), languageOf(tifa.Languages(), r.URL.Path))
+	if err := core.AttachSession((*core.Ctx)(c), sessionEnv(t)); err != nil {
 		t.Fatalf("tifatest: reading the session: %v", err)
 	}
 	t.Cleanup(func() {
@@ -61,7 +61,7 @@ func NewCtx(t testing.TB, r *http.Request) (*tifa.Ctx, *httptest.ResponseRecorde
 		if r.MultipartForm != nil {
 			errs = append(errs, r.MultipartForm.RemoveAll())
 		}
-		if err := errors.Join(append(errs, core.Finish(c))...); err != nil {
+		if err := errors.Join(append(errs, core.Finish((*core.Ctx)(c)))...); err != nil {
 			t.Errorf("tifatest: removing the multipart files of the request: %v", err)
 		}
 	})
@@ -106,7 +106,7 @@ func sessionEnv(t testing.TB) *core.SessionEnv {
 // tests do. S needs no Exposed method or anything else to be used here.
 func SignIn[S any](t testing.TB, c *tifa.Ctx, s *S) {
 	t.Helper()
-	core.InjectSession(c, s)
+	core.InjectSession((*core.Ctx)(c), s)
 }
 
 // committer tells the session functions whether the response is out, as the server's writer does:

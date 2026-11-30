@@ -37,7 +37,7 @@ func TestLoadCannotWriteResponseBody(t *testing.T) {
 		// A fresh request each time: Use caches by Load, and these Loads share one code address.
 		c, w := newCtx("GET", "", "", 1024)
 		ran := false
-		_, err := Use(c, func(c *Ctx) (int, error) {
+		_, err := use(c, func(c *Ctx) (int, error) {
 			ran = true
 			c.SetHeader("X-Load", "ok")
 			return 0, tc.write(c)
@@ -64,7 +64,7 @@ func TestUseRunsEachLoadOncePerRequest(t *testing.T) {
 	results := make([]string, 4)
 	for i := range results {
 		wg.Go(func() {
-			v, err := Use(c, load)
+			v, err := use(c, load)
 			if err != nil {
 				t.Error(err)
 			}
@@ -86,8 +86,8 @@ func TestUseRunsEachLoadOncePerRequest(t *testing.T) {
 func TestUseRejectsOwnLoad(t *testing.T) {
 	c, _ := newCtx("GET", "", "", 1024)
 	var self func(*Ctx) (int, error)
-	self = func(c *Ctx) (int, error) { return Use(c, self) }
-	if _, err := Use(c, self); err == nil {
+	self = func(c *Ctx) (int, error) { return use(c, self) }
+	if _, err := use(c, self); err == nil {
 		t.Fatal("Use of the running Load must fail")
 	}
 }
@@ -95,10 +95,10 @@ func TestUseRejectsOwnLoad(t *testing.T) {
 func TestUseTurnsPanicIntoError(t *testing.T) {
 	c, _ := newCtx("GET", "", "", 1024)
 	load := func(*Ctx) (int, error) { panic("boom") }
-	if _, err := Use(c, load); err == nil || !strings.Contains(err.Error(), "boom") {
+	if _, err := use(c, load); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("got %v", err)
 	}
-	if _, err := Use(c, load); err == nil {
+	if _, err := use(c, load); err == nil {
 		t.Fatal("second Use must see the stored error")
 	}
 }
@@ -199,7 +199,7 @@ func TestWithContextCopiesShareTheRequestState(t *testing.T) {
 	sharedLoadRuns = 0
 	d := c.WithContext(context.WithValue(c.Context(), userKey{}, "lin"))
 	for _, x := range []*Ctx{c, d} {
-		if _, err := Use(x, sharedLoad); err != nil {
+		if _, err := use(x, sharedLoad); err != nil {
 			t.Fatal(err)
 		}
 	}

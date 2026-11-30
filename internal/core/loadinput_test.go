@@ -33,7 +33,7 @@ func newQueryCtx(target string) *Ctx {
 // like a Load that goes through Use. Two Loads of one signature are two Loads: the key is the
 // function the app wrote, not the wrapper.
 func TestLoadInputDecodesAndRunsOncePerRequest(t *testing.T) {
-	load, other := LoadInput(pageLoad), LoadInput(otherLoad)
+	load, other := loadInput(pageLoad), loadInput(otherLoad)
 	loadRuns.Store(0)
 	otherRuns.Store(0)
 	c := newQueryCtx("/list?page=2&sort=name")
@@ -54,7 +54,7 @@ func TestLoadInputDecodesAndRunsOncePerRequest(t *testing.T) {
 func TestLoadInputAnswers400ForAValueThatIsNotValid(t *testing.T) {
 	before := loadRuns.Load()
 	var e Error
-	_, err := LoadInput(pageLoad)(newQueryCtx("/list?page=two"))
+	_, err := loadInput(pageLoad)(newQueryCtx("/list?page=two"))
 	if !errors.As(err, &e) || e.Status != 400 || e.Message != `invalid query parameter "page"` {
 		t.Fatalf("got %v", err)
 	}
@@ -100,19 +100,19 @@ func ctxLoad(c *Ctx, q ctxFilter) (int, error) { return q.Page, nil }
 func TestLoadInputRunsValidate(t *testing.T) {
 	checkedRuns.Store(0)
 	var e Error
-	if _, err := LoadInput(checkedLoad)(newQueryCtx("/list?page=-1")); !errors.As(err, &e) || e.Status != 400 || e.Message != "page must be at least 0" {
+	if _, err := loadInput(checkedLoad)(newQueryCtx("/list?page=-1")); !errors.As(err, &e) || e.Status != 400 || e.Message != "page must be at least 0" {
 		t.Fatalf("got %v", err)
 	}
 	if checkedRuns.Load() != 0 {
 		t.Error("the Load ran for a query its Validate refused")
 	}
-	if v, err := LoadInput(checkedLoad)(newQueryCtx("/list?page=3")); err != nil || v != 3 || checkedRuns.Load() != 1 {
+	if v, err := loadInput(checkedLoad)(newQueryCtx("/list?page=3")); err != nil || v != 3 || checkedRuns.Load() != 1 {
 		t.Fatalf("a valid query: %v, %v, %d runs", v, err, checkedRuns.Load())
 	}
-	if _, err := LoadInput(ctxLoad)(newQueryCtx("/list?page=10")); err == nil || err.Error() != "too far" {
+	if _, err := loadInput(ctxLoad)(newQueryCtx("/list?page=10")); err == nil || err.Error() != "too far" {
 		t.Fatalf("Validate(c) with a pointer receiver: %v", err)
 	}
-	if v, err := LoadInput(ctxLoad)(newQueryCtx("/list?page=2")); err != nil || v != 2 || validateLang.Load() != "/list" {
+	if v, err := loadInput(ctxLoad)(newQueryCtx("/list?page=2")); err != nil || v != 2 || validateLang.Load() != "/list" {
 		t.Fatalf("got %v, %v, Validate saw %v", v, err, validateLang.Load())
 	}
 }

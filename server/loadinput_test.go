@@ -88,3 +88,36 @@ func TestValidateOfAQueryStructIsTheErrorOfTheLoad(t *testing.T) {
 		t.Errorf("a valid value: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// pathListQuery checks itself with the Ctx, through a pointer receiver.
+type pathListQuery struct {
+	Page int `json:"page"`
+}
+
+func (q *pathListQuery) Validate(c *tifa.Ctx) error {
+	if q.Page > 9 {
+		return tifa.Error{Status: 400, Message: "no page " + strconv.Itoa(q.Page) + " at " + c.Path()}
+	}
+	return nil
+}
+
+func pathListLoad(c *tifa.Ctx, q pathListQuery) (string, error) {
+	return "page " + strconv.Itoa(q.Page), nil
+}
+
+// Validate(c *tifa.Ctx) on a query struct runs, with the Ctx of the request. tifa.Ctx is a type of
+// its own, so a check that looked for a method taking the Ctx of internal/core would skip it
+// without a word.
+func TestValidateWithTheCtxOfAQueryStructRuns(t *testing.T) {
+	app := App{Routes: []Route{{
+		ID: "app/list/route", Path: "/list", Page: true, SSR: true, Layouts: []string{},
+		Load: LoadInput(pathListLoad), Query: []string{"page"},
+	}}}
+	s, _ := newFrontServer(t, app)
+	if w := get(s, "/list?page=10"); w.Code != 400 || !strings.Contains(w.Body.String(), "no page 10 at /list") {
+		t.Errorf("a value Validate refuses: %d %s", w.Code, w.Body.String())
+	}
+	if w := get(s, "/list?page=3"); w.Code != 200 || !strings.Contains(w.Body.String(), "page 3") {
+		t.Errorf("a valid value: %d %s", w.Code, w.Body.String())
+	}
+}

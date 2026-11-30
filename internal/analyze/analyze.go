@@ -29,7 +29,7 @@ import (
 const (
 	tifaPath = "github.com/liustack/tifa"
 	corePath = "github.com/liustack/tifa/internal/core"
-	ctxType  = "*" + corePath + ".Ctx"
+	ctxType  = "*" + tifaPath + ".Ctx"
 )
 
 // methods lists the HTTP methods whose handlers route.go may declare, each as a function named
@@ -1076,7 +1076,7 @@ func paramMethod(obj types.Object) string {
 		return ""
 	}
 	named, ok := types.Unalias(derefType(fn.Signature().Recv().Type())).(*types.Named)
-	if ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == corePath && named.Obj().Name() == "Ctx" {
+	if ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == tifaPath && named.Obj().Name() == "Ctx" {
 		return fn.Name()
 	}
 	return ""

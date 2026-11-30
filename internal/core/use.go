@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"reflect"
 	"runtime/debug"
 	"time"
 )
@@ -22,23 +21,21 @@ type loadCall struct {
 	from, copy *http.Request
 }
 
-// Use returns the result of load for this request, running it at most once.
-// A caller that arrives while load is running waits for that run.
-func Use[T any](c *Ctx, load func(*Ctx) (T, error)) (T, error) {
-	// Function values are not comparable, so the code pointer identifies the Load. This holds for the
-	// package-level Load functions of routes and Layouts. Closures of one literal, and method values of
-	// one method, share a code pointer and would share a result.
-	return useKeyed(c, reflect.ValueOf(load).Pointer(), load)
+// Use returns the result of load for this request, running it at most once. key names the
+// function: tifa.Use passes the code pointer of the function the app wrote, since load is a
+// closure that adapts it. A caller that arrives while load is running waits for that run.
+func Use[T any](c *Ctx, key uintptr, load func(*Ctx) (T, error)) (T, error) {
+	return useKeyed(c, key, load)
 }
 
 // LoadInput wraps a Load or Layout function that takes its query parameters as a second parameter:
 // the returned function decodes the query string into a Q (see decodePageQuery, a value that is not valid
-// answers 400 and the Load does not run), runs the Validate method of Q when it has one, and runs load
-// once per request, in the same table as the Loads that go through Use. The key is the code pointer of
-// load itself, so two Loads never share one through the wrapper, which is a closure of this one
-// function. The generated app.go makes the wrapper for every such function when the program starts.
-func LoadInput[T, Q any](load func(*Ctx, Q) (T, error)) func(*Ctx) (any, error) {
-	key := reflect.ValueOf(load).Pointer()
+// answers 400 and the Load does not run), runs validate on it, and runs load once per request, in
+// the same table as the Loads that go through Use. key is the code pointer of the function the app
+// wrote, so two Loads never share one through the wrapper. validate runs the Validate method of the
+// query struct: server.LoadInput gives it, since the method takes a *tifa.Ctx, a type this package
+// cannot name.
+func LoadInput[T, Q any](key uintptr, load func(*Ctx, Q) (T, error), validate func(*Ctx, any) error) func(*Ctx) (any, error) {
 	return func(c *Ctx) (any, error) {
 		return useKeyed(c, key, func(c *Ctx) (T, error) {
 			var q Q
@@ -46,26 +43,13 @@ func LoadInput[T, Q any](load func(*Ctx, Q) (T, error)) func(*Ctx) (any, error) 
 				var zero T
 				return zero, err
 			}
-			if err := validateQuery(c, &q); err != nil {
+			if err := validate(c, &q); err != nil {
 				var zero T
 				return zero, err
 			}
 			return load(c, q)
 		})
 	}
-}
-
-// validateQuery runs the Validate method of the query struct v points to, Validate() error or
-// Validate(c *tifa.Ctx) error as for the input of a handler, and returns its error, which is the
-// error of the Load. A query struct without one is valid once it decodes.
-func validateQuery(c *Ctx, v any) error {
-	switch v := v.(type) {
-	case interface{ Validate(*Ctx) error }:
-		return v.Validate(c)
-	case interface{ Validate() error }:
-		return v.Validate()
-	}
-	return nil
 }
 
 // useKeyed is Use for the Load that key names.

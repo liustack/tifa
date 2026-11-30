@@ -38,17 +38,17 @@ func SetSessionStore(s SessionStore) { core.SetSessionStore(s) }
 // A page with Cache in its route.go is served anonymously: its GET and HEAD requests have no
 // session and SetSession returns an error there. Put sign-in and OAuth callbacks on routes
 // without Cache.
-func SetSession[S any](c *Ctx, s *S) error { return core.SetSession(c, s) }
+func SetSession[S any](c *Ctx, s *S) error { return core.SetSession(c.core(), s) }
 
 // Session returns the session of the request, nil when nobody is signed in. The server reads it
 // before OnRequest runs, so every hook, Load and method handler can call it, and the Loads that run
 // at once share the one value: treat it as read-only. The record is decoded into S on the first call.
 // A record that does not fit S is deleted and its cookie dropped, and the request is signed out.
 // On a page with Cache in its route.go, GET and HEAD requests are anonymous and Session is nil.
-func Session[S any](c *Ctx) *S { return core.Session[S](c) }
+func Session[S any](c *Ctx) *S { return core.Session[S](c.core()) }
 
 // ClearSession signs the request out: it deletes the record, drops the cookie, and Session returns nil
 // from now on. It does nothing when the request has no session. When the record cannot be deleted
 // the cookie is still dropped, and the error says the record stays valid until it expires.
 // Where it may be called is the same as for SetSession.
-func ClearSession(c *Ctx) error { return core.ClearSession(c) }
+func ClearSession(c *Ctx) error { return core.ClearSession(c.core()) }

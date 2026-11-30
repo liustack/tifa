@@ -223,7 +223,7 @@ func containsCtxSeen(t types.Type, seen map[types.Type]bool) bool {
 	seen[t] = true
 	switch t := types.Unalias(t).(type) {
 	case *types.Named:
-		if obj := t.Obj(); obj.Pkg() != nil && obj.Pkg().Path() == corePath && obj.Name() == "Ctx" {
+		if obj := t.Obj(); obj.Pkg() != nil && obj.Pkg().Path() == tifaPath && obj.Name() == "Ctx" {
 			return true
 		}
 		return containsCtxSeen(t.Underlying(), seen)
@@ -255,7 +255,7 @@ func containsCtxSeen(t types.Type, seen map[types.Type]bool) bool {
 
 func isCtxNamed(n *types.Named) bool {
 	obj := n.Obj()
-	return obj.Pkg() != nil && obj.Pkg().Path() == corePath && obj.Name() == "Ctx"
+	return obj.Pkg() != nil && obj.Pkg().Path() == tifaPath && obj.Name() == "Ctx"
 }
 
 // shortType writes a type with package names instead of import paths.

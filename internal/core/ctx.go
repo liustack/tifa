@@ -16,7 +16,9 @@ import (
 	"time"
 )
 
-// Ctx wraps one request and its response.
+// Ctx wraps one request and its response. tifa.Ctx is a defined type with this struct as its
+// underlying type, so the two convert into each other for free. Its exported methods are
+// documented on tifa.Ctx, which forwards to them.
 type Ctx struct {
 	w       http.ResponseWriter
 	r       *http.Request
@@ -64,9 +66,6 @@ func New(w http.ResponseWriter, r *http.Request, pattern string, bodyLimit int64
 
 func (c *Ctx) Context() context.Context { return c.r.Context() }
 
-// WithContext returns a shallow copy of c whose request carries ctx, as http.Request.WithContext does.
-// c is not changed. Both share the response and the state of the request: Loads run once for either,
-// and the multipart files of the copy are removed when the request ends.
 func (c *Ctx) WithContext(ctx context.Context) *Ctx {
 	d := *c
 	// Copying the request reads its Body, which SetBodyLimit sets under the lock. Copying and
@@ -92,8 +91,6 @@ func Finish(c *Ctx) error {
 	return errors.Join(errs...)
 }
 
-// Param returns the value of the path parameter name. In a Layout function it is "" for a
-// parameter of a folder below the Layout, as in the copy Request returns there.
 func (c *Ctx) Param(name string) string {
 	if c.run != nil && c.run.view != nil && slices.Contains(c.run.view.Hide, name) {
 		return ""
@@ -101,33 +98,20 @@ func (c *Ctx) Param(name string) string {
 	return c.r.PathValue(name)
 }
 
-// Query returns the first value of the query parameter name, from the request Request returns: in
-// a Load or Layout function, only the query parameters it declared are there.
 func (c *Ctx) Query(name string) string { return c.Request().URL.Query().Get(name) }
 
 func (c *Ctx) Header(name string) string { return c.r.Header.Get(name) }
 
-// QueryValues returns every value of the query parameter name, in order, and nil when there is
-// none. Query returns only the first.
 func (c *Ctx) QueryValues(name string) []string { return c.Request().URL.Query()[name] }
 
 func (c *Ctx) Cookie(name string) (*http.Cookie, error) { return c.r.Cookie(name) }
 
-// Pattern is the matched route pattern, empty when the URL matched no route.
 func (c *Ctx) Pattern() string { return c.pattern }
 
-// Path is the path of the page as the visitor sees it in the address bar: escaped the way the
-// browser writes it, with the language prefix and without the query. The page load and the data
-// request of a client navigation give the same path, and a handler gets its own path.
 func (c *Ctx) Path() string { return c.r.URL.EscapedPath() }
 
-// IsDataRequest reports whether this is a client navigation asking for route data.
 func (c *Ctx) IsDataRequest() bool { return DataOf(c.r) != nil }
 
-// SetBodyLimit changes the request body limit. Call it before anything reads the body, on the goroutine
-// that handles the request, usually in OnRequest. Once reading has started it returns an error and the
-// limit stays as it was. The body stays an http.MaxBytesReader, so ParseForm honours the limit instead
-// of its own 10 MiB cap.
 func (c *Ctx) SetBodyLimit(n int64) error {
 	if c.req.body == nil {
 		return nil
@@ -148,13 +132,6 @@ func (c *Ctx) SetBodyLimit(n int64) error {
 	return nil
 }
 
-// SetReadTimeout gives the body of this request d to arrive, in place of server.read_timeout, and
-// the answer server.write_timeout after that. Call it before anything reads the body, on the
-// goroutine that handles the request, usually in OnRequest. Once reading has started it returns an error and the deadline stays as it
-// was. It also returns an error when d is not over 0 or when the response cannot reach the
-// connection, such as behind a middleware of SetHTTPHandler that does not unwrap it. A request
-// with no body, such as a GET, keeps its deadlines and the call does nothing. A Ctx a test made
-// with tifatest.NewCtx has no connection, and the call does nothing either.
 func (c *Ctx) SetReadTimeout(d time.Duration) error {
 	if d <= 0 {
 		return fmt.Errorf("tifa: SetReadTimeout needs a duration over 0, got %v", d)
@@ -247,10 +224,6 @@ func (c *Ctx) checkWrite() error {
 	return nil
 }
 
-// Request returns the request. In a Load or Layout function, and the functions it calls, it is a
-// copy made on the first call of the run, which holds what the function may depend on: the query
-// parameters it declared, the path parameters of its own folder for a Layout, and no body. Each
-// run has its own copy, so a function that changes it changes nothing of another.
 func (c *Ctx) Request() *http.Request {
 	if c.run == nil {
 		return c.r
@@ -308,9 +281,6 @@ func (b *watchedBody) Read(p []byte) (int, error) {
 	return b.ReadCloser.Read(p)
 }
 
-// Language returns the language of the route the request is for: the language in the URL, the
-// default language when the URL has none, and so for a route outside every area of a site with
-// languages. It is empty on a site without languages.
 func (c *Ctx) Language() string { return c.req.language }
 
 // SetLanguage sets what Language returns. The server sets it before the request reaches OnRequest.
@@ -324,11 +294,6 @@ type Alternate struct {
 	Path     string
 }
 
-// SetAlternates replaces the versions of the page in other languages. Without it a page exists in
-// every language of its area, at the same path under another prefix. Call it in a Load of a page
-// where that is wrong: a content entry whose slug differs in another language, or that is missing
-// in one. Include the page itself. The last call wins, and an empty list says the page has one
-// version.
 func (c *Ctx) SetAlternates(list []Alternate) {
 	c.req.mu.Lock()
 	c.req.alternates, c.req.altSet = slices.Clone(list), true
