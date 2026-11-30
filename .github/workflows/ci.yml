@@ -40,6 +40,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache: true
+      - uses: ./.github/actions/go-annotations
 
       # The bundle tests, the router test and the dev test run Vite on Node, and show skip without
       # the packages of these folders.
@@ -91,6 +92,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache: true
+      - uses: ./.github/actions/go-annotations
       - name: Test with the race detector
         run: go test -race -count=1 ./internal/core ./server
 
@@ -108,6 +110,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache: true
+      - uses: ./.github/actions/go-annotations
       - uses: pnpm/action-setup@v6
         with:
           version: 10.33.0
@@ -185,6 +188,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache: true
+      - uses: ./.github/actions/go-annotations
       - uses: pnpm/action-setup@v6
         with:
           version: 10.33.0

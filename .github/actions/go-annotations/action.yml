@@ -1,0 +1,16 @@
+# actions/setup-go registers a problem matcher for Go output, `^\s*(.+\.go):(?:(\d+):(\d+):)? (.*)`.
+# Its file group is greedy and its line and column are optional, so any line of a test log whose
+# text has ".go: " in it matches with the whole text up to there as the "file": the line
+# `dev_test.go:111: content.go: [static analysis ...], ready in 2.9s` became a red annotation on a
+# job that passed. This swaps it for one that wants `file.go:line:column: message`, which is how
+# the compiler and go vet report (and so what a build that fails still annotates), and which a
+# t.Log line, `file_test.go:line: message`, never has. Use it after actions/setup-go.
+name: Go annotations
+description: "Replaces the problem matcher of actions/setup-go with one that annotates only file:line:column messages."
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        echo "::remove-matcher owner=go::"
+        echo "::add-matcher::.github/go-problem-matcher.json"
