@@ -2,7 +2,7 @@
 summary: '服务端渲染有什么、缺什么：beastjs 的 API、Node 模块、Intl、Temporal、水合'
 audience: app
 order: 12
-translatedFrom: 1ec2bd587f7d
+translatedFrom: 24b10633797a
 read_when:
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
   - '某个组件在浏览器画出来之前什么都不显示（比如图表或地图），想知道要不要在服务端渲染它'

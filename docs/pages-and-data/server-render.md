@@ -7,7 +7,7 @@ read_when:
   - A component shows nothing until the browser draws it, such as a chart or a map, and you wonder whether to render it on the server
   - Formatting numbers or dates in a page, or `tifa dev` warns about an Intl call
   - Using Temporal, or a hydration mismatch shows in a date or a time
-  - `tifa dev` warns about a read of the time or a random number while the server renders
+  - 'A `tifa dev` warning says the server render read the time or a random number'
   - A package breaks on the server with a message about a Node module, a top-level await or strict mode
   - Keeping state at the top level of a module, or a store or cache that sees another visitor's data
 ---
