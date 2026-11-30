@@ -161,6 +161,7 @@ Writes from other sites are refused before any of this runs (see [Cross-site wri
 - `Session` or `ClearSession` is called and nothing calls `SetSession`
 - the type is not a struct, or cannot be read back from JSON
 - `Load` or `Layout`, or a function they pass the Ctx to, calls `SetSession` or `ClearSession`
+- a `Layout` function turns visitors away by their session while a `Load` below it does not check: see [Checking access](layouts.md#checking-access)
 - a page or API route path starts with `/__tifa/`, or `public/__tifa/` holds a file (`/__tifa/session` is the path of the session answer)
 
 The session type may have a method `Exposed() M` (a pointer receiver works too). It returns the part of the session that may go to the browser. It is written into the page HTML and kept in the browser's `localStorage`, so every field in it must be fine to stay on the visitor's device for a long time. Put no credentials and no secrets in it, and always check access with the server-side session. `M` follows the rules of a `Load` result, and the build writes its TypeScript type, which `tifa/client` exports as `SessionData`:
