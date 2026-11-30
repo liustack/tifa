@@ -155,3 +155,67 @@ func TestDevRunnerModuleThatComesBack(t *testing.T) {
 	step(map[string]string{"app/page/label.ts": "import { value } from './value'\nexport const label = () => 'label ' + value\n"},
 		"app/page/label.ts", "<p>label two</p>")
 }
+
+// A package that a package manager replaces with another version while tifa dev runs, as pnpm add
+// pkg@version does, is the new version in the next render: the dependency optimizer of the ssr
+// environment, which keeps what it optimized from node_modules, runs again.
+func TestDevRunnerTakesAnUpgradedPackage(t *testing.T) {
+	root := runnerApp(t)
+	// node_modules of its own, with the packages of the tests and one more, which the test upgrades.
+	shared, err := os.Readlink(filepath.Join(root, "node_modules"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() == ".vite" {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Join(root, "node_modules"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(shared, e.Name()), filepath.Join(root, "node_modules", e.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	version := func(v string) {
+		t.Helper()
+		writeTree(t, root, map[string]string{
+			"package.json": `{"name": "app", "private": true, "type": "module", "dependencies": {"tifa-test-version": "` + v + `"}}` + "\n",
+			"node_modules/tifa-test-version/package.json": `{"name": "tifa-test-version", "version": "` + v + `", "type": "module", "main": "index.js"}` + "\n",
+			"node_modules/tifa-test-version/index.js":     "export const version = '" + v + "'\n",
+		})
+	}
+	version("1.0.0")
+	writeTree(t, root, map[string]string{
+		"app/page/value.ts": "export { version as value } from 'tifa-test-version'\n",
+	})
+	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	runner, update := runnerBuild(t, d, root)
+	pool, err := ssr.NewDevPool(runner, update, config.Default().SSR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if got, want := render(t, pool), "<p>label 1.0.0</p>"; !strings.HasPrefix(got, want) {
+		t.Fatalf("first render gives %q, want %q", got, want)
+	}
+	version("2.0.0")
+	_, update = runnerBuild(t, d, root, "package.json")
+	if err := pool.Update(update); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := render(t, pool), "<p>label 2.0.0</p>"; !strings.HasPrefix(got, want) {
+		t.Fatalf("render after the upgrade gives %q, want %q", got, want)
+	}
+}
