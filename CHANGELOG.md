@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- `tifa dev` restarts the app about 0.1 s faster after a change of Go code in the default render mode: a VM that loads takes the modules in one request to Vite's dev server, from the answers it kept, in place of 400 requests with the source maps of all modules. On the example shop a change inside a Go function now shows in the next HTML in 1.6 s where it took 1.7 s. The source map of a module is asked for when an error names a place in it. Pages render the same.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added
