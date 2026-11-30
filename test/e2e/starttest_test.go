@@ -155,3 +155,39 @@ func TestStartPagesSeesTheFilesOfTheStylesheets(t *testing.T) {
 		}
 	}
 }
+
+// tifatest.StartPages renders with the front end tifa dev keeps in .tifa/dist while it runs, in
+// either mode of its server render. With the module runner, which writes no SSR bundle, the pages
+// render through the running tifa dev, and once it stopped the test says what to do.
+func TestDevKeepsStartPagesWorking(t *testing.T) {
+	skipUnlessEnabled(t)
+	dir := devApp(t)
+	write(t, filepath.Join(dir, "app", "request_test.go"), pagesRequestTest)
+	d := startDev(t, dir)
+	d.waitLog(t, 0, ready)
+	d.waitStatus(t, func(st devStatus) bool { return st.Version != "" && st.Error == "" })
+	goTest := func() (string, error) {
+		cmd := exec.Command("go", "test", "-count=1", "./app/")
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := goTest(); err != nil {
+		t.Fatalf("go test while tifa dev runs: %v\n%s", err, out)
+	}
+	if os.Getenv("TIFA_DEV_SSR") != "runner" {
+		return
+	}
+	release, err := interruptDev(d.cmd.Process)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := <-d.exited; err != nil {
+		t.Fatalf("tifa dev exited with %v\n%s", err, d.log)
+	}
+	out, err := goTest()
+	if err == nil || !strings.Contains(out, "keep tifa dev running") || !strings.Contains(out, "run tifa build") {
+		t.Fatalf("go test after tifa dev stopped: %v\n%s", err, out)
+	}
+}

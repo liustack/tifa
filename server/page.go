@@ -275,19 +275,10 @@ func (s *server) openFront(dist fs.FS, cfg config.SSR) error {
 // and brings its modules up to date (ssr.Pool.Update): an error of the code a module runs as it
 // is imported fails here.
 func (s *server) openDevFront(dist fs.FS, cfg config.SSR) (bool, error) {
-	data, err := fs.ReadFile(dist, "build.json")
-	if err != nil {
-		return false, fmt.Errorf("tifa: read the build: %w", err)
+	runner, update, ok, err := devFront(dist)
+	if !ok || err != nil {
+		return ok, err
 	}
-	var b frontBuild
-	if err := json.Unmarshal(data, &b); err != nil {
-		return false, fmt.Errorf("tifa: build.json: %w", err)
-	}
-	if b.Dev == nil {
-		return false, nil
-	}
-	runner := ssr.DevRunner{Addr: b.Dev.Runner.Addr, Token: b.Dev.Runner.Token}
-	update := ssr.DevUpdate{Epoch: b.Dev.Epoch, Generation: b.Dev.Generation, Changed: b.Dev.Changed, Assets: b.Head}
 	if old := s.front.Load(); old != nil && old.pool != nil && !old.shared {
 		if current, ok := old.pool.Runner(); ok && current == runner {
 			if err := old.pool.Update(update); err != nil {
@@ -311,6 +302,26 @@ func (s *server) openDevFront(dist fs.FS, cfg config.SSR) (bool, error) {
 	}
 	f.pool, f.timeout = pool, cfg.Timeout
 	return true, s.swapFront(f)
+}
+
+// devFront reads where the dev VMs of the front end in dist import the server modules from and
+// the update they bring them to, and reports false for a build.json without its dev field: tifa
+// dev with the module runner writes the field, and no SSR bundle.
+func devFront(dist fs.FS) (ssr.DevRunner, ssr.DevUpdate, bool, error) {
+	data, err := fs.ReadFile(dist, "build.json")
+	if err != nil {
+		return ssr.DevRunner{}, ssr.DevUpdate{}, false, fmt.Errorf("tifa: read the build: %w", err)
+	}
+	var b frontBuild
+	if err := json.Unmarshal(data, &b); err != nil {
+		return ssr.DevRunner{}, ssr.DevUpdate{}, false, fmt.Errorf("tifa: build.json: %w", err)
+	}
+	if b.Dev == nil {
+		return ssr.DevRunner{}, ssr.DevUpdate{}, false, nil
+	}
+	runner := ssr.DevRunner{Addr: b.Dev.Runner.Addr, Token: b.Dev.Runner.Token}
+	update := ssr.DevUpdate{Epoch: b.Dev.Epoch, Generation: b.Dev.Generation, Changed: b.Dev.Changed, Assets: b.Head}
+	return runner, update, true, nil
 }
 
 // sourceHash is the hash of an SSR bundle and its source map, which a pool runs.
