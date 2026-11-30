@@ -919,6 +919,16 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Instead.** [Testing apps](../pages-and-data/testing-apps.md#testing-a-function) shows the `errors.As` form.
 
+### Public types as aliases of internal ones
+
+**Turned down (2026-11-30).** `tifa.Ctx`, `Error`, `Fields`, `RedirectError`, `Alternate`, `Sitemap`, `SitemapPage`, `SessionStore`, `ServerStats`, `SSRStats` and `MemoStats` as aliases of the types of `internal/core`, such as `type Ctx = core.Ctx`. They were aliases from the start.
+
+**Why not.** `go doc` and pkg.go.dev show an alias of a type of another package as one line, with none of its fields or methods: `go doc tifa.Ctx.Text` said there was no such method, and pkg.go.dev listed no methods of `Ctx`. An agent or a reader without an editor could not find what `c *tifa.Ctx` does, and the link pkg.go.dev gives leads to a package an app cannot import, next to functions only the server may call. Go turned down showing them: the proposal [golang/go#44905](https://github.com/golang/go/issues/44905) was declined in 2021, with the advice to document everything in the package that has the alias. The Go team meets the same limit in `encoding/json/jsontext` ([golang/go#73435](https://github.com/golang/go/issues/73435), [CL 771860](https://go-review.googlesource.com/c/go/+/771860)) and has no fix yet. Gin, Echo, chi and Fiber define their context in the public package.
+
+**Instead.** `tifa.Ctx` is `type Ctx core.Ctx`, a type of its own with the struct of `core.Ctx` under it: the two pointers convert into each other for free, so the server and `internal/core` keep their access to its fields, and each method of `tifa.Ctx` is a one line call of the method of core that the compiler inlines. The other types are defined in package `tifa`. `internal/core` returns its `ClientError` for a mistake of the client, and each function that hands one to an app turns it into a `tifa.Error` with `core.Public`. Tests fail when an exported type of `tifa`, `content` or `tifatest` is an alias of an internal type again, when `go doc` would not list a method of `Ctx` or a method has no comment, and when a new exported function of `internal/core` may return a `ClientError`.
+
+**Reopen when** `go doc` and pkg.go.dev show the fields and methods of an alias of a type of another package.
+
 ## Configuration
 
 ### Variants of .env and names for environments
