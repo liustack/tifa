@@ -38,7 +38,7 @@ serve() {
 	pid=$!
 	local code=000
 	for _ in $(seq 1 60); do
-		code=$(curl -s -o "$work/page.html" -w '%{http_code}' "http://127.0.0.1:$port$path" || true)
+		code=$(curl -s --max-time 10 -o "$work/page.html" -w '%{http_code}' "http://127.0.0.1:$port$path" || true)
 		[ "$code" = 200 ] && break
 		sleep 1
 	done

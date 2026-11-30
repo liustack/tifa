@@ -212,6 +212,8 @@ jobs:
       - name: Test the build path
         run: go test -count=1 -timeout 10m -run 'FileTypes|Executable|TargetSystem|Output' ./server/ ./cmd/tifa/
       - name: Build a new app and the shop, and ask the programs for a page
+        # It takes 1 to 2 minutes. A hang once used the whole 30 minutes of the job and its log was lost.
+        timeout-minutes: 10
         run: scripts/smoke-build.sh
       # The app of tifa dev, its stop and its job object, the lock, the stop request and the
       # commands of --background.
