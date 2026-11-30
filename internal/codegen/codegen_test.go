@@ -163,6 +163,23 @@ func TestDevMainCallsDevMain(t *testing.T) {
 	}
 }
 
+// tifa dev always starts its program with --dist, so its main embeds nothing: every go build
+// would otherwise hash and copy all of .tifa/dist into the program. The main of tifa build embeds it.
+func TestDevMainDoesNotEmbedDist(t *testing.T) {
+	dev := string(generate(t, "shop", true)["main.go"])
+	for _, s := range []string{"go:embed", "embed", "app.Dist"} {
+		if strings.Contains(dev, s) {
+			t.Errorf("dev main.go has %q:\n%s", s, dev)
+		}
+	}
+	prod := string(generate(t, "shop", false)["main.go"])
+	for _, s := range []string{"//go:embed all:dist", "app.Dist = dist"} {
+		if !strings.Contains(prod, s) {
+			t.Errorf("production main.go lacks %q:\n%s", s, prod)
+		}
+	}
+}
+
 func TestPageWithoutDefaultExportFails(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "app/page/page.tsx"), "export function Page() { return null }\n")

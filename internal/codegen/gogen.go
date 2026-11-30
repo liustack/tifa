@@ -38,15 +38,23 @@ func generateGo(m *analyze.Manifest, settings map[string]string, dev bool) (map[
 	// time/tzdata lets time.LoadLocation in the app's Go code find every time zone where the
 	// system has no zoneinfo, as in a scratch container. Intl and Temporal in the VMs use beastjs's
 	// own zone data.
-	main.WriteString(header + "package main\n\nimport (\n\"embed\"\n_ \"time/tzdata\"\n\n")
+	// tifa dev starts the program with --dist, so its main embeds nothing: with the embed, every go
+	// build would hash all of .tifa/dist and the linker would copy it into a program that never
+	// reads it.
+	imports := "\"embed\"\n_ \"time/tzdata\"\n\n"
+	if dev {
+		imports = "_ \"time/tzdata\"\n\n"
+	}
+	main.WriteString(header + "package main\n\nimport (\n" + imports)
 	main.WriteString("\"github.com/liustack/tifa/server\"\n\n")
 	fmt.Fprintf(&main, "%q\n)\n\n", m.Module+"/"+Dir+"/"+AppPackage)
-	main.WriteString("// dist holds what tifa build bundles: build.json, the SSR bundle, the browser assets and\n// the public files.\n//\n//go:embed all:dist\nvar dist embed.FS\n\n")
-	entry := "Main"
+	entry, setDist := "Main", "app.Dist = dist\n"
 	if dev {
-		entry = "DevMain"
+		entry, setDist = "DevMain", ""
+	} else {
+		main.WriteString("// dist holds what tifa build bundles: build.json, the SSR bundle, the browser assets and\n// the public files.\n//\n//go:embed all:dist\nvar dist embed.FS\n\n")
 	}
-	fmt.Fprintf(&main, "func main() {\napp := tifaapp.App\napp.Dist = dist\nserver.%s(app)\n}\n", entry)
+	fmt.Fprintf(&main, "func main() {\napp := tifaapp.App\n%sserver.%s(app)\n}\n", setDist, entry)
 	mainGo, err := gofmt("main.go", main.String())
 	if err != nil {
 		return nil, err
