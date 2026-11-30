@@ -2,7 +2,7 @@
 summary: 'Tifa 应用里的会话怎样工作：cookie、内存存储、Redis 或 SQL 存储、`tifa.SetSessionStore`'
 audience: app
 order: 10
-translatedFrom: ba913db93ca5
+translatedFrom: 8c26d5fad9f1
 read_when:
   - '让用户登录和登出，或者读取谁已登录'
   - '把会话放在 Redis、SQL 或文件里，而不是进程的内存里，或者为 tifa.SetSessionStore 写一个存储'
@@ -191,7 +191,7 @@ function Header() {
 ```
 
 - `useSession()` 返回 `{ signedIn, data, ready }`。`data` 是 `Exposed` 方法返回的内容（它的类型是 `SessionData`），当类型没有 `Exposed` 或没人登录时是 `undefined`。在从不调用 `tifa.SetSession` 的应用里调用它，是类型错误，并且会抛出异常。
-- `SignedIn` 和 `SignedOut` 只对已登录或未登录的人显示它们的子元素。每个都只接受恰好一个元素作为子元素，自己不渲染任何元素。子元素必须把它的 props 传给它的 DOM 元素，`<a>`、`<div>` 和展开 `...props` 的组件都是这样。在开发环境里，不这样做的子元素会在挂载时以一条消息失败。Tifa 放在 head 开头的一段样式，会从首次绘制起就隐藏不对的那个，所以你不用写任何 CSS。
+- `SignedIn` 和 `SignedOut` 只对已登录或未登录的人显示它们的子元素。每个都只接受恰好一个元素作为子元素，自己不渲染任何元素。要显示多个东西时，用一个元素包起来，比如 `<div>`（或 `<span>`，布局不能变时用设了 `display: contents` 的 `<div>`）。子元素必须把它的 props 传给它的 DOM 元素，`<a>`、`<div>` 和展开 `...props` 的组件都是这样。在开发环境里，不这样做的子元素会在挂载时以一条消息失败。Tifa 放在 head 开头的一段样式，会从首次绘制起就隐藏不对的那个，所以你不用写任何 CSS。
 - 当浏览器知道要显示哪种状态时，`ready` 是 `true`。对于为访问者渲染的页面，它从第一次渲染起就是 `true`。不带会话的页面见下文。
 - 这份副本只决定显示什么，绝不决定某人能做什么。访问权限要在 Go 里检查。
 

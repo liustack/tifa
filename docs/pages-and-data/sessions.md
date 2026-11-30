@@ -190,7 +190,7 @@ function Header() {
 ```
 
 - `useSession()` returns `{ signedIn, data, ready }`. `data` is what the `Exposed` method returned (its type is `SessionData`), and `undefined` when the type has no `Exposed` or nobody is signed in. Calling it in an app that never calls `tifa.SetSession` is a type error, and throws.
-- `SignedIn` and `SignedOut` show their child only to someone signed in or signed out. Each takes exactly one element as its child and renders no element of its own. The child must pass its props on to its DOM element, as `<a>`, `<div>` and components that spread `...props` do. In development a child that does not fails with a message when it mounts. A style Tifa puts at the start of the head hides the wrong one from the first paint, so you write no CSS.
+- `SignedIn` and `SignedOut` show their child only to someone signed in or signed out. Each takes exactly one element as its child and renders no element of its own. To show several things, wrap them in one element such as a `<div>` (or a `<span>`, or a `<div>` with `display: contents` when the layout must not change). The child must pass its props on to its DOM element, as `<a>`, `<div>` and components that spread `...props` do. In development a child that does not fails with a message when it mounts. A style Tifa puts at the start of the head hides the wrong one from the first paint, so you write no CSS.
 - `ready` is `true` once the browser knows which state it shows. For a page rendered for the visitor it is `true` from the first render. See below for the pages that come without a session.
 - The copy decides what to show, never what someone may do. Check access in Go.
 

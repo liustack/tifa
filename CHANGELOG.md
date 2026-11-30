@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `<SignedIn>` and `<SignedOut>` with more than one child, or with text, now fail with a message that names the component and says to wrap the children in one element such as a `<div>`, where React's own `React.Children.only` message said nothing of what to do.
+
 ## [0.9.0] - 2026-11-30
 
 ### Changed

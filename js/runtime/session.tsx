@@ -213,8 +213,13 @@ type Marked = { ref?: Ref<unknown>; 'data-session'?: string }
 // the start of the head hides the wrong one from the first paint, before any script of the page
 // has run. The components add no node of their own. The attribute is private to tifa.
 function mark(name: string, value: 'in' | 'out', children: ReactElement): ReactElement {
-  const child: unknown = Children.only(children)
-  if (!isValidElement<Marked>(child)) throw new Error(`${name} needs one React element as its child`)
+  // React's own Children.only message does not say what to do, so the check is made here.
+  const child: unknown = children
+  if (!isValidElement<Marked>(child)) {
+    throw new Error(
+      `${name} takes one element as its child, and it got ${Children.count(children) === 0 ? 'none' : 'several children or text'}: wrap them in one element such as a <div> (or a <span>, or a <div> with display: contents when the layout must not change)`,
+    )
+  }
   if (child.props['data-session'] !== undefined) {
     throw new Error(`${name} sets data-session on its child itself: remove data-session from the child`)
   }
