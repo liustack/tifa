@@ -40,6 +40,11 @@ type renderMemo struct {
 	probation *list.List // of *cached, most recently used first
 	protected *list.List // of *cached, most recently used first
 	pages     map[string]*list.Element
+	// urls holds, by the URL the render saw, the entry of the last render of it that the memo keeps,
+	// for SamePage (see landLocked). An entry leaves it as it leaves the memo, so it never holds more
+	// URLs than the memo holds pages.
+	// It holds the entry and not its list element, which a hit can replace.
+	urls map[string]*cached
 	// flights holds the renders of pages not in the cache yet, by key.
 	flights map[string]*flight
 	// failed holds the results of renders that landed with keepBrief, by key, for failMemory.
@@ -49,12 +54,12 @@ type renderMemo struct {
 	failures *list.List // of *failure
 	failUsed int64
 	now      func() time.Time
-	// entries counts the pages kept and evictions the pages dropped to make room, under mu. hits,
-	// misses and shared count what fetch found. Every request counts, so these are atomic, and Stats
-	// reads them without the lock.
-	entries              int
-	evictions            uint64
-	hits, misses, shared atomic.Uint64
+	// entries counts the pages kept and evictions the pages dropped to make room, under mu.
+	entries   int
+	evictions uint64
+	// routes holds the counts of each route by its pattern (route). A route enters on its first
+	// request and stays, so a request reads it without a lock.
+	routes sync.Map // of string to *routeCounts
 	// Hooks of the tests, nil otherwise: fetching runs as fetch starts, landing between storing
 	// a render and ending its flight.
 	fetching, landing func()
@@ -73,6 +78,7 @@ type flight struct {
 
 type cached struct {
 	key  string
+	url  string // the URL the render saw, "" for a page urls does not hold
 	page cachedPage
 	prot bool // in the protected list
 }
@@ -96,6 +102,9 @@ type cachedPage struct {
 	// redirect is set for a render that the router ended with a redirect: the page is that
 	// redirect and has no HTML.
 	redirect *ssr.RedirectError
+	// shown is the hash of what the page shows (shownHash), for SamePage, 0 for a page of no URL:
+	// a redirect or a file of the site.
+	shown uint64
 }
 
 // contentType is the Content-Type the page goes out with.
@@ -126,18 +135,52 @@ func (p cachedPage) meta() int64 {
 	return n
 }
 
+// routeCounts counts what fetch found for the pages of one route: every request counts, so the
+// counts are atomic, and stats reads them without the lock. The counts of the whole memo are their
+// sums, so a request adds to one count only.
+type routeCounts struct {
+	hits, misses, shared atomic.Uint64
+	// samePage counts the misses whose page came out the same as the last one of its URL, see
+	// landLocked.
+	samePage atomic.Uint64
+}
+
+// route returns the counts of the route with pattern, the Ctx.Pattern of the request, "" for a URL
+// that matches no page. Patterns are those the app registered and the names of the site files, so
+// the routes are few.
+func (c *renderMemo) route(pattern string) *routeCounts {
+	if r, ok := c.routes.Load(pattern); ok {
+		return r.(*routeCounts)
+	}
+	r, _ := c.routes.LoadOrStore(pattern, &routeCounts{})
+	return r.(*routeCounts)
+}
+
 // stats returns what the cache holds and did, and the bytes it holds.
 func (c *renderMemo) stats() (render core.MemoStats, used int64) {
 	c.mu.Lock()
-	entries, evictions, used := c.entries, c.evictions, c.used
+	render.Entries, render.Evictions, used = c.entries, c.evictions, c.used
 	c.mu.Unlock()
-	return core.MemoStats{Entries: entries, Hits: c.hits.Load(), Misses: c.misses.Load(), Shared: c.shared.Load(), Evictions: evictions}, used
+	c.routes.Range(func(pattern, counts any) bool {
+		r := counts.(*routeCounts)
+		s := core.MemoRouteStats{Hits: r.hits.Load(), Misses: r.misses.Load(), Shared: r.shared.Load(), SamePage: r.samePage.Load()}
+		if render.Routes == nil {
+			render.Routes = map[string]core.MemoRouteStats{}
+		}
+		render.Routes[pattern.(string)] = s
+		render.Hits += s.Hits
+		render.Misses += s.Misses
+		render.Shared += s.Shared
+		render.SamePage += s.SamePage
+		return true
+	})
+	return render, used
 }
 
 func newRenderMemo(size int64) *renderMemo {
 	// The text config refuses a negative size, but a config built in Go can hold one: it is off, as 0 is.
 	size = max(size, 0)
-	return &renderMemo{size: size, protCap: size / 100 * protectedShare, probation: list.New(), protected: list.New(), pages: map[string]*list.Element{}, flights: map[string]*flight{},
+	return &renderMemo{size: size, protCap: size / 100 * protectedShare, probation: list.New(), protected: list.New(), pages: map[string]*list.Element{}, urls: map[string]*cached{}, flights: map[string]*flight{},
 		failed: map[string]*list.Element{}, failures: list.New(), now: time.Now}
 }
 
@@ -238,9 +281,35 @@ func (c *renderMemo) putLocked(key string, page cachedPage) {
 	}
 }
 
+// landLocked stores the page a render of url made under key, as putLocked does, and counts it as
+// SamePage for route when the page the memo keeps of the last render of url has another key, so
+// other input, and shows the same. A URL whose pages the memo dropped is seen for the first time.
+// A page without a shown hash, a redirect or a file of the site, is not compared and does not
+// become the last render of url.
+func (c *renderMemo) landLocked(key, url string, route *routeCounts, page cachedPage) {
+	if page.shown == 0 || url == "" {
+		c.putLocked(key, page)
+		return
+	}
+	if last, ok := c.urls[url]; ok {
+		if last.key != key && last.page.shown == page.shown {
+			route.samePage.Add(1)
+		}
+	}
+	c.putLocked(key, page)
+	if e, ok := c.pages[key]; ok {
+		v := e.Value.(*cached)
+		v.url = url
+		c.urls[url] = v
+	}
+}
+
 func (c *renderMemo) removeLocked(key string) {
 	if e, ok := c.pages[key]; ok {
 		v := e.Value.(*cached)
+		if v.url != "" && c.urls[v.url] == v {
+			delete(c.urls, v.url)
+		}
 		c.used -= v.page.size()
 		if v.prot {
 			c.protected.Remove(e)
@@ -276,7 +345,10 @@ type fetched struct {
 // *rememberedError.
 // A render that fails when no request waits any more goes to unheard, except one that stopped
 // because no request waits.
-func (c *renderMemo) fetch(ctx context.Context, key string, unheard func(error), render func(context.Context) (cachedPage, keep, error)) (fetched, error) {
+//
+// The request counts as a hit, a miss or a shared render of route. url is the URL the render sees,
+// whose last render the page is compared with as it enters the memo (landLocked), "" for none.
+func (c *renderMemo) fetch(ctx context.Context, key, url string, route *routeCounts, unheard func(error), render func(context.Context) (cachedPage, keep, error)) (fetched, error) {
 	if c.fetching != nil {
 		c.fetching()
 	}
@@ -285,7 +357,7 @@ func (c *renderMemo) fetch(ctx context.Context, key string, unheard func(error),
 		c.hitLocked(e)
 		page := e.Value.(*cached).page
 		c.mu.Unlock()
-		c.hits.Add(1)
+		route.hits.Add(1)
 		return fetched{page: page, how: "memo"}, nil
 	}
 	if e, ok := c.failed[key]; ok {
@@ -300,15 +372,15 @@ func (c *renderMemo) fetch(ctx context.Context, key string, unheard func(error),
 		c.forgetLocked(e)
 	}
 	how := "shared"
-	counter := &c.shared
+	counter := &route.shared
 	f := c.flights[key]
 	if f == nil {
-		how, counter = "vm", &c.misses
+		how, counter = "vm", &route.misses
 		f = &flight{done: make(chan struct{})}
 		var flightCtx context.Context
 		flightCtx, f.cancel = context.WithCancel(context.WithoutCancel(ctx))
 		c.flights[key] = f
-		go c.fly(flightCtx, key, f, unheard, render)
+		go c.fly(flightCtx, key, url, route, f, unheard, render)
 	}
 	f.waiters++
 	c.mu.Unlock()
@@ -331,7 +403,7 @@ func (c *renderMemo) fetch(ctx context.Context, key string, unheard func(error),
 }
 
 // fly runs the render of f and hands its result to the requests that wait for it.
-func (c *renderMemo) fly(ctx context.Context, key string, f *flight, unheard func(error), render func(context.Context) (cachedPage, keep, error)) {
+func (c *renderMemo) fly(ctx context.Context, key, url string, route *routeCounts, f *flight, unheard func(error), render func(context.Context) (cachedPage, keep, error)) {
 	returned := false
 	defer func() {
 		if !returned {
@@ -349,7 +421,7 @@ func (c *renderMemo) fly(ctx context.Context, key string, f *flight, unheard fun
 		case f.keep == keepBrief:
 			c.rememberLocked(key, f.page, f.err)
 		case f.err == nil && f.keep == keepPage:
-			c.putLocked(key, f.page)
+			c.landLocked(key, url, route, f.page)
 		case f.err == nil:
 			// A result that cannot be kept replaces the page it came instead of: it must not
 			// come back as the old one.

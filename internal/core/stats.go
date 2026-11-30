@@ -44,6 +44,21 @@ type MemoStats struct {
 	// request was making at the time. Evictions are the entries dropped to make room for another,
 	// those hit only once first.
 	Hits, Misses, Shared, Evictions uint64
+	// SamePage counts the misses whose page came out showing the same as the last render of the same
+	// URL that the memo still keeps, from other data: the data changed and what the page shows did
+	// not. Only a page the memo keeps counts. What a page shows is its HTML before the scripts that
+	// carry its data to the browser (see shownHash in package server).
+	SamePage uint64
+	// Routes holds the counts of each route, by its pattern (Ctx.Pattern), with "" for the URLs that
+	// match no page. The files of the site count under their name, the parts of the sitemap under
+	// /sitemap.xml and the Markdown of a page under its pattern with .md. Hits, Misses, Shared and
+	// SamePage are their sums. Nil until a request went through the memo.
+	Routes map[string]MemoRouteStats
+}
+
+// MemoRouteStats counts what the render memo did for the pages of one route, see MemoStats.
+type MemoRouteStats struct {
+	Hits, Misses, Shared, SamePage uint64
 }
 
 // Server is a server that runs, as ReadStats sees it.
@@ -106,5 +121,19 @@ func ReadStats() Stats {
 }
 
 func (a MemoStats) add(b MemoStats) MemoStats {
-	return MemoStats{Entries: a.Entries + b.Entries, Hits: a.Hits + b.Hits, Misses: a.Misses + b.Misses, Shared: a.Shared + b.Shared, Evictions: a.Evictions + b.Evictions}
+	out := MemoStats{Entries: a.Entries + b.Entries, Hits: a.Hits + b.Hits, Misses: a.Misses + b.Misses, Shared: a.Shared + b.Shared,
+		Evictions: a.Evictions + b.Evictions, SamePage: a.SamePage + b.SamePage}
+	if len(a.Routes)+len(b.Routes) > 0 {
+		out.Routes = make(map[string]MemoRouteStats, max(len(a.Routes), len(b.Routes)))
+		for _, routes := range []map[string]MemoRouteStats{a.Routes, b.Routes} {
+			for route, r := range routes {
+				out.Routes[route] = out.Routes[route].add(r)
+			}
+		}
+	}
+	return out
+}
+
+func (a MemoRouteStats) add(b MemoRouteStats) MemoRouteStats {
+	return MemoRouteStats{Hits: a.Hits + b.Hits, Misses: a.Misses + b.Misses, Shared: a.Shared + b.Shared, SamePage: a.SamePage + b.SamePage}
 }

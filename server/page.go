@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"hash/maphash"
 	"html"
 	"io"
 	"io/fs"
@@ -1084,7 +1085,7 @@ func (s *server) renderCached(c *tifa.Ctx, f *front, in ssr.Input, key string, s
 	unheard := func(err error) {
 		core.Logger().ErrorContext(c.Context(), "tifa: a render failed and no request waits for it", "method", method, "path", path, "err", &renderError{err: err, f: f, in: in})
 	}
-	got, err := s.memo.fetch(c.Request().Context(), key, unheard, func(ctx context.Context) (cachedPage, keep, error) {
+	got, err := s.memo.fetch(c.Request().Context(), key, in.URL, s.memo.route(c.Pattern()), unheard, func(ctx context.Context) (cachedPage, keep, error) {
 		return s.renderOne(ctx, f, in, status == http.StatusOK, method, path)
 	})
 	if err != nil {
@@ -1132,7 +1133,41 @@ func (s *server) renderOne(ctx context.Context, f *front, in ssr.Input, memo boo
 	}
 	html, policy := rendered.HTML, s.renderedPolicy(f, in, rendered)
 	page, held := s.newPage(html, policy)
+	if held && memo {
+		page.shown = shownHash(html)
+	}
 	return page, keepIf(held && memo), nil
+}
+
+// shownSeed seeds shownHash. The hashes are only compared within the process.
+var shownSeed = maphash.MakeSeed()
+
+// routerScripts is where the scripts of the router start in a page the bundle renders: right after
+// the root element that holds what React rendered (serve in js/runtime/server.tsx). The data of the
+// Loads is in those scripts, as JSON in strings whose < is escaped, so none of them holds </div>.
+const routerScripts = "</div><script"
+
+// shownPart is what a page shows: the HTML before the scripts of the router, the head and what
+// React rendered, without the data that goes to the browser. Two renders of other data that show
+// the same have the same shown part (see landLocked). It looks for the last routerScripts from the
+// end, which stops only at a < of those scripts, so it reads little more than them. A page without
+// them is shown whole.
+func shownPart(html string) string {
+	end := len(html)
+	for {
+		end = strings.LastIndexByte(html[:end], '<')
+		if end < 0 {
+			return html
+		}
+		if strings.HasPrefix(html[end:], routerScripts) {
+			return html[:end+len("</div>")]
+		}
+	}
+}
+
+// shownHash is the hash of shownPart, never 0, which stands for a page without one.
+func shownHash(html string) uint64 {
+	return max(maphash.String(shownSeed, shownPart(html)), 1)
 }
 
 // newPage makes the page of html for the cache, and says whether the cache can keep it. With
@@ -1528,7 +1563,7 @@ func (s *server) rescue(c *tifa.Ctx, e tifa.Error, err error, failed *renderErro
 		got.page, _, tryErr = place(r.Context())
 	} else {
 		key := failed.memo + "\x00" + strconv.Itoa(e.Status) + "\x00" + e.Message
-		got, tryErr = s.memo.fetch(r.Context(), key, func(error) {}, place)
+		got, tryErr = s.memo.fetch(r.Context(), key, "", s.memo.route(c.Pattern()), func(error) {}, place)
 	}
 	if tryErr != nil {
 		s.fallback(c, e, errors.Join(err, tryErr))
