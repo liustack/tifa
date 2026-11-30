@@ -530,6 +530,9 @@ func TestLoadGivesBackFreeMemory(t *testing.T) {
 	}
 }
 
+// maxChunk is the largest chunk the VM takes from the system.
+const maxChunk = 128 << 10
+
 // A render that holds far more than the live size raises the threshold, and the VM grows to fit
 // it. The full GC after the render gives all that memory back though the threshold stays raised,
 // since the VM takes what it needs again when the next big render comes.
@@ -553,8 +556,15 @@ func TestFullGCGivesBackWhatABigRenderTook(t *testing.T) {
 			t.Fatalf("the full GC gave back %d bytes, live size %d, threshold %d, footprint %d before the render, %d now",
 				given, live, vm.GCThreshold(), before.Footprint, u.Footprint)
 		}
-		if u.Footprint > before.Footprint {
-			t.Fatalf("the VM still holds %d bytes of chunks after the big render, %d before it", u.Footprint, before.Footprint)
+		// What the VM holds after the full GC is what it held before the render. The bytes in use are
+		// the exact measure. The chunks the VM took from the system depend on how the free blocks lie,
+		// so a chunk of up to 128 KiB can stay pinned by one live block: allow one, and a render
+		// that was not given back (3 times the live size) is far over it.
+		if u.MallocSize-before.MallocSize > before.MallocSize/20 {
+			t.Fatalf("the VM still holds %d bytes in use after the big render, %d before it", u.MallocSize, before.MallocSize)
+		}
+		if u.Footprint-before.Footprint > maxChunk {
+			t.Fatalf("the VM still holds %d bytes of chunks after the big render, %d before it, more than one chunk of %d", u.Footprint, before.Footprint, maxChunk)
 		}
 	})
 }
