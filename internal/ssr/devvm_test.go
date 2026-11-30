@@ -35,9 +35,6 @@ func TestBundleVMsHaveNoDevServer(t *testing.T) {
 		if got != "undefined undefined undefined" || vm.link != nil {
 			t.Errorf("dev %v: a VM of a bundle finds %v, link %v", dev, got, vm.link)
 		}
-		if _, ok := devLinks.Load(vm.VM); ok {
-			t.Errorf("dev %v: a VM of a bundle has a devLink", dev)
-		}
 		if err := vm.Close(); err != nil {
 			t.Fatal(err)
 		}

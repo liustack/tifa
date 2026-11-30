@@ -306,14 +306,14 @@ func (vm *VM) freeFunctions() {
 
 // runJobs runs the jobs queued in vm, as ExecutePendingJobs does. A dev VM of tifa dev also waits
 // for the answers of Vite's dev server the jobs ask for, and runs the jobs they queue, until none
-// is pending (see devLink.drain). The time it waits moves *deadline later: the render does not pay
+// is pending (see devLink.settle). The time it waits moves *deadline later: the render does not pay
 // for the work of the dev server.
 func (vm *VM) runJobs(deadline *time.Time) error {
 	if vm.link == nil {
 		_, err := vm.ExecutePendingJobs()
 		return err
 	}
-	waited, err := vm.link.drain(vm)
+	waited, err := vm.link.settle(vm)
 	*deadline = deadline.Add(waited)
 	return err
 }

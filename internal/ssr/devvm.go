@@ -456,17 +456,15 @@ func (vm *VM) setAssets(assets string) error {
 	return err
 }
 
-// devLink is how a dev VM reaches the dev server: the requests it sent and the answers that came.
-// Only the goroutine that holds the VM uses it, but for the answers, which come on replies.
+// devLink is how a dev VM reaches the dev server. Only the goroutine that holds the VM uses it,
+// but for what the requests note as their answers come (note), which ds.mu guards.
 type devLink struct {
 	server *devServer
 	ctx    context.Context
 	cancel context.CancelFunc
-	// replies brings the answers of the requests in waiting, by their number.
-	replies chan devReply
-	waiting map[int]devPromise
-	next    int
-	// maps are the numbers of the source maps of the modules the VM got, by module ID, until devEval
+	// never is a promise nothing settles, which settle waits on to run every job and answer.
+	never beastjs.Value
+	// maps are the numbers of the source maps of the modules the VM got, by module ID, until eval
 	// takes them.
 	maps map[string]string
 	// preload are the answers of the dev server that the VM takes as it loads, by the data of the
@@ -486,32 +484,14 @@ type devLink struct {
 }
 
 type devReply struct {
-	id       int
 	text     string
 	epoch    string
 	moduleID string
 	mapRev   string
 }
 
-// devPromise settles the promise __tifa_vite returned.
-type devPromise struct{ resolve, reject beastjs.Value }
-
-// devLinks finds the devLink of a VM, for the Go functions of dev VMs.
-var devLinks sync.Map // *beastjs.VM to *devLink
-
-// devFunctions are the Go functions of the dev VMs, made once a dev pool loads its first VM, so
-// that a program that never runs tifa dev has none.
-var devFunctions = sync.OnceValue(func() []*beastjs.Builtin {
-	return []*beastjs.Builtin{
-		beastjs.NewBuiltin(devFunctionNames[0], 2, devInvoke),
-		beastjs.NewBuiltin(devFunctionNames[1], 3, devEval),
-	}
-})
-
-// devFunctionNames are the names of devFunctions on the global object.
-var devFunctionNames = [...]string{"__tifa_vite", "__tifa_eval"}
-
-// newDevLink gives vm the Go functions of a dev VM. stop ends the requests in flight.
+// newDevLink gives vm the Go functions of a dev VM: __tifa_vite, which asks the dev server, and
+// __tifa_eval. stop ends the requests in flight.
 func newDevLink(ds *devServer, vm *VM, stop <-chan struct{}) (*devLink, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	if stop != nil {
@@ -523,96 +503,57 @@ func newDevLink(ds *devServer, vm *VM, stop <-chan struct{}) (*devLink, error) {
 			}
 		}()
 	}
-	link := &devLink{server: ds, ctx: ctx, cancel: cancel, replies: make(chan devReply), waiting: map[int]devPromise{}, maps: map[string]string{}}
+	link := &devLink{server: ds, ctx: ctx, cancel: cancel, maps: map[string]string{}}
 	vm.link = link
-	devLinks.Store(vm.VM, link)
+	if err := vm.RegisterAsyncFunc("__tifa_vite", link.invoke); err != nil {
+		return nil, err
+	}
+	eval := beastjs.NewBuiltin("__tifa_eval", 3, link.eval)
+	fn, err := vm.NewBuiltinFunction(eval)
+	if err != nil {
+		return nil, err
+	}
+	defer fn.Free()
 	global := vm.GlobalObject()
 	defer global.Free()
-	for i, b := range devFunctions() {
-		fn, err := vm.NewBuiltinFunction(b)
-		if err != nil {
-			return nil, err
-		}
-		atom, err := vm.NewAtom(devFunctionNames[i])
-		if err == nil {
-			err = vm.SetPropertyValue(global, atom, fn)
-		}
-		fn.Free()
-		if err != nil {
-			return nil, err
-		}
+	atom, err := vm.NewAtom("__tifa_eval")
+	if err != nil {
+		return nil, err
 	}
-	return link, nil
+	return link, vm.SetPropertyValue(global, atom, fn)
 }
 
-// close ends the requests of the link in flight and forgets its promises.
+// close ends the requests of the link in flight.
 func (l *devLink) close() {
 	l.cancel()
-	for id, w := range l.waiting {
-		w.resolve.Free()
-		w.reject.Free()
-		delete(l.waiting, id)
-	}
-	devLinks.Range(func(vm, link any) bool {
-		if link == l {
-			devLinks.Delete(vm)
-		}
-		return true
-	})
+	l.never.Free()
 }
 
-// devInvoke is __tifa_vite(name, data): it asks the dev server what the module runner asks for,
-// with data the JSON of its arguments, and returns a promise of the JSON text of the answer,
-// {result} or {error}, which the runner's transport hands on. The request runs on a goroutine of
-// its own: drain settles the promise. beastjs's RegisterAsyncFunc would take its place.
-func devInvoke(a beastjs.Args) (beastjs.Value, error) {
-	link, ok := devLinks.Load(a.VM())
-	if !ok {
-		return beastjs.UndefinedValue, errors.New("__tifa_vite: not a dev VM")
+// invoke is __tifa_vite(name, data): it asks the dev server what the module runner asks for,
+// with data the JSON of its arguments, and returns the JSON text of the answer, {result} or
+// {error}, which the runner's transport hands on. The VM gets a promise of it, see RegisterAsyncFunc.
+func (l *devLink) invoke(ctx context.Context, name, data string) (string, error) {
+	if name == "fetchModule" {
+		if r, ok := l.preload[data]; ok {
+			l.note(r)
+			return r.text, nil
+		}
 	}
-	name, ok1 := a.String(0)
-	data, ok2 := a.String(1)
-	if !ok1 || !ok2 {
-		return beastjs.UndefinedValue, errors.New("__tifa_vite: want a name and the JSON of the data")
-	}
-	l := link.(*devLink)
-	pc, err := a.VM().NewPromiseCapability()
-	if err != nil {
-		return beastjs.UndefinedValue, err
-	}
-	id := l.next
-	l.next++
-	l.waiting[id] = devPromise{resolve: pc.Resolve, reject: pc.Reject}
 	body, err := json.Marshal(struct {
 		Name string         `json:"name"`
 		Data jsonTextString `json:"data"`
 	}{name, jsonTextString(data)})
 	if err != nil {
-		return beastjs.UndefinedValue, err
+		return "", err
 	}
-	if name == "fetchModule" {
-		if r, ok := l.preload[data]; ok {
-			r.id = id
-			go func() {
-				select {
-				case l.replies <- r:
-				case <-l.ctx.Done():
-				}
-			}()
-			return pc.Promise, nil
-		}
+	answer, err := l.server.ask(ctx, http.MethodPost, "/invoke", body)
+	if err != nil {
+		text, _ := json.Marshal(map[string]any{"error": map[string]string{"name": "Error", "message": "tifa dev: Vite's dev server: " + err.Error()}})
+		return string(text), nil
 	}
-	go func() {
-		answer, err := l.server.ask(l.ctx, http.MethodPost, "/invoke", body)
-		if err != nil {
-			answer.text, _ = json.Marshal(map[string]any{"error": map[string]string{"name": "Error", "message": "tifa dev: Vite's dev server: " + err.Error()}})
-		}
-		select {
-		case l.replies <- devReply{id: id, text: string(answer.text), epoch: answer.epoch, moduleID: answer.moduleID, mapRev: answer.mapRev}:
-		case <-l.ctx.Done():
-		}
-	}()
-	return pc.Promise, nil
+	r := devReply{text: string(answer.text), epoch: answer.epoch, moduleID: answer.moduleID, mapRev: answer.mapRev}
+	l.note(r)
+	return r.text, nil
 }
 
 // jsonTextString is JSON text that goes into a JSON value as it is.
@@ -620,44 +561,54 @@ type jsonTextString string
 
 func (s jsonTextString) MarshalJSON() ([]byte, error) { return []byte(s), nil }
 
-// drain runs the jobs of vm and settles the answers of the dev server they wait for until no
-// request is in flight, and returns how long it waited for answers. beastjs's vm.Await would take
-// its place.
-func (l *devLink) drain(vm *VM) (waited time.Duration, err error) {
-	for {
-		if _, err := vm.ExecutePendingJobs(); err != nil {
-			return waited, err
-		}
-		if len(l.waiting) == 0 {
-			return waited, nil
-		}
-		start := time.Now()
-		var r devReply
-		select {
-		case r = <-l.replies:
-		case <-l.ctx.Done():
-			return waited + time.Since(start), ErrClosed
-		}
-		waited += time.Since(start)
-		if r.mapRev != "" {
-			l.maps[r.moduleID] = r.mapRev
-		}
-		if r.epoch != "" {
-			if l.epoch == "" {
-				l.epoch = r.epoch
-			} else if r.epoch != l.epoch {
-				l.mixed = true
-			}
-		}
-		w := l.waiting[r.id]
-		delete(l.waiting, r.id)
-		_, err := w.resolve.Call(beastjs.UndefinedValue, r.text)
-		w.resolve.Free()
-		w.reject.Free()
-		if err != nil {
-			return waited, err
+// note keeps what an answer of the dev server says of its module and of the build it comes from.
+func (l *devLink) note(r devReply) {
+	l.server.mu.Lock()
+	defer l.server.mu.Unlock()
+	if r.mapRev != "" {
+		l.maps[r.moduleID] = r.mapRev
+	}
+	if r.epoch != "" {
+		if l.epoch == "" {
+			l.epoch = r.epoch
+		} else if r.epoch != l.epoch {
+			l.mixed = true
 		}
 	}
+}
+
+// mixedNow reports whether two answers named different epochs.
+func (l *devLink) mixedNow() bool {
+	l.server.mu.Lock()
+	defer l.server.mu.Unlock()
+	return l.mixed
+}
+
+// settle runs the jobs of vm and applies the answers of the dev server they wait for until no job
+// is left and no request is in flight, and returns how long that took, which a render does not pay
+// for. The JavaScript that runs in it is held to the eval timeout set before it, which Await counts
+// without the wait. The time JavaScript ran in it is given back with the wait, which only lets the
+// next phase of a render have a little more than what is left of its timeout.
+func (l *devLink) settle(vm *VM) (time.Duration, error) {
+	start := time.Now()
+	if l.never.IsUndefined() {
+		var err error
+		if l.never, err = vm.EvalValue("new Promise(() => {})", beastjs.EvalGlobal); err != nil {
+			return 0, err
+		}
+	}
+	// Await of a promise nothing settles ends when nothing is left to run or wait for, with an
+	// error that is not one of the script: the script's are an *beastjs.Error, a stop of the link
+	// is its context.
+	_, err := vm.Await(l.ctx, l.never)
+	var scriptErr *beastjs.Error
+	switch {
+	case l.ctx.Err() != nil:
+		return time.Since(start), ErrClosed
+	case errors.As(err, &scriptErr):
+		return time.Since(start), err
+	}
+	return time.Since(start), nil
 }
 
 // await evaluates source, which gives a promise, and waits until it settles. A rejection is the
@@ -683,13 +634,13 @@ func (l *devLink) awaitValue(vm *VM, promise beastjs.Value) error {
 	if err != nil {
 		return err
 	}
-	if _, err := l.drain(vm); err != nil {
+	if _, err := l.settle(vm); err != nil {
 		return err
 	}
 	if !settled {
 		return errors.New("ssr: the server modules wait for work that nothing settles")
 	}
-	if l.mixed {
+	if l.mixedNow() {
 		return errors.New("ssr: Vite optimized the dependencies again while the VM imported the server modules")
 	}
 	return failed
@@ -723,28 +674,25 @@ func (l *devLink) update(vm *VM, changed []string) error {
 	return nil
 }
 
-// devEval is __tifa_eval(code, id, params): it compiles the code of the module id, as the module
+// eval is __tifa_eval(code, id, params): it compiles the code of the module id, as the module
 // runner of Vite gives it, into an async function of params, which takes what the module imports
 // and exports with. Its stack frames name id, and the source map of the module, which the dev server
 // keeps (see sourceMap), is asked for by the devSources of the pool when it names a place in the
 // sources. The function starts a line
 // before the code, which the runner tells the dev server (startOffset in devrunner.js).
-// A //# sourceURL of beastjs would let the runner's own evaluator do this.
-func devEval(a beastjs.Args) (beastjs.Value, error) {
-	link, ok := devLinks.Load(a.VM())
-	if !ok {
-		return beastjs.UndefinedValue, errors.New("__tifa_eval: not a dev VM")
-	}
+func (l *devLink) eval(a beastjs.Args) (beastjs.Value, error) {
 	code, ok1 := a.String(0)
 	id, ok2 := a.String(1)
 	params, ok3 := a.String(2)
 	if !ok1 || !ok2 || !ok3 {
 		return beastjs.UndefinedValue, errors.New("__tifa_eval: want the code, the module ID and the parameters")
 	}
-	l := link.(*devLink)
+	l.server.mu.Lock()
+	rev, ok := l.maps[id]
+	delete(l.maps, id)
+	l.server.mu.Unlock()
 	var sourceMap func() string
-	if rev, ok := l.maps[id]; ok {
-		delete(l.maps, id)
+	if ok {
 		sourceMap = func() string { return l.server.sourceMap(id, rev) }
 	}
 	wrapped := "(async function (" + params + ") {\"use strict\";\n" + code + "\n})"
@@ -754,7 +702,7 @@ func devEval(a beastjs.Args) (beastjs.Value, error) {
 }
 
 // devSources names the places of the modules of the dev VMs in their sources: by the source map
-// of each module, which devEval keeps by the name it compiled the module under. The sources are
+// of each module, which eval keeps by the name it compiled the module under. The sources are
 // named relative to root, the root of the app.
 type devSources struct {
 	root    string
