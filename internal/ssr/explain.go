@@ -1,6 +1,7 @@
 package ssr
 
 import (
+	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -79,6 +80,8 @@ const nodeModuleUsed = ", was used on the server, which has no Node modules"
 type sources struct {
 	code string // the bundle
 	raw  []byte // its source map, nil without one
+	// fetch gives the source map in base64, which decode asks for when raw is nil. Nil without one.
+	fetch func() string
 
 	once   sync.Once
 	starts []int          // where each line of the bundle starts in code
@@ -330,6 +333,12 @@ func (s *sources) prepare() {
 // decode reads the source map. A map it cannot read in full maps nothing, the places stay in
 // ssr.js: a wrong place would name the wrong package.
 func (s *sources) decode() {
+	if s.raw == nil && s.fetch != nil {
+		// A map that is not base64 maps nothing.
+		if raw, err := base64.StdEncoding.DecodeString(s.fetch()); err == nil {
+			s.raw = raw
+		}
+	}
 	if s.raw == nil {
 		return
 	}

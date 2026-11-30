@@ -2,8 +2,10 @@ package bundle
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -154,6 +156,89 @@ func TestDevRunnerModuleThatComesBack(t *testing.T) {
 	step(map[string]string{"app/page/value.ts": "export const value = 'two'\n"}, "app/page/value.ts", "<p>label none</p>")
 	step(map[string]string{"app/page/label.ts": "import { value } from './value'\nexport const label = () => 'label ' + value\n"},
 		"app/page/label.ts", "<p>label two</p>")
+}
+
+// preloaded reads what the runner endpoint gives a VM that loads: the requests it has answers to, in
+// the frame ssr.devServer.preload reads.
+func preloaded(t *testing.T, runner ssr.DevRunner) []string {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, "http://"+runner.Addr+"/preload", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Tifa-Token", runner.Token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("GET /preload: %v %v", res.Status, err)
+	}
+	var keys []string
+	for i := 0; len(body) > 0; i++ {
+		var fields [4]string
+		for j := range fields {
+			n := int(binary.BigEndian.Uint32(body))
+			fields[j], body = string(body[4:4+n]), body[4+n:]
+		}
+		keys = append(keys, fields[0])
+	}
+	return keys
+}
+
+// A VM that loads after the app restarted with the modules as they were gets the answers the endpoint
+// kept, and one whose module changed gets the new module: an answer is kept only while its module
+// still has the transform it came from.
+func TestDevRunnerPreloadsOnlyWhatStillHolds(t *testing.T) {
+	root := runnerApp(t)
+	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	runner, update := runnerBuild(t, d, root)
+	if got := preloaded(t, runner); len(got) != 0 {
+		t.Fatalf("nothing was fetched yet and %d answers are kept", len(got))
+	}
+	pool, err := ssr.NewDevPool(runner, update, config.Default().SSR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	hasValue := func() bool {
+		return slices.ContainsFunc(preloaded(t, runner), func(key string) bool { return strings.Contains(key, "value.ts") })
+	}
+	if !hasValue() {
+		t.Fatalf("the modules the first VM imported are not kept: %q", preloaded(t, runner))
+	}
+	// The app restarts: a new pool loads from the answers.
+	restarted, err := ssr.NewDevPool(runner, update, config.Default().SSR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := render(t, restarted), "<p>label one</p>"; !strings.HasPrefix(got, want) {
+		t.Fatalf("the VM that loaded from the answers renders %q, want %q", got, want)
+	}
+	restarted.Close()
+
+	writeTree(t, root, map[string]string{"app/page/value.ts": "export const value = 'two'\n"})
+	_, update = runnerBuild(t, d, root, "app/page/value.ts")
+	if hasValue() {
+		t.Fatalf("the answer for a module that changed is kept: %q", preloaded(t, runner))
+	}
+	restarted, err = ssr.NewDevPool(runner, update, config.Default().SSR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	if got, want := render(t, restarted), "<p>label two</p>"; !strings.HasPrefix(got, want) {
+		t.Fatalf("a VM that loaded after the change renders %q, want %q", got, want)
+	}
+	if !hasValue() {
+		t.Error("the new module is not kept for the next VM")
+	}
 }
 
 // A package that a package manager replaces with another version while tifa dev runs, as pnpm add

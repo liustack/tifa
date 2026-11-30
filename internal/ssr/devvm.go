@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
-	"encoding/base64"
+	"encoding/binary"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -166,7 +167,8 @@ func openDevServer(runner DevRunner) (*devServer, error) {
 		RunnerFile string `json:"runnerFile"`
 		Root       string `json:"root"`
 	}
-	text, _, err := ds.ask(context.Background(), http.MethodGet, "/boot", nil)
+	answer, err := ds.ask(context.Background(), http.MethodGet, "/boot", nil)
+	text := answer.text
 	var status *devStatusError
 	var dial *net.OpError
 	switch {
@@ -208,27 +210,104 @@ func runnerScript(module string) (string, error) {
 		body + "\n" + devRunnerEnd, nil
 }
 
-// ask sends a request to the runner endpoint and returns the body of its answer and the epoch it
-// names.
-func (ds *devServer) ask(ctx context.Context, method, target string, body []byte) ([]byte, string, error) {
+// ask sends a request to the runner endpoint and returns its answer: the body and the epoch it
+// names, and for a module the source map the answer names.
+func (ds *devServer) ask(ctx context.Context, method, target string, body []byte) (devAnswer, error) {
 	req, err := http.NewRequestWithContext(ctx, method, "http://"+ds.runner.Addr+target, bytes.NewReader(body))
 	if err != nil {
-		return nil, "", err
+		return devAnswer{}, err
 	}
 	req.Header.Set("X-Tifa-Token", ds.runner.Token)
 	res, err := ds.client.Do(req)
 	if err != nil {
-		return nil, "", err
+		return devAnswer{}, err
 	}
 	defer res.Body.Close()
-	text, err := io.ReadAll(res.Body)
+	text, err := readBody(res)
 	if err != nil {
-		return nil, "", err
+		return devAnswer{}, err
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, "", &devStatusError{code: res.StatusCode, text: fmt.Sprintf("%s %s: %s: %s", method, target, res.Status, text)}
+		return devAnswer{}, &devStatusError{code: res.StatusCode, text: fmt.Sprintf("%s %s: %s: %s", method, target, res.Status, text)}
 	}
-	return text, res.Header.Get("X-Tifa-Epoch"), nil
+	a := devAnswer{text: text, epoch: res.Header.Get("X-Tifa-Epoch"), mapRev: res.Header.Get("X-Tifa-Map-Rev")}
+	if a.mapRev != "" {
+		if a.moduleID, err = url.PathUnescape(res.Header.Get("X-Tifa-Module-Id")); err != nil {
+			return devAnswer{}, fmt.Errorf("%s %s: wrong X-Tifa-Module-Id: %w", method, target, err)
+		}
+	}
+	return a, nil
+}
+
+// sourceMap asks the runner endpoint for the source map of the module id that came as map rev, in
+// base64. It returns "" when the endpoint has none: the module was fetched again since, and the
+// places of its code stay unnamed.
+func (ds *devServer) sourceMap(id, rev string) string {
+	answer, err := ds.ask(context.Background(), http.MethodGet, "/sourcemap?id="+url.QueryEscape(id)+"&rev="+url.QueryEscape(rev), nil)
+	if err != nil {
+		return ""
+	}
+	return string(answer.text)
+}
+
+// preload asks the runner endpoint for the answers to the requests that a VM that loads makes, which
+// it keeps from the VMs before. It returns them by the data of the request. A VM that gets none asks
+// for each module, so an error here shows when the first of those fails.
+func (ds *devServer) preload(ctx context.Context) map[string]devReply {
+	answer, err := ds.ask(ctx, http.MethodGet, "/preload", nil)
+	if err != nil {
+		return nil
+	}
+	entries := map[string]devReply{}
+	body := string(answer.text)
+	field := func() (string, bool) {
+		if len(body) < 4 {
+			return "", false
+		}
+		n := int(binary.BigEndian.Uint32([]byte(body[:4])))
+		if len(body)-4 < n {
+			return "", false
+		}
+		value := body[4 : 4+n]
+		body = body[4+n:]
+		return value, true
+	}
+	for body != "" {
+		key, ok1 := field()
+		text, ok2 := field()
+		id, ok3 := field()
+		rev, ok4 := field()
+		if !ok1 || !ok2 || !ok3 || !ok4 {
+			return nil
+		}
+		if rev == "0" {
+			rev = ""
+		}
+		entries[key] = devReply{text: text, epoch: answer.epoch, moduleID: id, mapRev: rev}
+	}
+	return entries
+}
+
+// readBody reads the body of res into a slice of the size it announces, which saves the copies
+// that growing one makes of the megabytes a VM that loads gets.
+func readBody(res *http.Response) ([]byte, error) {
+	if res.ContentLength <= 0 {
+		return io.ReadAll(res.Body)
+	}
+	text := make([]byte, res.ContentLength)
+	if _, err := io.ReadFull(res.Body, text); err != nil {
+		return nil, err
+	}
+	return text, nil
+}
+
+// devAnswer is an answer of the runner endpoint. The answer to a module names its source map,
+// number mapRev of the module moduleID, which sourceMap asks for.
+type devAnswer struct {
+	text     []byte
+	epoch    string
+	moduleID string
+	mapRev   string
 }
 
 // devStatusError is an answer of the runner endpoint other than 200 OK.
@@ -301,6 +380,7 @@ func (ds *devServer) load(p *Pool, limit time.Duration, stop <-chan struct{}) (*
 		if err != nil {
 			return err
 		}
+		link.preload = ds.preload(link.ctx)
 		module, err := vm.EvalFile(ds.name, ds.script, beastjs.EvalModule)
 		if err != nil {
 			return err
@@ -315,7 +395,9 @@ func (ds *devServer) load(p *Pool, limit time.Duration, stop <-chan struct{}) (*
 			return err
 		}
 		link.generation, link.assets = u.Generation, u.Assets
-		return link.await(vm, "globalThis.__tifa_dev.load()")
+		err = link.await(vm, "globalThis.__tifa_dev.load()")
+		link.preload = nil
+		return err
 	}, p.memory, p.stack, p.timeout, vmChecks{dev: true, reads: true}, limit, stop)
 }
 
@@ -384,6 +466,13 @@ type devLink struct {
 	replies chan devReply
 	waiting map[int]devPromise
 	next    int
+	// maps are the numbers of the source maps of the modules the VM got, by module ID, until devEval
+	// takes them.
+	maps map[string]string
+	// preload are the answers of the dev server that the VM takes as it loads, by the data of the
+	// request. The VM drops them once it has loaded: from then on its modules change by update,
+	// from the dev server.
+	preload map[string]devReply
 	// epoch is the epoch of the answers the VM got, and mixed is set once two answers named
 	// different epochs: the VM may hold modules of two builds of the dependencies.
 	epoch string
@@ -397,9 +486,11 @@ type devLink struct {
 }
 
 type devReply struct {
-	id    int
-	text  string
-	epoch string
+	id       int
+	text     string
+	epoch    string
+	moduleID string
+	mapRev   string
 }
 
 // devPromise settles the promise __tifa_vite returned.
@@ -432,7 +523,7 @@ func newDevLink(ds *devServer, vm *VM, stop <-chan struct{}) (*devLink, error) {
 			}
 		}()
 	}
-	link := &devLink{server: ds, ctx: ctx, cancel: cancel, replies: make(chan devReply), waiting: map[int]devPromise{}}
+	link := &devLink{server: ds, ctx: ctx, cancel: cancel, replies: make(chan devReply), waiting: map[int]devPromise{}, maps: map[string]string{}}
 	vm.link = link
 	devLinks.Store(vm.VM, link)
 	global := vm.GlobalObject()
@@ -499,13 +590,25 @@ func devInvoke(a beastjs.Args) (beastjs.Value, error) {
 	if err != nil {
 		return beastjs.UndefinedValue, err
 	}
+	if name == "fetchModule" {
+		if r, ok := l.preload[data]; ok {
+			r.id = id
+			go func() {
+				select {
+				case l.replies <- r:
+				case <-l.ctx.Done():
+				}
+			}()
+			return pc.Promise, nil
+		}
+	}
 	go func() {
-		text, epoch, err := l.server.ask(l.ctx, http.MethodPost, "/invoke", body)
+		answer, err := l.server.ask(l.ctx, http.MethodPost, "/invoke", body)
 		if err != nil {
-			text, _ = json.Marshal(map[string]any{"error": map[string]string{"name": "Error", "message": "tifa dev: Vite's dev server: " + err.Error()}})
+			answer.text, _ = json.Marshal(map[string]any{"error": map[string]string{"name": "Error", "message": "tifa dev: Vite's dev server: " + err.Error()}})
 		}
 		select {
-		case l.replies <- devReply{id: id, text: string(text), epoch: epoch}:
+		case l.replies <- devReply{id: id, text: string(answer.text), epoch: answer.epoch, moduleID: answer.moduleID, mapRev: answer.mapRev}:
 		case <-l.ctx.Done():
 		}
 	}()
@@ -536,6 +639,9 @@ func (l *devLink) drain(vm *VM) (waited time.Duration, err error) {
 			return waited + time.Since(start), ErrClosed
 		}
 		waited += time.Since(start)
+		if r.mapRev != "" {
+			l.maps[r.moduleID] = r.mapRev
+		}
 		if r.epoch != "" {
 			if l.epoch == "" {
 				l.epoch = r.epoch
@@ -619,8 +725,9 @@ func (l *devLink) update(vm *VM, changed []string) error {
 
 // devEval is __tifa_eval(code, id, params): it compiles the code of the module id, as the module
 // runner of Vite gives it, into an async function of params, which takes what the module imports
-// and exports with. Its stack frames name id, and the source map at the end of the code goes to
-// the devSources of the pool, which names the places in the sources. The function starts a line
+// and exports with. Its stack frames name id, and the source map of the module, which the dev server
+// keeps (see sourceMap), is asked for by the devSources of the pool when it names a place in the
+// sources. The function starts a line
 // before the code, which the runner tells the dev server (startOffset in devrunner.js).
 // A //# sourceURL of beastjs would let the runner's own evaluator do this.
 func devEval(a beastjs.Args) (beastjs.Value, error) {
@@ -634,33 +741,16 @@ func devEval(a beastjs.Args) (beastjs.Value, error) {
 	if !ok1 || !ok2 || !ok3 {
 		return beastjs.UndefinedValue, errors.New("__tifa_eval: want the code, the module ID and the parameters")
 	}
-	code, sourceMap := cutSourceMap(code)
+	l := link.(*devLink)
+	var sourceMap func() string
+	if rev, ok := l.maps[id]; ok {
+		delete(l.maps, id)
+		sourceMap = func() string { return l.server.sourceMap(id, rev) }
+	}
 	wrapped := "(async function (" + params + ") {\"use strict\";\n" + code + "\n})"
 	name := strings.ReplaceAll(id, "\x00", "�")
-	link.(*devLink).server.modules.set(name, wrapped, sourceMap)
+	l.server.modules.set(name, wrapped, sourceMap)
 	return a.VM().EvalFile(name, wrapped, beastjs.EvalGlobal)
-}
-
-// sourceMapURL starts the comment with the inline source map Vite ends the code of a module with.
-const sourceMapURL = "\n//# sourceMappingURL=data:application/json;"
-
-// cutSourceMap returns code without the inline source map at its end, and the map, nil without
-// one.
-func cutSourceMap(code string) (string, []byte) {
-	i := strings.LastIndex(code, sourceMapURL)
-	if i < 0 {
-		return code, nil
-	}
-	data := strings.TrimSpace(code[i+len(sourceMapURL):])
-	_, encoded, ok := strings.Cut(data, "base64,")
-	if !ok {
-		return code, nil
-	}
-	raw, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return code, nil
-	}
-	return code[:i], raw
 }
 
 // devSources names the places of the modules of the dev VMs in their sources: by the source map
@@ -680,10 +770,12 @@ var (
 	placeParts  = regexp.MustCompile(`^(.+):(\d+):(\d+)$`)
 )
 
-func (d *devSources) set(name, code string, sourceMap []byte) {
+// set keeps the code of a module and sourceMap, which gets its source map in base64 when a place of
+// the module is first named, nil for a module without one.
+func (d *devSources) set(name, code string, sourceMap func() string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.modules[name] = &sources{code: code, raw: sourceMap}
+	d.modules[name] = &sources{code: code, fetch: sourceMap}
 }
 
 // source returns the file, line and column, from 0, of a place modulePlace matched.
