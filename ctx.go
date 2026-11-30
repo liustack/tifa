@@ -84,12 +84,26 @@ func (c *Ctx) IsDataRequest() bool { return c.core().IsDataRequest() }
 // languages. It is empty on a site without languages.
 func (c *Ctx) Language() string { return c.core().Language() }
 
+// Alternate is one version of a page in a language, see Ctx.SetAlternates. Path is the URL
+// path of that version as a visitor sees it, escaped, with no query and no language prefix: tifa
+// adds the prefix of the language.
+type Alternate struct {
+	Language string
+	Path     string
+}
+
 // SetAlternates replaces the versions of the page in other languages. Without it a page exists in
 // every language of its area, at the same path under another prefix. Call it in a Load of a page
 // where that is wrong: a content entry whose slug differs in another language, or that is missing
 // in one. Include the page itself. The last call wins, and an empty list says the page has one
 // version.
-func (c *Ctx) SetAlternates(list []Alternate) { c.core().SetAlternates(list) }
+func (c *Ctx) SetAlternates(list []Alternate) {
+	kept := make([]core.Alternate, len(list))
+	for i, a := range list {
+		kept[i] = core.Alternate(a)
+	}
+	c.core().SetAlternates(kept)
+}
 
 // SetBodyLimit changes the request body limit, server.body_limit by default. Call it before
 // anything reads the body, on the goroutine that handles the request, usually in OnRequest. Once

@@ -286,17 +286,16 @@ func (c *Ctx) Language() string { return c.req.language }
 // SetLanguage sets what Language returns. The server sets it before the request reaches OnRequest.
 func SetLanguage(c *Ctx, language string) { c.req.language = language }
 
-// Alternate is one version of a page in a language. Path is the URL path of that version as a
-// visitor sees it, escaped, with no query and no language prefix: tifa adds the prefix of the
-// language.
+// Alternate is tifa.Alternate as the request keeps it.
 type Alternate struct {
 	Language string
 	Path     string
 }
 
+// SetAlternates keeps list as it is: tifa.Ctx.SetAlternates gives it a copy of its own.
 func (c *Ctx) SetAlternates(list []Alternate) {
 	c.req.mu.Lock()
-	c.req.alternates, c.req.altSet = slices.Clone(list), true
+	c.req.alternates, c.req.altSet = list, true
 	c.req.mu.Unlock()
 }
 

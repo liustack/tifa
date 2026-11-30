@@ -52,7 +52,7 @@ type sitePage struct {
 // only, which one line in the log says.
 func (s *server) startSitemap() {
 	if f := core.SealedSitemap(); f != nil {
-		s.sitemap = func(c *tifa.Ctx) (tifa.Sitemap, error) { return f(cc(c)) }
+		s.sitemap = f.(func(*tifa.Ctx) (tifa.Sitemap, error)) // what tifa.SetSitemap keeps
 	}
 	if s.site == "" || s.sitemap != nil {
 		return

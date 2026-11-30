@@ -119,11 +119,10 @@ func TestSetSessionStoreIsSealedWhileListening(t *testing.T) {
 
 func TestSetSitemapOnlyBeforeTheServerListens(t *testing.T) {
 	defer SetSitemap(nil)
-	f := func(*Ctx) (Sitemap, error) { return Sitemap{Name: "a"}, nil }
-	SetSitemap(f)
+	SetSitemap("a")
 	_, release := SealHTTPHandler(http.NewServeMux())
-	if sm, _ := SealedSitemap()(nil); sm.Name != "a" {
-		t.Errorf("SealedSitemap gave %+v", sm)
+	if got := SealedSitemap(); got != "a" {
+		t.Errorf("SealedSitemap gave %v", got)
 	}
 	if msg := panicOf(func() { SetSitemap(nil) }); !strings.Contains(msg, "OnStart") {
 		t.Errorf("panic %q", msg)

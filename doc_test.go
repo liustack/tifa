@@ -59,3 +59,54 @@ func TestDocShowsTheMethodsOfCtx(t *testing.T) {
 		}
 	}
 }
+
+// An exported alias of a type of an internal package shows as one line in go doc and on
+// pkg.go.dev, without the fields or methods of the type, and the link it gives leads to a package
+// an app cannot import. The public packages define their types themselves.
+func TestPublicTypesAreNoAliasesOfInternalTypes(t *testing.T) {
+	for _, dir := range []string{".", "content", "tifatest"} {
+		fset := token.NewFileSet()
+		pkgs, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool {
+			return !strings.HasSuffix(fi.Name(), "_test.go")
+		}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range pkgs {
+			for _, f := range p.Files {
+				imports := map[string]string{}
+				for _, spec := range f.Imports {
+					path := strings.Trim(spec.Path.Value, `"`)
+					name := path[strings.LastIndex(path, "/")+1:]
+					if spec.Name != nil {
+						name = spec.Name.Name
+					}
+					imports[name] = path
+				}
+				for _, decl := range f.Decls {
+					gen, ok := decl.(*ast.GenDecl)
+					if !ok || gen.Tok != token.TYPE {
+						continue
+					}
+					for _, spec := range gen.Specs {
+						ts := spec.(*ast.TypeSpec)
+						if !ts.Assign.IsValid() || !ts.Name.IsExported() {
+							continue
+						}
+						ast.Inspect(ts.Type, func(n ast.Node) bool {
+							sel, ok := n.(*ast.SelectorExpr)
+							if !ok {
+								return true
+							}
+							if x, ok := sel.X.(*ast.Ident); ok && strings.Contains(imports[x.Name]+"/", "/internal/") {
+								t.Errorf("%s: type %s is an alias of %s.%s of %s: define the type in the package instead",
+									fset.Position(ts.Pos()), ts.Name.Name, x.Name, sel.Sel.Name, imports[x.Name])
+							}
+							return false
+						})
+					}
+				}
+			}
+		}
+	}
+}
