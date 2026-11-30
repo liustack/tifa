@@ -7,6 +7,7 @@ read_when:
   - A component shows nothing until the browser draws it, such as a chart or a map, and you wonder whether to render it on the server
   - Formatting numbers or dates in a page, or `tifa dev` warns about an Intl call
   - Using Temporal, or a hydration mismatch shows in a date or a time
+  - 'A `tifa dev` warning says the server render read the time or a random number'
   - A package breaks on the server with a message about a Node module, a top-level await or strict mode
   - Keeping state at the top level of a module, or a store or cache that sees another visitor's data
 ---
@@ -116,7 +117,9 @@ The same call gives the same text on the server and in the browser only with the
 - Pass the locale and, for dates, the `timeZone` to every call, from the data of `Load` or a Layout. Where they come from is up to the app: a setting the user saved, a cookie in which the browser stored `Intl.DateTimeFormat().resolvedOptions().timeZone`, or `c.Header("Accept-Language")`. Check a value that comes from the request before it reaches the page: an unknown time zone throws a `RangeError` and the render fails.
 - Do not render with the local time methods of `Date` (`getHours`, `getDate`, `toString`, `new Date(2026, 0, 1)`): they give UTC on the server and the user's zone in the browser. Use the UTC methods, or Intl with a `timeZone`.
 - Text that depends on the current time, such as "3 minutes ago", differs between the render and hydration whatever you pass. Compute it in `Load`, or render it in a `useEffect`.
+- A random number or an id made in the render, such as `Math.random()` or `crypto.randomUUID()`, differs too. Make it in a `useEffect`, compute it in `Load`, or use React's `useId`.
 
+`tifa dev` warns about each of these, see [Warnings in `tifa dev`](#warnings-in-tifa-dev).
 ```go
 type Receipt struct {
 	Amount   float64 `json:"amount"`
@@ -165,6 +168,14 @@ Under [`tifa dev`](../build-and-deploy/dev.md), a render that calls an Intl cons
 ```
 
 Each place is logged once, and again after `tifa dev` reloads the SSR bundle. The warning does not change the render. A built program does not check. A call inside a package names the package's file first, and your code further down the stack.
+
+A render that reads the time, the local time or a random number in your code logs a warning too, once for each place until `tifa dev` stops:
+
+```text
+2026/10/16 08:00:00 WARN tifa: ssr: Date.now() at app/orders/order+/header.tsx:9:21 while the server renders. The value differs between the server render and the browser, so if it reaches the HTML React reports a hydration mismatch. Read it in a useEffect, or compute it in Load and pass it to the page as data.
+```
+
+The calls it names are `Date.now()`, `new Date()` and `Date()` without a value, `performance.now()`, `Math.random()`, `crypto.getRandomValues()` and `crypto.randomUUID()`, and the methods of a date that give its local time: `getFullYear`, `getMonth`, `getDate`, `getDay`, `getHours`, `getMinutes`, `getSeconds`, `getMilliseconds`, `getTimezoneOffset`, `toString`, `toDateString` and `toTimeString`. For the local time methods the advice is to use the UTC methods or a fixed time zone. Tifa cannot tell whether the value reaches the HTML, so a read that only feeds a `useEffect` handler or a log line gets the warning too, and you can leave it. A read inside a package, React, TanStack Router or Tifa's runtime is not named, and neither is a read in code that runs only in the browser. `new Date(2026, 0, 1)` with several numbers reads the local time as well, and has no warning.
 
 ### Cost
 

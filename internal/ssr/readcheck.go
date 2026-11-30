@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/liustack/beastjs"
+	"github.com/liustack/tifa/internal/core"
 )
 
 // takeReads is what returns, and forgets, the reads readcheck.js wrote down.
@@ -54,6 +55,7 @@ func (r *Reads) add(place string) {
 // read is a read readcheck.js wrote down: what was read, and the stack of the read.
 type read struct {
 	Call  string `json:"call"`
+	Kind  string `json:"kind"` // clock, random or zone, see readAdvice
 	Stack string `json:"stack"`
 }
 
@@ -71,13 +73,14 @@ func (p *Pool) takeReads(ctx context.Context, vm *beastjs.VM) error {
 	if !ok {
 		return fmt.Errorf("got %T, want a JSON string", value)
 	}
-	sink, _ := ctx.Value(readsKey{}).(*Reads)
-	if sink == nil {
-		return nil
-	}
 	var reads []read
 	if err := json.Unmarshal([]byte(text), &reads, fromVM); err != nil {
 		return err
+	}
+	p.warnReads(reads)
+	sink, _ := ctx.Value(readsKey{}).(*Reads)
+	if sink == nil {
+		return nil
 	}
 	for _, r := range reads {
 		if place, ok := p.sources.appPlace(r.Stack); ok {
@@ -85,6 +88,57 @@ func (p *Pool) takeReads(ctx context.Context, vm *beastjs.VM) error {
 		}
 	}
 	return nil
+}
+
+// readWarned holds the reads warnReads logged, by what was read and where. It is for the process,
+// so that tifa dev, which loads a new pool after each change of the app, warns once for a place
+// until it is stopped.
+var readWarned sync.Map
+
+// resetReadWarnings makes warnReads log every place again, for tests.
+func resetReadWarnings() { readWarned.Clear() }
+
+// readAdvice says why a read of the clock, a random number or the local time is a problem and what
+// to do, by the kind readcheck.js gave it.
+var readAdvice = map[string]string{
+	"clock": "The value differs between the server render and the browser, so if it reaches the HTML React reports a hydration mismatch. " +
+		"Read it in a useEffect, or compute it in Load and pass it to the page as data.",
+	"random": "The value differs between the server render and the browser, so if it reaches the HTML React reports a hydration mismatch. " +
+		"Create it in a useEffect, compute it in Load and pass it to the page as data, or use React's useId for an id.",
+	"zone": "The server's local time is UTC and the browser's is the time zone of its user, so the value differs between the server render and the browser, " +
+		"and if it reaches the HTML React reports a hydration mismatch. " +
+		"Use the UTC methods, or format with a fixed time zone, as in toLocaleTimeString('en-US', {timeZone: 'Asia/Shanghai'}), compute it in Load and pass it as data, or show it from a useEffect.",
+}
+
+// warnReads logs each place of the app that read the time or a random number, once. Only a read the
+// code of the app made itself counts: a read inside a package, React or the runtime of tifa, even
+// one the app called, is not the app's to change.
+func (p *Pool) warnReads(reads []read) {
+	for _, r := range reads {
+		place, ok := p.directPlace(r.Stack)
+		if !ok {
+			continue
+		}
+		key := r.Call + " at " + place
+		if _, seen := readWarned.LoadOrStore(key, true); seen {
+			continue
+		}
+		core.Logger().Warn("tifa: ssr: "+key+" while the server renders. "+readAdvice[r.Kind], "stack", p.sources.rename(r.Stack))
+	}
+}
+
+// directPlace returns the place in the sources of the frame that made the read, the first of the
+// stack that is not in the host script (.tifa/runtime/host.js), when that frame is code of the app.
+// The host script has the crypto of the page, which asks for the bytes on the page's behalf.
+func (p *Pool) directPlace(stack string) (string, bool) {
+	for frame := range strings.SplitSeq(stack, "\n") {
+		name, ok := p.sources.first(frame)
+		if !ok || strings.HasPrefix(name, ".tifa/runtime/host.js:") {
+			continue
+		}
+		return p.sources.appPlace(frame)
+	}
+	return "", false
 }
 
 // appPlace returns the place in the sources of the first frame of stack in code of the app, and
