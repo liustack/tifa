@@ -104,6 +104,7 @@ type Pool struct {
 	queueLimit  int
 	most        int           // ssr.vms, the most VMs the pool grows to
 	dev         bool          // the checks of tifa dev, see warnIntl
+	reads       bool          // the reads of the time and of random numbers of tifatest.StartPages, see NewTestPool
 	done        chan struct{} // closed when Close starts
 	// devServer is where the dev VMs of tifa dev import the server modules from, nil for a pool
 	// of an SSR bundle. See NewDevPool.
@@ -245,10 +246,15 @@ const maxRetryDelay = 30 * time.Second
 // dev, set under tifa dev, logs each place where the bundle calls Intl or a toLocale* method
 // without a locale or, for a date, a timeZone, see warnIntl.
 func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, error) {
+	return newBundlePool(source, sourceMap, cfg, dev, false)
+}
+
+func newBundlePool(source string, sourceMap []byte, cfg config.SSR, dev, reads bool) (*Pool, error) {
 	p, err := newPool(cfg, dev)
 	if err != nil {
 		return nil, err
 	}
+	p.reads = reads
 	p.sources = &sources{code: source, raw: sourceMap}
 	if p.bytecode, err = Compile(source, p.memory, startTimeout); err != nil {
 		return nil, fmt.Errorf("ssr: compile bundle: %w", p.sources.explain(err, true))
@@ -264,6 +270,13 @@ func NewPool(source string, sourceMap []byte, cfg config.SSR, dev bool) (*Pool, 
 		return nil, errors.Join(fmt.Errorf("ssr: prewarm VM: %w", err), p.Close())
 	}
 	return p, nil
+}
+
+// NewTestPool is NewPool for the pages of tifatest.StartPages: no check of tifa dev, but its VMs
+// write down where the code of the app reads the time or a random number, for the render whose
+// context WithReads gave. Nothing is logged.
+func NewTestPool(source string, sourceMap []byte, cfg config.SSR) (*Pool, error) {
+	return newBundlePool(source, sourceMap, cfg, false, true)
 }
 
 // newPool checks cfg and makes a pool with no VM.
@@ -438,6 +451,8 @@ func (p *Pool) renderInVM(ctx context.Context, in Input) (string, error) {
 			core.Logger().Warn("tifa: ssr: could not read the Intl warnings", "err", warnErr)
 			return html, err
 		}
+	}
+	if p.dev || p.reads {
 		if readErr := p.takeReads(ctx, vm.VM.VM); readErr != nil {
 			core.Logger().Warn("tifa: ssr: could not read where the render read the time", "err", readErr)
 			return html, err
@@ -677,7 +692,7 @@ func openVM(p *Pool) (*pooledVM, error) {
 	if p.devServer != nil {
 		vm, err = p.devServer.load(p, limit, stop)
 	} else {
-		vm, err = load(p.bytecode, p.memory, p.stack, p.timeout, p.dev, limit, stop)
+		vm, err = load(p.bytecode, p.memory, p.stack, p.timeout, vmChecks{dev: p.dev, reads: p.reads}, limit, stop)
 	}
 	if err != nil {
 		return nil, err
