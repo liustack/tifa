@@ -566,7 +566,7 @@ func (e *renderError) Unwrap() error { return e.err }
 // request started, a Load that OnRequest ran through tifa.Use included: the data of the page is no
 // older than that (see setDataAge).
 func runChain(c *tifa.Ctx, chain []load, ssr bool, key string) (items map[string]routeResult, loads time.Time, err error) {
-	loads = core.StartLoads(c)
+	loads = core.StartLoads(cc(c))
 	values, errs := runLoads(c, chain)
 	for i, err := range errs {
 		if err != nil {
@@ -583,11 +583,11 @@ func runChain(c *tifa.Ctx, chain []load, ssr bool, key string) (items map[string
 // results sorts the errors of a failure with classify and returns the results by route ID and
 // the sorted outermost failure. Loads that share a failure through tifa.Use return the same
 // error, which classify sees once, so OnError reports it once.
-func (s *server) results(c *tifa.Ctx, f *loadFailure) (items map[string]routeResult, redirect *core.RedirectError, public tifa.Error) {
+func (s *server) results(c *tifa.Ctx, f *loadFailure) (items map[string]routeResult, redirect *tifa.RedirectError, public tifa.Error) {
 	items = make(map[string]routeResult, len(f.chain))
 	type sorted struct {
 		err      error
-		redirect *core.RedirectError
+		redirect *tifa.RedirectError
 		public   tifa.Error
 	}
 	var seen []sorted
@@ -714,7 +714,7 @@ func (s *server) buildChanged(c *tifa.Ctx) error {
 // one for each Load of the chain. A different number of digits is a 400, since the page and the
 // server then do not mean the same chain.
 func (s *server) listedLoads(c *tifa.Ctx, chain []load) ([]load, error) {
-	d := core.Data(c)
+	d := core.Data(cc(c))
 	if d.Valid && d.Build != s.front.Load().build.ID {
 		return nil, s.buildChanged(c)
 	}
@@ -920,7 +920,7 @@ func (s *server) renderPage(c *tifa.Ctx, items map[string]routeResult, since tim
 		c.SetHeader("ETag", etag)
 		// An answer that sets the session cookie keeps its status: the cookie must reach the
 		// browser, and a 304 is answered to a request that has no use for it.
-		if !core.NoStore(c) && etagMatches(c.Header("If-None-Match"), tag) {
+		if !core.NoStore(cc(c)) && etagMatches(c.Header("If-None-Match"), tag) {
 			c.SetHeader(renderHeader, "none")
 			setDataAge(c.Writer().Header(), time.Since(since))
 			// The 304 carries no policy, see dropPagePolicy.

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/liustack/tifa"
-	"github.com/liustack/tifa/internal/core"
 )
 
 // The language of a request is the first segment of its path when that is a language of the site.
@@ -138,7 +137,7 @@ func (s *server) answerLanguage(w http.ResponseWriter, r *http.Request, langs []
 		routeHandler{s: s}.ServeHTTP(w, r)
 		return true
 	case location != "":
-		redirect := &core.RedirectError{URL: location, Status: http.StatusPermanentRedirect}
+		redirect := &tifa.RedirectError{URL: location, Status: http.StatusPermanentRedirect}
 		s.serve(w, r, "", false, func(*tifa.Ctx) error { return redirect })
 		return true
 	}

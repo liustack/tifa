@@ -31,7 +31,7 @@ func viewLayout(c *Ctx) (int, error) { layoutSaw = look(c); return 0, nil }
 
 func viewPage(c *Ctx) (int, error) {
 	pageSaw = look(c)
-	_, err := Use(c, viewHelper)
+	_, err := use(c, viewHelper)
 	return 0, err
 }
 
@@ -69,10 +69,10 @@ func TestALoadSeesACopyOfTheRequest(t *testing.T) {
 	if c.Request() != r {
 		t.Fatal("a handler does not get the request itself")
 	}
-	if _, err := Use(c, viewLayout); err != nil {
+	if _, err := use(c, viewLayout); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Use(c, viewPage); err != nil {
+	if _, err := use(c, viewPage); err != nil {
 		t.Fatal(err)
 	}
 	for name, s := range map[string]seen{"Layout": layoutSaw, "page": pageSaw, "helper": helperSaw} {
@@ -105,7 +105,7 @@ func TestALoadWithoutAViewSeesTheWholeQuery(t *testing.T) {
 	c := newQueryCtx("/list?sort=name&page=2")
 	var got *http.Request
 	var sort []string
-	if _, err := Use(c, func(c *Ctx) (int, error) {
+	if _, err := use(c, func(c *Ctx) (int, error) {
 		got, sort = c.Request(), c.QueryValues("sort")
 		var v struct {
 			Page int `json:"page"`
@@ -126,7 +126,7 @@ func TestLoadsDoNotShareTheirCopies(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			_, _ = Use(c, func(c *Ctx) (int, error) {
+			_, _ = use(c, func(c *Ctx) (int, error) {
 				cp := c.Request()
 				cp.SetPathValue("project", "b")
 				cp.URL.RawQuery = "x=1"
@@ -137,7 +137,7 @@ func TestLoadsDoNotShareTheirCopies(t *testing.T) {
 	}
 	wg.Wait()
 	for range 8 {
-		wg.Go(func() { _, _ = Use(c, viewLayout) })
+		wg.Go(func() { _, _ = use(c, viewLayout) })
 	}
 	wg.Wait()
 	if layoutSaw.project != "a" || r.PathValue("project") != "a" || r.URL.RawQuery != "sort=name&utm_source=mail" || r.Header.Get("X-Load") != "" {
@@ -149,7 +149,7 @@ func TestLoadsDoNotShareTheirCopies(t *testing.T) {
 func TestACopyFollowsWithContext(t *testing.T) {
 	c, _ := newViewCtx()
 	type key struct{}
-	_, err := Use(c, func(c *Ctx) (int, error) {
+	_, err := use(c, func(c *Ctx) (int, error) {
 		first := c.Request()
 		d := c.WithContext(context.WithValue(c.Context(), key{}, "v"))
 		if d.Request().Context().Value(key{}) != "v" || d.Request().Body != http.NoBody {
@@ -168,7 +168,7 @@ func TestACopyFollowsWithContext(t *testing.T) {
 var selfErr error
 
 func selfLoad(c *Ctx) (int, error) {
-	_, selfErr = Use(c, selfLoad)
+	_, selfErr = use(c, selfLoad)
 	return 0, nil
 }
 
@@ -177,7 +177,7 @@ func selfLoad(c *Ctx) (int, error) {
 func TestALoadCannotWriteNorUseItself(t *testing.T) {
 	w := httptest.NewRecorder()
 	c := New(w, httptest.NewRequest("GET", "/", nil), "/", 1024)
-	_, _ = Use(c, func(c *Ctx) (int, error) {
+	_, _ = use(c, func(c *Ctx) (int, error) {
 		for name, err := range map[string]error{"JSON": c.JSON(200, 1), "Text": c.Text(200, "x"), "NoContent": c.NoContent(204)} {
 			if err == nil {
 				t.Errorf("c.%s in a Load wrote the response", name)
@@ -188,7 +188,7 @@ func TestALoadCannotWriteNorUseItself(t *testing.T) {
 	if w.Body.Len() != 0 || w.Code != 200 || len(w.Header()) != 0 {
 		t.Errorf("the response: %d %q %v", w.Code, w.Body.String(), w.Header())
 	}
-	if _, _ = Use(c, selfLoad); selfErr == nil || !strings.Contains(selfErr.Error(), "cannot Use itself") {
+	if _, _ = use(c, selfLoad); selfErr == nil || !strings.Contains(selfErr.Error(), "cannot Use itself") {
 		t.Errorf("a Load that uses itself: %v", selfErr)
 	}
 }

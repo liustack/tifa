@@ -51,7 +51,9 @@ type sitePage struct {
 // pages with parameters but without the function gets a sitemap of the pages without parameters
 // only, which one line in the log says.
 func (s *server) startSitemap() {
-	s.sitemap = core.SealedSitemap()
+	if f := core.SealedSitemap(); f != nil {
+		s.sitemap = f.(func(*tifa.Ctx) (tifa.Sitemap, error)) // what tifa.SetSitemap keeps
+	}
 	if s.site == "" || s.sitemap != nil {
 		return
 	}
@@ -196,7 +198,7 @@ func (s *server) siteAnswer(c *tifa.Ctx, file, language string, build func(sm ti
 	}
 	// The answer is a function of the key, so a client that holds this ETag holds this answer, and it
 	// is a 200: no other answer has one. A 304 for * waits until the file is known to exist.
-	if !core.NoStore(c) && etagListed(c.Header("If-None-Match"), key) {
+	if !core.NoStore(cc(c)) && etagListed(c.Header("If-None-Match"), key) {
 		c.SetHeader("ETag", etag)
 		return c.NoContent(http.StatusNotModified)
 	}
@@ -223,7 +225,7 @@ func (s *server) siteAnswer(c *tifa.Ctx, file, language string, build func(sm ti
 		return err
 	}
 	c.SetHeader("ETag", etag)
-	if !core.NoStore(c) && etagMatches(c.Header("If-None-Match"), key) {
+	if !core.NoStore(cc(c)) && etagMatches(c.Header("If-None-Match"), key) {
 		return c.NoContent(http.StatusNotModified)
 	}
 	if got.page.link != "" {

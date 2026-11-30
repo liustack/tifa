@@ -38,8 +38,8 @@ func (s *server) refuseCrossSite(w http.ResponseWriter, r *http.Request, reason 
 	core.Logger().WarnContext(r.Context(), "tifa: refused a cross-site write", "method", r.Method, "path", r.URL.Path,
 		"reason", reason.Error(), "origin", r.Header.Get("Origin"), "sec_fetch_site", r.Header.Get("Sec-Fetch-Site"), "host", r.Host)
 	tw := &writer{ResponseWriter: w, plain: !s.cfg.Compress}
-	c := core.New(tw, r, "", s.cfg.BodyLimit)
-	defer func() { _ = core.Finish(c) }()
+	c := (*tifa.Ctx)(core.New(tw, r, "", s.cfg.BodyLimit))
+	defer func() { _ = core.Finish(cc(c)) }()
 	w.Header().Set("Cache-Control", "no-store")
 	s.fail(c, tw, tifa.Error{Status: http.StatusForbidden, Message: reason.Error()}, false)
 }

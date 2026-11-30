@@ -42,7 +42,7 @@ func (s *server) browserSession(c *tifa.Ctx) (*core.BrowserSession, error) {
 	if a := anonymityOf(c.Request()); a != nil {
 		return a.session, a.err
 	}
-	v, err := core.BrowserSessionOf(c)
+	v, err := core.BrowserSessionOf(cc(c))
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (s *server) answerSession(c *tifa.Ctx) *core.BrowserSession {
 
 // callSession is the session an answer to a call carries: only when the call changed it.
 func (s *server) callSession(c *tifa.Ctx) *core.BrowserSession {
-	if !core.SessionChanged(c) {
+	if !core.SessionChanged(cc(c)) {
 		return nil
 	}
 	return s.answerSession(c)

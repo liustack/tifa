@@ -75,7 +75,7 @@ func TestBindJSONIsStrict(t *testing.T) {
 		c, _ := newCtx("POST", tc.body, "application/json", 1024)
 		var v in
 		err := c.Bind(&v)
-		var e Error
+		var e ClientError
 		if tc.name == "other case" {
 			// An unknown name is skipped, so the field stays empty.
 			if err != nil || v.Name != "" {

@@ -31,7 +31,7 @@ func decodePageQuery(c *Ctx, v any) error {
 	// URL.Query drops the parameters it cannot parse, so a broken one would look absent.
 	query, err := url.ParseQuery(c.r.URL.RawQuery)
 	if err != nil {
-		return publicError(http.StatusBadRequest, "invalid query string")
+		return clientError(http.StatusBadRequest, "invalid query string")
 	}
 	return decodeQuery(query, v)
 }
@@ -87,7 +87,7 @@ func decodeQuery(query url.Values, v any) error {
 			continue
 		}
 		if err := setQueryField(target.Field(i), values); err != nil {
-			return publicError(http.StatusBadRequest, fmt.Sprintf("invalid query parameter %q", name))
+			return clientError(http.StatusBadRequest, fmt.Sprintf("invalid query parameter %q", name))
 		}
 	}
 	return nil

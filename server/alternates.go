@@ -88,7 +88,7 @@ func (s *server) alternatesOf(c *tifa.Ctx) (*pageAlternates, error) {
 		}
 	}
 	var list []alternateLink
-	given, custom := core.AlternatesOf(c)
+	given, custom := core.AlternatesOf(cc(c))
 	if custom {
 		seen := map[string]bool{}
 		for _, a := range given {
@@ -170,7 +170,7 @@ func (s *server) pageAlternatesFor(c *tifa.Ctx, status int) (*pageAlternates, er
 // request ran every Load of the page: then no list is an answer too, see navigationJSON.
 func (s *server) navigationAlternates(c *tifa.Ctx, whole bool) (jsontext.Value, error) {
 	clear := whole && len(s.langs[c.Pattern()]) > 0
-	if _, set := core.AlternatesOf(c); !set && !clear {
+	if _, set := core.AlternatesOf(cc(c)); !set && !clear {
 		return nil, nil
 	}
 	a, err := s.alternatesOf(c)

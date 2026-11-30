@@ -230,7 +230,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 	}
 	if info := langInfoOf(r); info != nil && info.spelled {
 		// The same language in its plain spelling.
-		redirect := &core.RedirectError{URL: withQuery("/"+info.lang+strings.TrimSuffix(info.rest, "/"), info.public.RawQuery), Status: http.StatusPermanentRedirect}
+		redirect := &tifa.RedirectError{URL: withQuery("/"+info.lang+strings.TrimSuffix(info.rest, "/"), info.public.RawQuery), Status: http.StatusPermanentRedirect}
 		restorePublic(r)
 		s.serve(w, r, "", false, func(*tifa.Ctx) error { return redirect })
 		return
@@ -256,7 +256,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 				location = "/" + info.lang + location
 			}
 			restorePublic(r)
-			redirect := &core.RedirectError{URL: location, Status: http.StatusPermanentRedirect}
+			redirect := &tifa.RedirectError{URL: location, Status: http.StatusPermanentRedirect}
 			s.serve(w, r, "", false, func(*tifa.Ctx) error { return redirect })
 			return
 		}
@@ -311,23 +311,23 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request, pattern string, p
 	if anon {
 		r, anonErr = s.anonymize(r)
 	}
-	c := core.New(tw, r, pattern, s.cfg.BodyLimit)
-	core.SetReadLift(c, func(d time.Duration) error { return s.liftDeadlines(w, d) })
-	core.SetLoadViews(c, s.views)
+	c := (*tifa.Ctx)(core.New(tw, r, pattern, s.cfg.BodyLimit))
+	core.SetReadLift(cc(c), func(d time.Duration) error { return s.liftDeadlines(w, d) })
+	core.SetLoadViews(cc(c), s.views)
 	if info := langInfoOf(r); info != nil {
-		core.SetLanguage(c, info.lang)
+		core.SetLanguage(cc(c), info.lang)
 	}
-	tw.noStore = func() bool { return core.NoStore(c) }
+	tw.noStore = func() bool { return core.NoStore(cc(c)) }
 	tw.data = func() bool { return core.DataOf(r) != nil }
 	tw.session = pattern == sessionPath
 	// The cookie of an HTML answer would be kept and sent to everyone. A navigation answer is for
 	// one browser and may set one.
 	tw.noCookies = anon && !c.IsDataRequest()
 	if anon {
-		core.SetAnonymous(c)
+		core.SetAnonymous(cc(c))
 	}
 	defer func() {
-		if err := core.Finish(c); err != nil {
+		if err := core.Finish(cc(c)); err != nil {
 			core.Logger().WarnContext(r.Context(), "tifa: removing the multipart files failed", "method", r.Method, "path", r.URL.Path, "err", err)
 		}
 	}()
@@ -336,7 +336,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request, pattern string, p
 	// anonymous request has none to read.
 	err := anonErr
 	if !anon {
-		err = core.AttachSession(c, s.sessionEnv())
+		err = core.AttachSession(cc(c), s.sessionEnv())
 	}
 	switch {
 	case err != nil:
@@ -350,7 +350,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request, pattern string, p
 				return errors.New("tifa: next called more than once")
 			}
 			routed.Store(nc)
-			defer core.SetSessionPhase(nc, core.PhaseAfterNext)
+			defer core.SetSessionPhase(cc(nc), core.PhaseAfterNext)
 			return route(nc)
 		}
 		err = recovered(func() error { return s.hooks.OnRequest(c, next) })
@@ -393,7 +393,7 @@ func (s *server) fail(c *tifa.Ctx, w *writer, err error, page bool) {
 	var missing *notFoundPage
 	var failed *renderError
 	var items map[string]routeResult
-	var redirect *core.RedirectError
+	var redirect *tifa.RedirectError
 	var e tifa.Error
 	errors.As(err, &missing)
 	errors.As(err, &failed)
@@ -468,12 +468,12 @@ func (s *server) fail(c *tifa.Ctx, w *writer, err error, page bool) {
 // classify sorts an error into a redirect or the public error to answer. Unexpected errors go
 // to OnError. The URL of a redirect is resolved the way http.Redirect resolves it, so the JSON
 // answers that carry it name the same URL a 3xx would.
-func (s *server) classify(c *tifa.Ctx, err error) (*core.RedirectError, tifa.Error) {
-	var redirect *core.RedirectError
+func (s *server) classify(c *tifa.Ctx, err error) (*tifa.RedirectError, tifa.Error) {
+	var redirect *tifa.RedirectError
 	var e tifa.Error
 	switch {
 	case errors.As(err, &redirect):
-		return &core.RedirectError{URL: s.redirectLocation(c.Request(), redirect.URL, redirect.Status), Status: redirect.Status}, e
+		return &tifa.RedirectError{URL: s.redirectLocation(c.Request(), redirect.URL, redirect.Status), Status: redirect.Status}, e
 	case errors.Is(err, tifa.ErrSSRBusy):
 		c.SetHeader("Retry-After", "1")
 		c.SetHeader("Cache-Control", "no-store")
@@ -506,7 +506,7 @@ func (s *server) askOnError(c *tifa.Ctx, err error) tifa.Error {
 		core.Logger().ErrorContext(c.Context(), "tifa: request failed", "method", c.Request().Method, "path", c.Request().URL.Path, "err", err)
 		return tifa.Error{Status: http.StatusInternalServerError, Message: http.StatusText(http.StatusInternalServerError)}
 	}
-	core.SetSessionPhase(c, core.PhaseError)
+	core.SetSessionPhase(cc(c), core.PhaseError)
 	e := s.hooks.OnError(c, err)
 	if !validStatus(e.Status) {
 		e.Status = http.StatusInternalServerError

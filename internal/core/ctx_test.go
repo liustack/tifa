@@ -37,7 +37,7 @@ func TestLoadCannotWriteResponseBody(t *testing.T) {
 		// A fresh request each time: Use caches by Load, and these Loads share one code address.
 		c, w := newCtx("GET", "", "", 1024)
 		ran := false
-		_, err := Use(c, func(c *Ctx) (int, error) {
+		_, err := use(c, func(c *Ctx) (int, error) {
 			ran = true
 			c.SetHeader("X-Load", "ok")
 			return 0, tc.write(c)
@@ -64,7 +64,7 @@ func TestUseRunsEachLoadOncePerRequest(t *testing.T) {
 	results := make([]string, 4)
 	for i := range results {
 		wg.Go(func() {
-			v, err := Use(c, load)
+			v, err := use(c, load)
 			if err != nil {
 				t.Error(err)
 			}
@@ -86,8 +86,8 @@ func TestUseRunsEachLoadOncePerRequest(t *testing.T) {
 func TestUseRejectsOwnLoad(t *testing.T) {
 	c, _ := newCtx("GET", "", "", 1024)
 	var self func(*Ctx) (int, error)
-	self = func(c *Ctx) (int, error) { return Use(c, self) }
-	if _, err := Use(c, self); err == nil {
+	self = func(c *Ctx) (int, error) { return use(c, self) }
+	if _, err := use(c, self); err == nil {
 		t.Fatal("Use of the running Load must fail")
 	}
 }
@@ -95,10 +95,10 @@ func TestUseRejectsOwnLoad(t *testing.T) {
 func TestUseTurnsPanicIntoError(t *testing.T) {
 	c, _ := newCtx("GET", "", "", 1024)
 	load := func(*Ctx) (int, error) { panic("boom") }
-	if _, err := Use(c, load); err == nil || !strings.Contains(err.Error(), "boom") {
+	if _, err := use(c, load); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("got %v", err)
 	}
-	if _, err := Use(c, load); err == nil {
+	if _, err := use(c, load); err == nil {
 		t.Fatal("second Use must see the stored error")
 	}
 }
@@ -135,7 +135,7 @@ func TestBindReportsClientErrors(t *testing.T) {
 	for _, tc := range cases {
 		c, _ := newCtx("POST", tc.body, tc.contentType, 1024)
 		var in input
-		var e Error
+		var e ClientError
 		if err := c.Bind(&in); !errors.As(err, &e) || e.Status != tc.status {
 			t.Errorf("%s %q: got %v", tc.contentType, tc.body, err)
 		}
@@ -150,7 +150,7 @@ func TestBindRespectsBodyLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		var in input
-		var e Error
+		var e ClientError
 		if err := c.Bind(&in); !errors.As(err, &e) || e.Status != http.StatusRequestEntityTooLarge {
 			t.Errorf("%s: got %v", contentType, err)
 		}
@@ -159,17 +159,6 @@ func TestBindRespectsBodyLimit(t *testing.T) {
 	var in input
 	if err := c.Bind(&in); err != nil {
 		t.Fatalf("within limit: %v", err)
-	}
-}
-
-func TestRedirectIsAnErrorValue(t *testing.T) {
-	err := Redirect("/login", 302)
-	var redirect *RedirectError
-	if !errors.As(err, &redirect) || redirect.URL != "/login" || redirect.Status != 302 {
-		t.Fatalf("got %v", err)
-	}
-	if msg := panicOf(func() { Redirect("/login", 200) }); !strings.Contains(msg, "200") {
-		t.Fatalf("a non-3xx status must panic, recovered %q", msg)
 	}
 }
 
@@ -199,7 +188,7 @@ func TestWithContextCopiesShareTheRequestState(t *testing.T) {
 	sharedLoadRuns = 0
 	d := c.WithContext(context.WithValue(c.Context(), userKey{}, "lin"))
 	for _, x := range []*Ctx{c, d} {
-		if _, err := Use(x, sharedLoad); err != nil {
+		if _, err := use(x, sharedLoad); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -222,7 +211,7 @@ func TestBindJSONReadsToEndOfBody(t *testing.T) {
 		c, _ := newCtx("POST", tc.body, "application/json", 32)
 		var in input
 		err := c.Bind(&in)
-		var e Error
+		var e ClientError
 		if tc.status == 0 && err != nil || tc.status != 0 && (!errors.As(err, &e) || e.Status != tc.status) {
 			t.Errorf("%s: got %v, want status %d", tc.name, err, tc.status)
 		}
@@ -240,7 +229,7 @@ func TestBindFormUsesConfiguredLimitAboveTenMiB(t *testing.T) {
 	if err := c.SetBodyLimit(1 << 20); err != nil {
 		t.Fatal(err)
 	}
-	var e Error
+	var e ClientError
 	if err := c.Bind(&in); !errors.As(err, &e) || e.Status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("form over a lowered limit: %v", err)
 	}
@@ -352,7 +341,7 @@ func TestBindQuery(t *testing.T) {
 	}
 	r = httptest.NewRequest("GET", "/orders?page=two", nil)
 	c = New(httptest.NewRecorder(), r, "/orders", 1024)
-	var e Error
+	var e ClientError
 	if err := c.BindQuery(&in); !errors.As(err, &e) || e.Status != 400 || e.Message != `invalid query parameter "page"` {
 		t.Fatalf("got %v", err)
 	}
@@ -501,30 +490,6 @@ func TestLanguageIsWhatTheServerSet(t *testing.T) {
 	SetLanguage(c, "en-US")
 	if got := c.WithContext(c.Context()).Language(); got != "en-US" {
 		t.Errorf("a copy of the Ctx has Language %q", got)
-	}
-}
-
-func TestAlternatesAreWhatTheLastLoadSet(t *testing.T) {
-	c := New(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), "/", 1<<20)
-	if got, set := AlternatesOf(c); set || got != nil {
-		t.Errorf("alternates %v (set %t) before SetAlternates", got, set)
-	}
-	c.SetAlternates([]Alternate{{Language: "zh-CN", Path: "/a"}})
-	list := []Alternate{{Language: "zh-CN", Path: "/a"}, {Language: "en-US", Path: "/b"}}
-	c.WithContext(c.Context()).SetAlternates(list)
-	got, set := AlternatesOf(c)
-	if !set || !slices.Equal(got, list) {
-		t.Errorf("alternates %v (set %t), want the last list %v", got, set, list)
-	}
-	// The list is copied: changing the slice afterwards changes nothing.
-	list[0].Path = "/changed"
-	if got, _ := AlternatesOf(c); got[0].Path != "/a" {
-		t.Errorf("the list of the page follows the slice of the caller: %v", got)
-	}
-	// An empty list is a list: the page has one version.
-	c.SetAlternates(nil)
-	if got, set := AlternatesOf(c); !set || len(got) != 0 {
-		t.Errorf("after SetAlternates(nil): %v (set %t)", got, set)
 	}
 }
 

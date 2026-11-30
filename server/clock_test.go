@@ -35,7 +35,7 @@ func TestRenderClockFromMiddleware(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	c := core.New(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), "", config.Default().Server.BodyLimit)
+	c := (*tifa.Ctx)(core.New(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), "", config.Default().Server.BodyLimit))
 	calls := 0
 	err = middleware(c, func(c *tifa.Ctx) error {
 		calls++

@@ -28,8 +28,7 @@ import (
 
 const (
 	tifaPath = "github.com/liustack/tifa"
-	corePath = "github.com/liustack/tifa/internal/core"
-	ctxType  = "*" + corePath + ".Ctx"
+	ctxType  = "*" + tifaPath + ".Ctx"
 )
 
 // methods lists the HTTP methods whose handlers route.go may declare, each as a function named
@@ -45,7 +44,7 @@ var hooks = []struct {
 	{"OnStart", []string{"context.Context"}, []string{"error"}, "func(ctx context.Context) error"},
 	{"OnShutdown", []string{"context.Context"}, []string{"error"}, "func(ctx context.Context) error"},
 	{"OnRequest", []string{ctxType, "func(" + ctxType + ") error"}, []string{"error"}, "func(c *tifa.Ctx, next func(*tifa.Ctx) error) error"},
-	{"OnError", []string{ctxType, "error"}, []string{corePath + ".Error"}, "func(c *tifa.Ctx, err error) tifa.Error"},
+	{"OnError", []string{ctxType, "error"}, []string{tifaPath + ".Error"}, "func(c *tifa.Ctx, err error) tifa.Error"},
 	{"OnCommand", []string{"*github.com/spf13/cobra.Command"}, nil, "func(root *cobra.Command)"},
 }
 
@@ -1076,7 +1075,7 @@ func paramMethod(obj types.Object) string {
 		return ""
 	}
 	named, ok := types.Unalias(derefType(fn.Signature().Recv().Type())).(*types.Named)
-	if ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == corePath && named.Obj().Name() == "Ctx" {
+	if ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == tifaPath && named.Obj().Name() == "Ctx" {
 		return fn.Name()
 	}
 	return ""

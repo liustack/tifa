@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/liustack/tifa"
+	"github.com/liustack/tifa/internal/core"
 )
 
 // Stats counts the hits, misses and shared renders of the render memo, and the entries and bytes it
@@ -17,10 +18,10 @@ func TestStatsCountTheMemo(t *testing.T) {
 	get(e.s, "/stats")
 	get(e.s, "/stats")
 	s := e.s.Stats()
-	if s.Memo != (tifa.MemoStats{Entries: 2, Hits: 2, Misses: 2}) {
+	if s.Memo != (core.MemoStats{Entries: 2, Hits: 2, Misses: 2}) {
 		t.Errorf("render memo %+v", s.Memo)
 	}
-	if s.MemoBytes <= 0 || s.MemoSize != e.s.memo.size || s.SSR != (tifa.SSRStats{}) {
+	if s.MemoBytes <= 0 || s.MemoSize != e.s.memo.size || s.SSR != (core.SSRStats{}) {
 		t.Errorf("%+v", s)
 	}
 }

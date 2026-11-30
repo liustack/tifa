@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/liustack/tifa"
 	"github.com/liustack/tifa/internal/config"
 	"github.com/liustack/tifa/internal/core"
 )
@@ -132,11 +133,11 @@ func (w *headerOnly) Write(b []byte) (int, error) { return len(b), nil }
 func (s *server) sessionOfCookie(r *http.Request) (*core.BrowserSession, error) {
 	read := *r
 	read.Body = http.NoBody
-	c := core.New(&headerOnly{h: http.Header{}}, &read, "", 0)
-	if err := core.AttachSession(c, s.sessionEnv()); err != nil {
+	c := (*tifa.Ctx)(core.New(&headerOnly{h: http.Header{}}, &read, "", 0))
+	if err := core.AttachSession(cc(c), s.sessionEnv()); err != nil {
 		return nil, err
 	}
-	v, err := core.BrowserSessionOf(c)
+	v, err := core.BrowserSessionOf(cc(c))
 	if err != nil {
 		return nil, err
 	}

@@ -199,7 +199,7 @@ func isPatternCall(info *types.Info, e ast.Expr) bool {
 		return false
 	}
 	named, ok := types.Unalias(derefType(fn.Signature().Recv().Type())).(*types.Named)
-	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == corePath && named.Obj().Name() == "Ctx"
+	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == tifaPath && named.Obj().Name() == "Ctx"
 }
 
 func isStringsHasPrefix(info *types.Info, call *ast.CallExpr) bool {

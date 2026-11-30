@@ -35,8 +35,8 @@ flowchart LR
 
 | Package | What it owns |
 | --- | --- |
-| `tifa`, `tifatest`, `content` | The public API. `tifa` is thin: it forwards to `internal/core`. `tifatest` makes a `Ctx` for tests |
-| `internal/core` | `Ctx`, errors, the JSON rules, sessions and the session store, the render clock |
+| `tifa`, `tifatest`, `content` | The public API. `tifa` defines its own types, so `go doc` and pkg.go.dev show their fields and methods: `tifa.Ctx` is `type Ctx core.Ctx`, whose methods call those of `internal/core`, and the server converts between the two pointers for free. `tifatest` makes a `Ctx` for tests |
+| `internal/core` | The state of a request behind `tifa.Ctx` and the functions the server builds and reads it with, the errors of a client mistake (turned into `tifa.Error` where they leave), the JSON rules, sessions and the session store, the render clock |
 | `server` | The HTTP server: routing, `OnRequest`, page and data requests, the render memo, compression, HTTPS, cross-site check, graceful stop |
 | `internal/ssr` | The pool of [beastjs](https://github.com/liustack/beastjs) VMs and the render call |
 | `internal/config` | Settings: sources, flags, values and their errors |

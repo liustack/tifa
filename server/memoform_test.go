@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liustack/tifa"
 	"github.com/liustack/tifa/internal/config"
 	"github.com/liustack/tifa/internal/core"
 	"github.com/liustack/tifa/internal/ssr"
@@ -312,7 +313,7 @@ func TestAZstdHitDropsAContentLength(t *testing.T) {
 	page := cachedPage{gzip: compressPage(html), n: len(html)}
 	r := httptest.NewRequest("GET", "/stats", nil)
 	w := httptest.NewRecorder()
-	c := core.New(w, r, "/stats", config.Default().Server.BodyLimit)
+	c := (*tifa.Ctx)(core.New(w, r, "/stats", config.Default().Server.BodyLimit))
 	w.Header().Set("Content-Length", "12")
 	if err := writeCached(c, 200, page, "zstd"); err != nil {
 		t.Fatal(err)
