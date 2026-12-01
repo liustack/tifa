@@ -10,6 +10,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 - `tifa errors` says whether a browser ran the pages: its last line names the pages that loaded in a browser since the last build, or says `Browser not checked` when none did, so `No errors` no longer passes for a browser that never ran. The dev client tells `tifa dev` once a page loaded. `--json` has `browserPages`, `hasPages` and `visits`. The exit status is the same.
 - Each error `tifa errors` lists ends with the doc section that explains its kind, such as `See docs/build-and-deploy/dev-errors.md#when-a-build-fails`, in the folder `go tool tifa docs` prints. `--json` has it as `doc`.
 
+### Changed
+
+- Server rendering runs on beastjs v0.33.10. The pages and their HTML are the same (160 pages of the example shop were compared byte for byte). Each render VM holds about 50 KB less, as the engine now shares the read-only data of its built-in objects across the VMs of a process.
+
 ### Fixed
 
 - `tifa errors` run right after a save, before the files went quiet for 100 ms and the build started, answered with the errors from before the save. It now waits for the saved files to go into a build first, as page requests do.
