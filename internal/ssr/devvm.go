@@ -597,18 +597,17 @@ func (l *devLink) settle(vm *VM) (time.Duration, error) {
 			return 0, err
 		}
 	}
-	// Await of a promise nothing settles ends when nothing is left to run or wait for, with an
-	// error that is not one of the script: the script's are an *beastjs.Error, a stop of the link
+	// Await of a promise nothing settles ends with ErrNeverSettles once nothing is left to run or
+	// wait for. Any other error, such as one of the script, fails the settle, and a stop of the link
 	// is its context.
 	_, err := vm.Await(l.ctx, l.never)
-	var scriptErr *beastjs.Error
 	switch {
 	case l.ctx.Err() != nil:
 		return time.Since(start), ErrClosed
-	case errors.As(err, &scriptErr):
-		return time.Since(start), err
+	case errors.Is(err, beastjs.ErrNeverSettles):
+		return time.Since(start), nil
 	}
-	return time.Since(start), nil
+	return time.Since(start), err
 }
 
 // await evaluates source, which gives a promise, and waits until it settles. A rejection is the
