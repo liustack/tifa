@@ -36,7 +36,7 @@ func TestDeployUnitsServeVisitors(t *testing.T) {
 	plain := unitsOf("shop", httpPort, "", false, false)
 	has("plain socket", plain.socket, "[Socket]\nListenStream=80\n\n[Install]")
 	has("plain service", plain.service, "Requires=tifa-shop.socket\nAfter=tifa-shop.socket\n", "ExecStart=%h/shop/current/shop\n")
-	if plain.http != "" || strings.Contains(plain.service, "Environment=") || strings.Contains(plain.socket, "127.0.0.1") {
+	if plain.http != "" || strings.Contains(plain.service, "Environment=SERVER_TLS") || strings.Contains(plain.socket, "127.0.0.1") {
 		t.Errorf("plain HTTP: %+v", plain)
 	}
 
@@ -51,7 +51,7 @@ func TestDeployUnitsServeVisitors(t *testing.T) {
 
 	tunnel := unitsOf("shop", 9531, "", false, false)
 	has("tunnel socket", tunnel.socket, "[Socket]\nListenStream=127.0.0.1:9531\n")
-	if tunnel.http != "" || strings.Contains(tunnel.service, "Environment=") {
+	if tunnel.http != "" || strings.Contains(tunnel.service, "Environment=SERVER_TLS") {
 		t.Errorf("behind the tunnel: %+v", tunnel)
 	}
 }

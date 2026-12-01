@@ -184,6 +184,9 @@ func TestDeployUnits(t *testing.T) {
 	for _, want := range []string{
 		"Requires=tifa-shop.socket\nAfter=tifa-shop.socket\n",
 		"WorkingDirectory=%h/shop/shared\n",
+		// The debug socket, in a folder of the app that systemd makes for the service alone and
+		// removes when it stops.
+		"RuntimeDirectory=tifa-shop\nRuntimeDirectoryMode=0700\nEnvironment=SERVER_DEBUG_SOCKET=%t/tifa-shop/debug.sock\n",
 		"ExecStart=%h/shop/current/shop\n",
 		"Restart=on-failure\nRestartSec=2s\n",
 		// Without this, systemd stops restarting after 5 starts in 10 seconds and leaves the unit

@@ -542,7 +542,9 @@ type appUnits struct{ socket, http, service string }
 //
 // The sockets hold the ports while the program restarts, see docs/build-and-deploy/deploy-by-hand.md. With
 // HTTPS the program gets two, each named by the setting it serves, and the settings of the
-// built-in HTTPS in its environment: the certificates stay in certs, next to the releases.
+// built-in HTTPS in its environment: the certificates stay in certs, next to the releases. The
+// program opens its debug socket, which tifa deploy stats reads, in a folder of the run folder of
+// the user that systemd makes, 0700, for the service and removes when it stops.
 func unitsOf(app string, port int, domain string, open, cert bool) appUnits {
 	return unitsAt(app, port, domain, open, cert, "")
 }
@@ -605,6 +607,9 @@ After=%[2]s
 
 [Service]
 WorkingDirectory=%%h/%[1]s/shared
+RuntimeDirectory=tifa-%[1]s
+RuntimeDirectoryMode=0700
+Environment=SERVER_DEBUG_SOCKET=%%t/tifa-%[1]s/debug.sock
 ExecStart=%%h/%[1]s/current/%[1]s
 %[3]sRestart=on-failure
 RestartSec=2s
