@@ -1,7 +1,7 @@
 package main
 
 // tifa deploy setup installs and logs in cf and gh on this machine, when tifa.yaml needs them:
-// cf for deploy.front cloudflare (which deploy.connect cloudflare needs too), and gh for deploy.auto
+// cf for deploy.front cloudflare (which connect cloudflare needs too), and gh for deploy.auto
 // github without TIFA_DEPLOY_GITHUB_TOKEN. Installing and logging in are steps of a plan of their
 // own, and the developer's y to it is the consent. The rest of the plan reads Cloudflare and
 // GitHub with the tools, so setup plans it after them and asks again.

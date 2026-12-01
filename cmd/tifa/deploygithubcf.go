@@ -1,9 +1,10 @@
 package main
 
-// The Cloudflare part of deploy.connect cloudflare in tifa deploy setup: the ssh of the server is
-// reached through the Cloudflare Tunnel of the server, and Cloudflare Access decides who may open
-// it: the service token of the repository when the block deploy.auto is there, and the service
-// token of each machine that ran setup (deploymachine.go). The application and its names belong to
+// The Cloudflare part of connect cloudflare (deploy.connect or deploy.auto.connect) in tifa deploy
+// setup: the ssh of the server is reached through the Cloudflare Tunnel of the server, and
+// Cloudflare Access decides who may open it: the service token of the repository with
+// deploy.auto.connect cloudflare, and the service token of each machine that ran setup with
+// deploy.connect cloudflare (deploymachine.go). The application and its names belong to
 // the ssh host name, which belongs to the domain, so they are the same with and without CI.
 // Like deploycf.go it does everything with the cf of the user, and keeps no Cloudflare token. The
 // secret of the service token goes from cf to the caller, which hands it to gh.
@@ -191,9 +192,9 @@ func policyByName(ctx context.Context, name string) (*cfPolicy, error) {
 // The service token and the policy of repo (when repo is not empty) always go, and leave the
 // applications they were attached to. Unless keepApp, the applications of the ssh host name of
 // domain go too, each with its route in the tunnel and its DNS record and the service tokens and
-// policies of the machines, once no other policy is attached to it. keepApp is for deploy.connect cloudflare staying on while CI goes:
-// the people who deploy from their machines still need the application. It reports whether there
-// was anything, and with apply false it changes nothing.
+// policies of the machines, once no other policy is attached to it. keepApp is for deploy.connect
+// cloudflare staying on while CI goes: the machines that deploy still need the application. It
+// reports whether there was anything, and with apply false it changes nothing.
 func removeSSHAccess(ctx context.Context, repo, domain, tunnelID string, keepApp, apply bool, say func(string, ...any)) (bool, error) {
 	var ids []string
 	var policy *cfPolicy

@@ -1722,6 +1722,75 @@ func TestSetupMachineTokenRepaired(t *testing.T) {
 	}
 }
 
+// This machine through the tunnel, CI direct: this machine gets its token, the file and the block,
+// and CI gets the address of the server and no token of its own.
+func TestSetupMachineTunnelCIDirect(t *testing.T) {
+	homeOf(t)
+	root := setupApp(t, "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n  connect: cloudflare\n  auto:\n    connect: direct\n", nil)
+	newSetupServer(t, "hostname 203.0.113.7\n", factsOf("shop", 9531, tunnelFacts))
+	cf := cfSetup(t, "example.com")
+	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
+	gh := newFakeGH()
+	gh.install(t)
+	out, err := runSetup(t, root, false, "", "--yes")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if len(cf.apps) != 1 {
+		t.Fatalf("apps %v\n%s", cf.apps, out)
+	}
+	host := cf.apps[0]["domain"].(string)
+	c, _ := fragmentOf(t, host)
+	if len(cf.tokens) != 1 || cf.tokens[0]["name"] != c.name || gh.secrets[secretCFID] != "" || gh.secrets[secretCFSecret] != "" {
+		t.Errorf("tokens %v, secrets %v", cf.tokens, gh.secrets)
+	}
+	if gh.secrets[secretHost] != "ssh://203.0.113.7:22" || !strings.Contains(out, "github: where CI logs in (direct)") {
+		t.Errorf("CI logs in at %q:\n%s", gh.secrets[secretHost], out)
+	}
+	text, _ := os.ReadFile(filepath.Join(root, githubWorkflowPath))
+	if strings.Contains(string(text), "cloudflared") {
+		t.Errorf("the workflow runs cloudflared:\n%s", text)
+	}
+}
+
+// This machine direct, CI through the tunnel: CI gets its token, and this machine keeps reaching the
+// server as TIFA_DEPLOY_HOST names it, with no token, no file and no block of its own.
+func TestSetupMachineDirectCITunnel(t *testing.T) {
+	homeOf(t)
+	root := setupApp(t, "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n  auto:\n    connect: cloudflare\n", map[string]string{".env": "TIFA_DEPLOY_HOST=vps\n"})
+	t.Setenv(deployHostEnv, "")
+	srv := newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
+	cf := cfSetup(t, "example.com")
+	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
+	gh := newFakeGH()
+	gh.install(t)
+	out, err := runSetup(t, root, false, "", "--yes")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	host := gh.secrets[secretHost]
+	if !sshHostName.MatchString(host) || gh.secrets[secretCFID] == "" || len(cf.tokens) != 1 || cf.tokens[0]["name"] != accessName("acme/shop") {
+		t.Errorf("host %q, tokens %v", host, cf.tokens)
+	}
+	if frag, _ := fragmentPath(host); exists(frag) || strings.Contains(out, "this machine: a block for") || strings.Contains(out, "a service token for this machine") || strings.Contains(srv.calls(), "check tifa") {
+		t.Errorf("this machine was set up for the tunnel:\n%s", out)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, ".env")); string(data) != "TIFA_DEPLOY_HOST=vps\n" {
+		t.Errorf(".env: %q", data)
+	}
+	text, _ := os.ReadFile(filepath.Join(root, githubWorkflowPath))
+	if !strings.Contains(string(text), "ProxyCommand cloudflared access ssh") {
+		t.Errorf("workflow:\n%s", text)
+	}
+	// A second run has nothing to do, and keeps the ssh host name of CI.
+	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts+"ghkey acme/shop\n"))
+	cf.calls = nil
+	out, _ = runSetup(t, root, false, "", "--yes")
+	if len(cf.writes()) != 0 || strings.Contains(out, "  add     ") || strings.Contains(out, "  change  ") || strings.Contains(out, "  remove  ") || gh.secrets[secretHost] != host {
+		t.Errorf("a second run wrote %v:\n%s", cf.writes(), out)
+	}
+}
+
 // A cf logged in with an API token gives no email, which the token of the machine does not need.
 func TestSetupCloudflareSSHWithAnAPIToken(t *testing.T) {
 	homeOf(t)

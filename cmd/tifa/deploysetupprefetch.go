@@ -107,7 +107,7 @@ func (r *setupRun) prefetch(ctx context.Context, wg *sync.WaitGroup) {
 		for _, rs := range hostRules(t.domain) {
 			spawn(func() { ensureRules(ctx, zone.Name, rs, false) })
 		}
-		if t.connectMode != connCloudflare {
+		if !t.machineTunnel() && !t.ciTunnel() {
 			return
 		}
 		spawn(func() {
@@ -123,7 +123,7 @@ func (r *setupRun) prefetch(ctx context.Context, wg *sync.WaitGroup) {
 				}
 			}
 		})
-		if !t.github {
+		if !t.ciTunnel() {
 			return
 		}
 		<-repoDone

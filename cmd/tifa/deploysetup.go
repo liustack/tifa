@@ -463,16 +463,16 @@ func buildSetupPlan(ctx context.Context, t deployTarget, f setupFlags, tools boo
 	if err := r.githubSteps(ctx, &p); err != nil {
 		return p, r, err
 	}
-	// With CI, the GitHub part plans the ssh host name too: it needs the repository for the
-	// token. Without CI the ssh host name is for the machines of the people alone.
+	// When CI goes through the tunnel, the GitHub part plans the ssh host name: it needs the
+	// repository for the token. Otherwise the ssh host name is for the machines alone.
 	switch {
-	case t.connectMode == connCloudflare && !t.github:
+	case t.machineTunnel() && !t.ciTunnel():
 		if !r.useCF(ctx) {
 			p.cannot(sshAccessWhat, cfNeed())
 		} else if err := r.accessSteps(ctx, &p); err != nil {
 			return p, r, err
 		}
-	case t.connectMode != connCloudflare && t.domain != "":
+	case !t.machineTunnel() && !t.ciTunnel() && t.domain != "":
 		// A domain that no zone of the account holds is already a step setup cannot do: there is no
 		// Access application of it to take away.
 		if !r.accessRemovalPlanned && r.zone.Name != "" && r.useCF(ctx) {
@@ -486,7 +486,7 @@ func buildSetupPlan(ctx context.Context, t deployTarget, f setupFlags, tools boo
 			if hosts, files, err := localSSHFor(path, t.app, t.domain); err != nil {
 				p.cannot("this machine: the block of tifa "+t.app+" in "+path, err.Error())
 			} else if len(hosts)+len(files) > 0 {
-				p.add(opRemove, localSSHText(path, t.app, hosts, files)+", since deploy.connect is not cloudflare any more", func(context.Context) (string, error) {
+				p.add(opRemove, localSSHText(path, t.app, hosts, files)+", since neither deploy.connect nor deploy.auto.connect is cloudflare", func(context.Context) (string, error) {
 					return "", removeLocalSSH(path, t.app, t.domain)
 				})
 			}
@@ -1011,7 +1011,7 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 	// connect is the text of the secret TIFA_DEPLOY_HOST: with a direct login the whole target, port
 	// included, so the workflow needs no Port line and shows no address. port goes with the host
 	// name into the host keys. With tailscale the host is the one the runner reaches on the tailnet.
-	if t.connectMode != connCloudflare {
+	if t.ciConnect != connCloudflare {
 		for i := range servers {
 			resolved, err := resolveSSH(ctx, servers[i].t.host)
 			if err != nil {
@@ -1084,7 +1084,7 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 		}
 		fingerprint := func() string {
 			servers[0].st = r.st
-			parts := []string{t.connectMode}
+			parts := []string{t.ciConnect}
 			for _, s := range servers {
 				parts = append(append(parts, s.connect, strconv.Itoa(s.port)), s.st.HostKeys...)
 			}
@@ -1096,7 +1096,7 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 			current = current && r.ghNames[n]
 		}
 		what := strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
-		text := fmt.Sprintf("github: where CI logs in (%s) and the host keys it trusts, the secrets %s", t.connectMode, what)
+		text := fmt.Sprintf("github: where CI logs in (%s) and the host keys it trusts, the secrets %s", t.ciConnect, what)
 		if current {
 			p.ok(text)
 		} else {
@@ -1118,12 +1118,12 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 			})
 		}
 	}
-	if t.connectMode == connTailscale {
+	if t.ciConnect == connTailscale {
 		r.tailscaleIdentitySteps(p)
 	}
 
 	// The workflow.
-	spec, err := workflowSpec(t, r.branch, ciName, t.connectMode)
+	spec, err := workflowSpec(t, r.branch, ciName, t.ciConnect)
 	if err != nil {
 		return err
 	}
@@ -1215,7 +1215,7 @@ func (r *setupRun) accessSteps(ctx context.Context, p *setupPlan) error {
 	// that lets someone in are made, so the ssh host name is never open to everyone. The steps
 	// run in the order of the plan, and a failed one stops the rest.
 	admits := false
-	if t.github && r.repo.Name != "" {
+	if t.ciTunnel() && r.repo.Name != "" {
 		ok, err := r.tokenSteps(ctx, p, host)
 		if err != nil {
 			return err
@@ -1452,10 +1452,10 @@ func (r *setupRun) pastePurgeToken(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// removeAccessIfUnwanted takes away the Cloudflare Access of the repository when deploy.connect is
-// not cloudflare any more.
+// removeAccessIfUnwanted takes away the Cloudflare Access of the repository when CI does not go
+// through the tunnel.
 func (r *setupRun) removeAccessIfUnwanted(ctx context.Context, p *setupPlan) error {
-	if r.t.connectMode == connCloudflare || r.ghVars[varMarker] == "" {
+	if r.t.ciTunnel() || r.ghVars[varMarker] == "" {
 		return nil
 	}
 	return r.removeAccess(ctx, p)
@@ -1469,7 +1469,7 @@ func (r *setupRun) removeAccess(ctx context.Context, p *setupPlan) error {
 	keepApp := r.t.connectMode == connCloudflare && !r.removing
 	if !r.removing && r.t.connectMode != connCloudflare && looksLikeSSHHost(r.t.dest.name, r.t.domain) {
 		// The developer reaches the server by the ssh host name that this would take away.
-		p.cannot("cloudflare: the ssh host name "+r.t.dest.name+", its route, DNS record and Access application, which tifa made and deploy.connect no longer asks for",
+		p.cannot("cloudflare: the ssh host name "+r.t.dest.name+", its route, DNS record and Access application, which tifa made and neither deploy.connect nor deploy.auto.connect asks for",
 			"TIFA_DEPLOY_HOST is that host name, and removing it would cut the way setup reaches the server. Set TIFA_DEPLOY_HOST to the address of the server (its ssh port must be open to you), and run setup again: it then removes them, and the block of your ssh config")
 	} else if r.useCF(ctx) {
 		found, err := removeSSHAccess(ctx, repo, r.t.domain, r.st.TunnelID, keepApp, false, nil)
@@ -1698,8 +1698,8 @@ func checkSetupFlags(t deployTarget, f setupFlags) error {
 	switch {
 	case f.purgeToken && t.domain == "":
 		return errors.New("--cache-purge-token is for the token that clears the CDN cache at each deploy, which needs deploy.front: cloudflare in tifa.yaml")
-	case f.tailscaleClientID != "" && (t.connectMode != connTailscale || !t.github):
-		return errors.New("--tailscale-client-id is for the identity CI joins your tailnet with, which needs deploy.connect: tailscale and the block deploy.auto in tifa.yaml")
+	case f.tailscaleClientID != "" && (t.ciConnect != connTailscale || !t.github):
+		return errors.New("--tailscale-client-id is for the identity CI joins your tailnet with, which needs connect: tailscale in the block deploy.auto of tifa.yaml")
 	case f.tailscaleClientID != "":
 		if err := checkTailscaleClientID(strings.TrimSpace(f.tailscaleClientID)); err != nil {
 			return fmt.Errorf("--tailscale-client-id: %w", err)

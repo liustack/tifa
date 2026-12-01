@@ -67,9 +67,12 @@ type deployTarget struct {
 	// for itself, and with front nginx, which nginx routes by: the host of site.url when that is a
 	// domain, else empty, and visitors get plain HTTP on port 80.
 	front, own string
-	// connectMode is how ssh reaches the server: direct, cloudflare or tailscale. github says
-	// the block deploy.auto is there: the GitHub Actions of the repository deploy the app, as auto says.
+	// connectMode is how ssh reaches the server from this machine, deploy.connect: direct or
+	// cloudflare. ciConnect is how the runner of GitHub Actions reaches it, deploy.auto.connect:
+	// direct, cloudflare or tailscale. github says the block deploy.auto is there: the GitHub
+	// Actions of the repository deploy the app, as auto says.
 	connectMode  string
+	ciConnect    string
 	github       bool
 	auto         config.Auto
 	startTimeout time.Duration
@@ -95,6 +98,11 @@ type deployTarget struct {
 	// there already, or on a password typed.
 	newConn bool
 }
+
+// machineTunnel says this machine reaches the server through the Cloudflare Tunnel, and ciTunnel
+// that GitHub Actions does.
+func (t deployTarget) machineTunnel() bool { return t.connectMode == connCloudflare }
+func (t deployTarget) ciTunnel() bool      { return t.github && t.ciConnect == connCloudflare }
 
 // several says the app runs on more than one server.
 func (t deployTarget) several() bool { return t.count > 1 }
@@ -141,10 +149,22 @@ func deployDomain(d config.Deploy, siteURL string) (string, error) {
 	switch {
 	case d.Connect == "cloudflare" && d.Front != "cloudflare":
 		return "", errors.New("deploy.connect is cloudflare, and the ssh host name is made from the domain of site.url: set deploy.front to cloudflare")
-	case d.Connect == "tailscale" && !d.Auto.On:
-		return "", errors.New("deploy.connect is tailscale, which is how GitHub Actions reaches the server: add the block deploy.auto (auto: {}), or set deploy.connect to direct")
+	case d.Auto.On && d.CIConnect() == "cloudflare" && d.Front != "cloudflare":
+		return "", errors.New("deploy.auto.connect is cloudflare, and the ssh host name is made from the domain of site.url: set deploy.front to cloudflare")
 	}
 	return domain, nil
+}
+
+// isTailscaleHost says host is a name of Tailscale MagicDNS or an address of a tailnet, in
+// 100.64.0.0/10.
+func isTailscaleHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if strings.HasSuffix(host, ".ts.net") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	_, tailnet, _ := net.ParseCIDR("100.64.0.0/10")
+	return ip != nil && tailnet.Contains(ip)
 }
 
 // isIPOrLocal says host is an IP address or localhost, which no Cloudflare zone holds.
@@ -318,6 +338,15 @@ func loadDeployTargets(dir string, hostFlags []string, notice io.Writer) ([]depl
 		return nil, err
 	}
 	d := settings.Deploy
+	// A Tailscale address is reachable from the tailnet only, which a runner of GitHub Actions joins
+	// with deploy.auto.connect tailscale.
+	if d.Auto.On && d.CIConnect() == "direct" {
+		for _, h := range hosts {
+			if isTailscaleHost(h.name) {
+				return nil, fmt.Errorf("%s names %s, a Tailscale address, and GitHub Actions cannot reach it directly (deploy.auto.connect is direct): write connect: tailscale under deploy.auto in tifa.yaml", h.fromText(), h.name)
+			}
+		}
+	}
 	// Several servers share the load behind a load balancer of the user, and no other front.
 	if why, ok := oneServerFronts[d.Front]; ok && len(hosts) > 1 {
 		return nil, fmt.Errorf("%s names %d servers, and deploy.front is %s, %s: set deploy.front to external in tifa.yaml, and put the servers behind a load balancer of yours", hosts[0].fromText(), len(hosts), d.Front, why)
@@ -332,7 +361,7 @@ func loadDeployTargets(dir string, hostFlags []string, notice io.Writer) ([]depl
 	ts := make([]deployTarget, len(hosts))
 	for i, h := range hosts {
 		ts[i] = deployTarget{root: root, app: app, host: h.addr(), dest: h, domain: domain, front: d.Front, own: own,
-			connectMode: d.Connect, startTimeout: d.StartTimeout, releaseCmd: d.ReleaseCommand, github: d.Auto.On, auto: d.Auto,
+			connectMode: d.Connect, ciConnect: d.CIConnect(), startTimeout: d.StartTimeout, releaseCmd: d.ReleaseCommand, github: d.Auto.On, auto: d.Auto,
 			index: i, count: len(hosts), open: d.Front == "external", fixedPort: fixedPort, listenIP: listenIP}
 	}
 	return ts, nil
@@ -755,12 +784,13 @@ When all is right it prints one line and asks nothing. It can run again at any t
             another program on ports 80 and 443
   auto      with deploy.auto: a key for the repository, secrets, and the workflow (needs
             gh logged in, or a fine-grained token in TIFA_DEPLOY_GITHUB_TOKEN, and with
-            deploy.connect cloudflare also cf)
-  ssh       with deploy.connect cloudflare: an ssh host name on the tunnel and its Access
-            application, which admits the email of your cf login. On this machine: cloudflared
-            (installed with brew or winget when missing), a block in ~/.ssh/config, a check
-            that ssh gets through (the first time it opens the Access login in your browser),
-            and then TIFA_DEPLOY_HOST in .env is the ssh host
+            deploy.auto.connect cloudflare also cf)
+  ssh       with deploy.connect cloudflare: an ssh host name on the tunnel, its Access
+            application, and an Access service token of this machine with its policy. On this
+            machine: cloudflared (installed with brew or winget when missing), the secret of
+            the token in ~/.tifa/ssh/<ssh host>.conf and nowhere else, a block in ~/.ssh/config
+            that includes that file, a check that ssh gets through, and then TIFA_DEPLOY_HOST
+            in .env is the ssh host
 
 --plan prints the plan and stops. It changes nothing, on the server, in Cloudflare, in GitHub,
 in ~/.tifa or on this machine (no tool is installed or logged in), and it asks nothing, so a

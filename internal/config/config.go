@@ -56,8 +56,9 @@ type Deploy struct {
 	// user in front, such as a load balancer, a Cloudflare of their own or a proxy, sends plain
 	// HTTP to the port of the app on each server.
 	Front string
-	// Connect is the one path ssh takes to the server, from this machine and from CI: direct,
-	// cloudflare or tailscale.
+	// Connect is how ssh reaches the server from the machine of the developer: direct, as
+	// TIFA_DEPLOY_HOST names it (a Tailscale name included), or cloudflare, through the Cloudflare
+	// Tunnel with a service token of that machine.
 	Connect string
 	// ReleaseCommand is a command of the app and its arguments, such as migrate, that tifa deploy
 	// runs on the server with the program of the new release before it starts it, as tifa deploy
@@ -81,6 +82,18 @@ type Auto struct {
 	// Needs is the workflow file in .github/workflows that must pass first, or none to wait for
 	// nothing. Without the key it is ci.yml.
 	Needs string
+	// Connect is how the runner of GitHub Actions reaches the server: direct, cloudflare or
+	// tailscale. Empty when not written: Deploy.CIConnect then gives Deploy.Connect.
+	Connect string
+}
+
+// CIConnect is how the runner of GitHub Actions reaches the server: deploy.auto.connect, and
+// deploy.connect when that is not written.
+func (d Deploy) CIConnect() string {
+	if d.Auto.Connect != "" {
+		return d.Auto.Connect
+	}
+	return d.Connect
 }
 
 // Build is read by the tifa CLI only. It may appear in the project tifa.yaml and nowhere else.
@@ -371,11 +384,12 @@ func fields(c *Config) []field {
 		{"session.max_age", "How long a session lasts, from the moment it is set", ageValue{&c.Session.MaxAge}},
 		{"session.memory_limit", "Bytes the default in-memory session store may hold", sizeValue{&c.Session.MemoryLimit, 1}},
 		{"deploy.front", "What sits between visitors and the app, no default and needed by tifa deploy: cloudflare, none, external or nginx, on the host of site.url", frontValue{&c.Deploy.Front}},
-		{"deploy.connect", "How deploys reach the server over ssh, from this machine and from CI: direct, cloudflare (through the Cloudflare Tunnel) or tailscale", connectValue{&c.Deploy.Connect}},
+		{"deploy.connect", "How this machine reaches the server over ssh: direct (as TIFA_DEPLOY_HOST names it) or cloudflare (through the Cloudflare Tunnel)", connectValue{&c.Deploy.Connect}},
 		{"deploy.release_command", "A command of the app, such as migrate, that each deploy runs on the server with the new release before it starts it, while the old one still serves. Empty runs nothing", commandValue{&c.Deploy.ReleaseCommand}},
 		{"deploy.start_timeout", "How long a new release may take to start and pass its health check, from 1s to 10m, 30s when left out", startTimeoutValue{&c.Deploy.StartTimeout}},
 		{"deploy.auto.branch", "With the block deploy.auto, the branch that deploys from GitHub Actions, the default branch of the repository when left out", branchValue{&c.Deploy.Auto.Branch}},
 		{"deploy.auto.needs", "With the block deploy.auto, the workflow file in .github/workflows that must pass before a deploy (ci.yml when left out), or none to wait for nothing", needsValue{&c.Deploy.Auto.Needs}},
+		{"deploy.auto.connect", "With the block deploy.auto, how GitHub Actions reaches the server over ssh: direct, cloudflare (through the Cloudflare Tunnel) or tailscale, deploy.connect when left out", autoConnectValue{&c.Deploy.Auto.Connect}},
 	}
 }
 
@@ -618,7 +632,7 @@ var emptyHints = map[string]string{
 }
 
 // autoKeys are the keys of the block deploy.auto.
-var autoKeys = []string{"branch", "needs"}
+var autoKeys = []string{"branch", "needs", "connect"}
 
 // projectDeploy checks what the field loop of Project cannot: the block deploy.auto, which is there when its key is, whatever its keys say.
 func projectDeploy(entries map[string]entry, c *Config) (errs []error) {
@@ -635,9 +649,9 @@ func projectDeploy(entries map[string]entry, c *Config) (errs []error) {
 	block, ok := entries["deploy.auto"]
 	switch {
 	case ok && !block.mapping && block.typ == "null" && block.err == nil:
-		errs = append(errs, errors.New(where(block)+"deploy.auto: write auto: {} to turn it on with the defaults, or give it the keys branch and needs, or delete the line"))
+		errs = append(errs, errors.New(where(block)+"deploy.auto: write auto: {} to turn it on with the defaults, or give it the keys branch, needs and connect, or delete the line"))
 	case ok && !block.mapping:
-		errs = append(errs, errors.New(where(block)+"deploy.auto is a block: write auto: {} to turn it on with the defaults, or give it the keys branch and needs"))
+		errs = append(errs, errors.New(where(block)+"deploy.auto is a block: write auto: {} to turn it on with the defaults, or give it the keys branch, needs and connect"))
 	case ok || len(below) > 0:
 		c.Deploy.Auto.On = true
 		seen := map[string]bool{}
@@ -645,7 +659,7 @@ func projectDeploy(entries map[string]entry, c *Config) (errs []error) {
 			name := "deploy.auto." + strings.Split(strings.TrimPrefix(key, "deploy.auto."), ".")[0]
 			if !slices.Contains(autoKeys, strings.TrimPrefix(name, "deploy.auto.")) && !seen[name] {
 				seen[name] = true
-				errs = append(errs, errors.New(where(entries[key])+name+" is not a key of deploy.auto: use branch or needs"))
+				errs = append(errs, errors.New(where(entries[key])+name+" is not a key of deploy.auto: use branch, needs or connect"))
 			}
 		}
 	}

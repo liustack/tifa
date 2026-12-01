@@ -1,6 +1,6 @@
 package main
 
-// deploy.connect tailscale: the runner of GitHub Actions joins the tailnet, and only it does. Your own
+// deploy.auto.connect tailscale: the runner of GitHub Actions joins the tailnet, and only it does. Your own
 // machine reaches the server however it already does, with the address in TIFA_DEPLOY_HOST.
 //
 // CI joins with Tailscale workload identity federation: the runner gets a token from GitHub that
@@ -146,10 +146,10 @@ func (r *setupRun) identitySet() bool {
 	return id != "" && r.ghVars[varTSAudience] == tailscaleAudience(id)
 }
 
-// tailscaleVariableSteps takes away the identity variables when deploy.connect is not tailscale
-// any more.
+// tailscaleVariableSteps takes away the identity variables when deploy.auto.connect is not
+// tailscale.
 func (r *setupRun) tailscaleVariableSteps(p *setupPlan) {
-	if r.ghVars[varMarker] == "" || r.t.connectMode == connTailscale {
+	if r.ghVars[varMarker] == "" || r.t.ciConnect == connTailscale {
 		return
 	}
 	repo := r.repo.Name
@@ -162,7 +162,7 @@ func (r *setupRun) tailscaleVariableSteps(p *setupPlan) {
 	if len(vars) == 0 {
 		return
 	}
-	p.add(opRemove, "github: the variables "+strings.Join(vars, " and ")+", which tifa set and deploy.connect no longer needs", func(ctx context.Context) (string, error) {
+	p.add(opRemove, "github: the variables "+strings.Join(vars, " and ")+", which tifa set and deploy.auto.connect does not need", func(ctx context.Context) (string, error) {
 		for _, n := range vars {
 			if err := r.gh.DeleteVariable(ctx, repo, n); err != nil {
 				return "", err

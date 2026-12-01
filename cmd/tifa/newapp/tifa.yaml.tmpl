@@ -73,9 +73,10 @@
 #   nginx       an nginx that setup installs, to share ports 80 and 443 between several apps on one server when you do not use Cloudflare. Not recommended.
 deploy:
   front: cloudflare
-#   connect: direct         # how deploys reach the server over ssh: direct | cloudflare (through the Cloudflare Tunnel) | tailscale (CI joins your tailnet)
+#   connect: direct         # how this machine reaches the server over ssh: direct (as TIFA_DEPLOY_HOST says, a Tailscale name too) | cloudflare (through the Cloudflare Tunnel, with a service token of this machine)
 #   release_command: migrate   # example: a command of the app that each deploy runs once with the new release, before it starts it and while the old release serves, so a long migration does not stall the site. If it fails, the deploy stops and nothing changes. Left out: none, and OnStart migrates
 #   start_timeout: 30s      # how long a new release may take to start and answer /healthz, from 1s to 10m. Visitors wait while it starts, so a longer wait is a longer stall of the site
 #   auto:                   # deploy by itself from GitHub Actions. Leave the block out to deploy by hand only
 #     branch: main          # the branch that deploys. Left out: the default branch of the repository on GitHub
 #     needs: ci.yml         # the workflow file in .github/workflows that must pass first, so it must run on pushes to that branch (the ci.yml of tifa new runs on main). Left out: ci.yml. none: do not wait
+#     connect: direct       # how GitHub Actions reaches the server over ssh: direct | cloudflare (through the Cloudflare Tunnel) | tailscale (the runner joins your tailnet). Left out: deploy.connect

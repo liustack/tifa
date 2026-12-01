@@ -262,7 +262,7 @@ func TestDeployRemoveCFNotLoggedIn(t *testing.T) {
 // The Tailscale identity variables setup set go with the secrets.
 func TestDeployRemoveTailscaleSecrets(t *testing.T) {
 	eachBackend(t, func(t *testing.T, rest bool) {
-		root := setupApp(t, "deploy:\n  connect: tailscale\n  auto: {}\n", nil)
+		root := setupApp(t, "deploy:\n  auto:\n    connect: tailscale\n", nil)
 		newSetupServer(t, "", factsOf("shop", 80, "ghkey acme/shop\nappdir yes\n"))
 		gh := newFakeGH()
 		for _, n := range []string{secretSSHKey, secretKnownHosts, secretHost} {
