@@ -1448,7 +1448,7 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 
 ### Reading the stats of a live program
 
-**Settled (2026-12-01).** The program can open a Unix socket in its run folder, mode `0600`, that answers `tifa.Stats()` to `<program> stats [--json]` on the same machine. It is off unless the program is started with a flag. `tifa deploy` passes that flag, and a future `tifa deploy stats` runs `<program> stats --json` over its SSH and sums the servers.
+**Settled (2026-12-01).** The program can open a Unix socket in its run folder, mode `0600`, that answers `tifa.Stats()` to `<program> stats` on the same machine. It is off unless the program is started with a flag. `tifa deploy` passes that flag, and `tifa deploy stats` runs `<program> stats` over its SSH and sums the servers.
 
 **Why this way.**
 - Visitors must never see these numbers, so there is no route under the site's address and no port.
