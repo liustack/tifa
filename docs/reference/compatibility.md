@@ -21,7 +21,7 @@ From v0.1, a change that breaks anything on the stable list below ships in a min
 
 **Generated paths an app imports.** `.tifa/vite.js`, `.tifa/tsconfig.json`, `tifa/client` and `tifa/i18n` (mapped by the app's `tsconfig.json`), `./route.gen` and its exports, the `SessionData` type of `tifa/client`, and the Go package `<module>/.tifa/tifaapp` with its variable `App`.
 
-**Commands and flags.** The commands of `go tool tifa` (`new`, `build`, `dev`, `gen`, `check`, `routes`, `errors`, `docs`, `agents`, `upgrade`) with their flags. The built program's `serve`, `config` and `version`, `-c/--config`, and one flag for every setting.
+**Commands and flags.** The commands of `go tool tifa` (`new`, `build`, `dev`, `gen`, `check`, `routes`, `errors`, `docs`, `agents`, `upgrade`) with their flags. The built program's `serve`, `config`, `version` and `stats`, `-c/--config`, and one flag for every setting.
 
 **`tifa.yaml` keys.** Every key in [Settings](settings.md), with its flag and environment variable, its type and its default. A key Tifa drops goes in a minor version, and the changelog says what to write instead.
 

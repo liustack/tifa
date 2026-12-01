@@ -25,6 +25,7 @@ import (
 //	serve    (default) load the settings, run OnStart, serve until SIGINT or SIGTERM, run OnShutdown
 //	config   print the merged runtime settings as a commented YAML file
 //	version  print the module versions the program was built from
+//	stats    print what the debug socket of the program that runs answers, server.debug_socket
 //
 // and the commands that OnCommand adds, which load the same settings and run nothing of serve.
 //
@@ -207,7 +208,20 @@ func newProgram(ctx context.Context, app App, src *config.Sources, dev func(*ser
 			cmd.Flags().IntVar(&lifelineFD, "lifeline-fd", -1, "stop when this file descriptor reaches the end of its file, which it does when tifa dev ends (tifa dev)")
 		}
 	}
-	root.AddCommand(serveCmd, configCmd, versionCmd)
+	statsCmd := &cobra.Command{
+		Use:   "stats",
+		Short: "Print the stats of the program that runs, read from its debug socket (server.debug_socket), as JSON",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, _, err := loadConfig(app, src)
+			if err != nil {
+				return err
+			}
+			return printStats(cmd.Context(), cfg.Server.DebugSocket, cmd.OutOrStdout())
+		},
+	}
+	config.AddFlags(statsCmd.Flags())
+	root.AddCommand(serveCmd, configCmd, versionCmd, statsCmd)
 	if app.Hooks.OnCommand != nil {
 		if err := addAppCommands(root, app, src, release); err != nil {
 			return nil, err

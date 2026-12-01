@@ -2,7 +2,7 @@
 summary: '用 app/hooks.go 里的 OnCommand 给应用的程序加命令，比如填入示例数据、把用户设为管理员，并在本机、在测试里用 tifatest.Command、在服务器上用 tifa deploy run 运行它们'
 audience: app
 order: 19
-translatedFrom: 3cada6f65b28
+translatedFrom: cc108ff9223a
 read_when:
   - '给应用的程序加一个命令，比如往数据库里填示例数据，或者把一个用户设为管理员'
   - '在服务器上手动或由 agent 改一次数据'
@@ -145,7 +145,7 @@ func promoteCmd() *cobra.Command {
 - **没有 `OnStart`，也没有 `OnShutdown`。** 命令不启动服务器，不启动渲染 VM，也不跑服务需要的任何准备工作：没有后台循环，没有 session 存储，没有备份。它自己打开要用的东西，用完自己关，就像上面的 `notes.OpenDB(notes.DBPath)` 和 `defer db.Close()`。`OpenDB` 会跑数据库还没跑过的迁移，和在 `OnStart` 里一样。
 - **按 Ctrl-C 就结束的 context。** 程序收到 SIGINT 或 SIGTERM 时，`cmd.Context()` 就结束了。把它传给每个可能等待的调用，像上面的查询那样，这样 Ctrl-C 能让命令停下。对停不下来的命令，再按一次 Ctrl-C 会立刻结束程序。
 - **错误只打一行。** 命令返回的错误只打印一次，不带用法说明，程序以 1 退出。参数写错或缺参数也是这样打印。`--help` 会打印用法。
-- **自己的名字。** `serve`、`config`、`version`、`help` 和 `completion` 属于程序本身，作为名字和别名都是。应用的命令占用其中一个，或者两个命令同名，程序都会在启动时停下并说明原因。
+- **自己的名字。** `serve`、`config`、`version`、`stats`、`help` 和 `completion` 属于程序本身，作为名字和别名都是。应用的命令占用其中一个，或者两个命令同名，程序都会在启动时停下并说明原因。
 
 输出用 `cmd.OutOrStdout()` 和 `cmd.ErrOrStderr()`，不要用 `fmt.Println`：在程序里它们就是终端，测试也能读到它们。每个命令都在 `OnCommand` 调用的函数里新建，像 `seedCmd()` 那样，不要放在包级变量里：测试每构造一次命令行，`OnCommand` 就再跑一次，只建一次的命令会留着上一次运行的参数值。同一个命令加了两次时，会报错说明这一点。
 

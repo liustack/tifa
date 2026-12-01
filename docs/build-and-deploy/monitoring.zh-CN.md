@@ -2,7 +2,7 @@
 summary: '用 `tifa.Stats()` 观察运行中的应用：VM 池、渲染记忆 memo、Go 运行时和进程的每个数是什么意思，哪个不对劲时该做什么，每个路由的计数，用 `tifa.AddStats` 加上某个库或应用自己的统计，给 Prometheus 的指标路由，多久读一次合适'
 audience: app
 order: 25
-translatedFrom: 2007731f2ec6
+translatedFrom: 516cd68c030d
 read_when:
   - '用 Prometheus 或其他监控系统观察上线应用的 VM 池和渲染记忆 memo'
   - '根据这些数判断机器是否需要更多 CPU、更大的 `ssr.memo_size` 或更多 `ssr.vm_memory`'
@@ -218,6 +218,22 @@ func GET(c *tifa.Ctx) error {
 - 已经在用 `client_golang` 的应用，可以改写一个 `prometheus.Collector`，它的 `Collect` 读一次 `tifa.Stats()`，用 `prometheus.MustNewConstMetric` 发送每个值，把路由作为一个标签。
 - 这些数字不说明访客的情况，但能说明程序有多忙、在服务哪些页面。不要把这个路由暴露给公众：让前面的代理拒绝来自外部的 `/metrics`，或者在处理函数里检查一个令牌。
 - 每次程序启动，计数都从零开始，Prometheus 把这读作一次重启，和部署之后一样。
+
+## 在程序所在的机器上读它 {#reading-a-running-program-on-its-machine}
+
+把 `server.debug_socket` 设成一个路径，程序就在那里打开一个只有它自己的用户能打开的 Unix socket（权限 `0600`），在上面用 `tifa.Stats()` 的 JSON 回答 `GET /stats`。每个程序都有的 `stats` 命令读同一个设置，打印这份 JSON：
+
+```sh
+SERVER_DEBUG_SOCKET=/run/shop/debug.sock ./shop &
+SERVER_DEBUG_SOCKET=/run/shop/debug.sock ./shop stats
+```
+
+- 默认关闭：手动运行或在容器里运行的程序，不会打开没人要它打开的东西。
+- [`tifa deploy setup`](deploy-setup.zh-CN.md) 为应用的服务打开它，路径是 `/run/user/<tifa 的 uid>/tifa-<app>/debug.sock`，[`tifa deploy status` 和 `tifa deploy stats`](deploy-operate.zh-CN.md#what-the-program-says-about-itself) 通过 ssh 读它：`status` 的检查说该改什么，`stats` 显示每一个数。
+- 它只读，别的什么都不回答。它不在网站地址下面占路由，也不占端口，所以访客永远碰不到它。谁能以程序的用户登录，谁就能读它。
+- 启动时，会删掉一个程序死掉时留下的 socket 文件。如果路径上有另一个程序在回答，或者路径是一个不是 socket 的文件，程序就不启动，并说明原因。程序停止时文件会被删掉。
+- Windows 10 及以后的版本上也能用。
+- 用 Prometheus 抓取的团队继续用上面的路由：socket 不会给它新东西。
 
 ## 多久读一次 {#how-often-to-read-it}
 

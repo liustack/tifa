@@ -189,20 +189,28 @@ type appStatus struct {
 	appReport
 	Server   serverRef       `json:"server"`
 	Releases []releaseReport `json:"releases"`
+	// Checks is what the program says about itself on its debug socket, read only by the status
+	// of one app, not by --all.
+	Checks *checksReport `json:"checks,omitempty"`
 }
 
 // appStatusOf builds the status of the app of t from its probe s, with statusOf as --all does.
 func appStatusOf(t deployTarget, s serverState) appStatus {
-	srv := serverRef{Host: t.dest.raw}
-	if t.dest.knownID != "" {
-		srv.ID, srv.Name = t.dest.knownID, knownServer{ID: t.dest.knownID}.name()
-	}
-	out := appStatus{appReport: statusOf(t.app, t.dest.raw, s), Server: srv, Releases: []releaseReport{}}
+	out := appStatus{appReport: statusOf(t.app, t.dest.raw, s), Server: serverRefOf(t), Releases: []releaseReport{}}
 	for _, id := range releaseOrder(s) {
 		_, passed := s.good(id)
 		out.Releases = append(out.Releases, releaseReport{ID: id, Commit: s.latest(id).Commit, CheckPassed: passed})
 	}
 	return out
+}
+
+// serverRefOf names the server of t: its host, and its name and ID when ~/.tifa knows it.
+func serverRefOf(t deployTarget) serverRef {
+	srv := serverRef{Host: t.dest.raw}
+	if t.dest.knownID != "" {
+		srv.ID, srv.Name = t.dest.knownID, knownServer{ID: t.dest.knownID}.name()
+	}
+	return srv
 }
 
 // healthPasses judges an answer of GET healthPath the way a deploy does.

@@ -42,6 +42,7 @@
 #   csp_policy: "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
 #   trusted_origins: ""     # origins whose pages may send cross-site writes, such as https://admin.example.com
 #   cross_site_paths: ""    # path patterns that accept cross-site writes, such as POST /auth/apple/callback
+#   debug_socket: ""        # Unix socket that answers ./app stats, which tifa deploy sets on the server, empty for none
 
 # ssr:
 #   vms: 4                  # example: pages that render at once, one JavaScript VM each (default: one for each CPU, as many as the memory holds)

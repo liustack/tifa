@@ -2,7 +2,7 @@
 summary: 'Tifa 应用的每一项设置：名称、默认值、参数、环境变量和作用'
 audience: app
 order: 7
-translatedFrom: 8e2bc60cfaa0
+translatedFrom: 31d4964056e9
 read_when:
   - '修改会话的有效时长、会话 Cookie 名，或者默认会话存储可以用多少内存'
   - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆，或者带 `Cache` 的页面发出的 Cache-Control'
@@ -44,6 +44,7 @@ read_when:
 | `server.csp_policy` | `script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'` | `--server-csp-policy`、`SERVER_CSP_POLICY` | `server.csp` 的策略：用分号分隔的指令。它只检查能让它保持为一个头的条件：可打印 ASCII，没有逗号，指令名由字母、数字和连字符组成 |
 | `server.trusted_origins` | 无 | `--server-trusted-origins`、`SERVER_TRUSTED_ORIGINS` | 允许它们的页面从另一个站点发送写入（POST、PUT、PATCH、DELETE）的 origin，用逗号分隔，比如 `https://admin.example.com,http://localhost:3000`。见[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |
 | `server.cross_site_paths` | 无 | `--server-cross-site-paths`、`SERVER_CROSS_SITE_PATHS` | 路径模式，对这些路径的写入不检查它来自哪个站点，用逗号分隔，比如 `POST /auth/apple/callback`。见[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |
+| `server.debug_socket` | 无 | `--server-debug-socket`、`SERVER_DEBUG_SOCKET` | 一个 Unix socket 的路径，权限 `0600`，用 `tifa.Stats()` 的 JSON 回答 `GET /stats`，给同一台机器上的 `./app stats` 和 `tifa deploy stats` 用。为空时不打开。它只读，访客永远碰不到它。`tifa deploy setup` 在服务器上把它设到 systemd 为这个应用建的文件夹里。见[在程序所在的机器上读它](../build-and-deploy/monitoring.zh-CN.md#reading-a-running-program-on-its-machine) |
 | `ssr.vms` | 每个 CPU 一个，内存装得下多少就多少，最多 32 个 | `--ssr-vms`、`SSR_VMS` | JavaScript VM 最多有几个，也就是同时能渲染多少个页面。程序启动时最多加载 4 个，之后每当所有 VM 都在忙、有渲染在等，就再加载一个，一次一个，直到 `ssr.vms` 个。VM 加载完才开始渲染，加载后一直留着。程序数一数 Go 看到的 CPU（`GOMAXPROCS`，它跟随容器的 CPU 限制）和它能用的内存（在 Linux 上，是它所在 cgroup 的内存限制，比如容器的限制，没有的话就是整台机器的内存），每个 CPU 允许一个 VM，只要每个 VM 还能分到 40 MiB 内存，至少一个，最多 32 个，因为更多的还没测过。在 512 MB 的服务器上，即使有 2 个 CPU 也是 1 个 VM，2 个 CPU 加 1 GB 时是 2 个。在 Linux 以外的系统上，它不读内存，每个 CPU 允许一个 VM，最多 4 个。`./bin/app config` 会说明它数到了什么，比如 `From the default for 2 CPUs and 1.0 GiB of memory (the limit of the cgroup)`。你设置的值原样使用。什么时候该改它，见[给机器定规格](performance.zh-CN.md#sizing-a-machine)。只要你没设 `GOMAXPROCS`，CPU 数不多于 VM 数时，程序还会把它设成 `ssr.vms` + 1：每个 P 都在渲染时，短请求要在渲染后面等，1 个 CPU 上约 14 毫秒，2 个 CPU 上约 7 毫秒，原因在 Go 的调度器（见 beastjs 的 [A long call and the Go scheduler](https://github.com/liustack/beastjs/blob/main/docs/internals/architecture.md#a-long-call-and-the-go-scheduler)）。多出一个 P 后，它们不到 1 毫秒，渲染也快了 9% 到 11% |
 | `ssr.vm_memory` | `128MiB` | `--ssr-vm-memory`、`SSR_VM_MEMORY` | 每个 VM 的内存上限。内存用光的渲染会失败，VM 会被换成全新的。页面代码捕获不了它。引擎为复用而保留的 shape 也算在这里，最坏每个 VM 约 6 MiB（2048 个 shape，每个 32 个键，每个键约十个字符，键更长则更多），所以调低它时要给它们留出空间（见[内存](performance.zh-CN.md#memory)）。一次回收后占用超过它一半的 VM 会在后台被换掉，所以 VM 稳定在那之上的应用需要更高的上限（见[内存](performance.zh-CN.md#memory)） |
 | `ssr.vm_stack_depth` | `10000` | `--ssr-vm-stack-depth`、`SSR_VM_STACK_DEPTH` | 每个 VM 里 JavaScript 调用最多能嵌套多深，大约每次调用一层。更深的调用会抛出 `RangeError: Maximum call stack size exceeded`，深度和 Node 差不多。取值从 1 到 10000，见[栈深度](../build-and-deploy/tuning.zh-CN.md#stack-depth) |

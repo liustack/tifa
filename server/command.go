@@ -15,7 +15,7 @@ import (
 
 // programCommands are the names a command of the app may not take: the commands of the program,
 // and the two that Cobra adds when the command line runs.
-var programCommands = []string{"serve", "config", "version", "help", "completion"}
+var programCommands = []string{"serve", "config", "version", "stats", "help", "completion"}
 
 // addedMark is the annotation addAppCommands puts on each command of the app it prepared.
 const addedMark = "tifa-command"
@@ -37,7 +37,7 @@ func addAppCommands(root *cobra.Command, app App, src *config.Sources, release f
 			continue
 		}
 		if slices.Contains(programCommands, cmd.Name()) {
-			return fmt.Errorf("command %q of the app has the name of a command of the program, which has serve, config and version, and help and completion from Cobra: give it another name", cmd.Name())
+			return fmt.Errorf("command %q of the app has the name of a command of the program, which has serve, config, version and stats, and help and completion from Cobra: give it another name", cmd.Name())
 		}
 		for _, alias := range cmd.Aliases {
 			if slices.Contains(programCommands, alias) {

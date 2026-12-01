@@ -218,6 +218,22 @@ func GET(c *tifa.Ctx) error {
 - The numbers say nothing about visitors, but they say how loaded the program is and which pages it serves. Keep the route away from the public: let the proxy in front refuse `/metrics` from outside, or check a token in the handler.
 - The counts start at zero with each start of the program, which Prometheus reads as a restart, as after a deploy.
 
+## Reading a running program on its machine
+
+Set `server.debug_socket` to a path, and the program opens a Unix socket there that only its own user may open (mode `0600`), and answers `GET /stats` on it with the JSON of `tifa.Stats()`. `stats`, a command of every program, reads the same setting and prints that JSON:
+
+```sh
+SERVER_DEBUG_SOCKET=/run/shop/debug.sock ./shop &
+SERVER_DEBUG_SOCKET=/run/shop/debug.sock ./shop stats
+```
+
+- It is off by default: a program run by hand or in a container opens nothing it was not asked to.
+- [`tifa deploy setup`](deploy-setup.md) turns it on for the service of the app, at `/run/user/<uid of tifa>/tifa-<app>/debug.sock`, and [`tifa deploy status` and `tifa deploy stats`](deploy-operate.md#what-the-program-says-about-itself) read it over ssh: the checks of `status` say what to change, and `stats` shows every number.
+- It only reads, and answers nothing else. It has no route under the address of the site and no port, so visitors never reach it. Who can read it is who can log in as the user of the program.
+- At start, a socket file that a program left when it died is removed. When another program answers on the path, or the path is a file that is not a socket, the program does not start and says why. The file goes when the program stops.
+- It works on Windows 10 and later too.
+- A team that scrapes with Prometheus keeps the route above: the socket gives it nothing new.
+
 ## How often to read it
 
 The counts are atomic, reading the number of entries and VMs takes a short lock, and `runtime/metrics` reads in microseconds without stopping the program, so reading it every few seconds, as Prometheus does, costs nothing you can measure. Each call builds the map of the routes anew, a few hundred bytes for an app of a few dozen routes, and calls the functions of `tifa.AddStats` at once, so it takes as long as the slowest of them, a second at most. It is safe from many requests at once but has no place in the path of every page.
