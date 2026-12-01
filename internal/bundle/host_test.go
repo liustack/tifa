@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/liustack/beastjs"
-	beastjsurl "github.com/liustack/beastjs/url"
 )
 
 var hostDir = filepath.Join("..", "..", "js", "host")
@@ -69,10 +68,6 @@ func TestHostScriptFreesDeadAbortSignalsInOneCollection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	// Every VM of the server has the engine's URL before the host script runs.
-	if err := beastjsurl.Register(vm); err != nil {
-		t.Fatal(err)
-	}
 	if err := evalModule(vm, string(script)+`
 function render() {
   const router = { matches: [] }

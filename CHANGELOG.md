@@ -11,6 +11,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ### Changed
 
+- Server rendering runs on beastjs v0.34.0. The pages and their HTML are the same (160 pages of the example shop were compared byte for byte, crawled the same day). URL, Intl and Temporal are now part of every engine VM.
 - The JSON of `tifa.Stats()` has one key per section: `ssr`, `memo` (with `MemoBytes` and `MemoSize`), `runtime`, `process` and the names of `tifa.AddStats`. It used to have the Go field names at the top (`SSR`, `Memo`, `MemoBytes`, `MemoSize`). Upgrading: if your app writes `tifa.Stats()` as JSON and something reads it, read `ssr.VMs` where it read `SSR.VMs`, `memo.Hits` where it read `Memo.Hits`, and `memo.MemoBytes` and `memo.MemoSize` where it read them at the top.
 
 ## [0.10.2] - 2026-12-01
