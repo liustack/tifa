@@ -51,17 +51,34 @@ func stress(t *testing.T, seed int64, budget, steps int) {
 	for i := range steps {
 		did := randomStep(r, root, ext)
 		settle(t, w)
-		for _, c := range w.changes.take() {
-			if c.op == removed {
-				delete(seen, c.path)
-			} else {
-				seen[c.path] = true
+		err := takeAndCheck(w, seen)
+		// The watcher only promises to match the disk in the end, and settle calls it quiet
+		// after 60 ms without an event. A slow machine (the Windows arm64 runner of CI) can hand
+		// an event over later than that, so a mismatch gets two more seconds of events before
+		// it counts: an event that was lost still fails.
+		for late := time.Now().Add(2 * time.Second); err != nil && time.Now().Before(late); {
+			settle(t, w)
+			if err = takeAndCheck(w, seen); err == nil {
+				t.Logf("step %d, %s: matched after a late event", i, did)
 			}
 		}
-		if err := checkSnapshot(w, seen); err != nil {
+		if err != nil {
 			t.Fatalf("step %d, %s: %v", i, did, err)
 		}
 	}
+}
+
+// takeAndCheck adds the changes the watcher reported to seen and compares its snapshot with the
+// disk.
+func takeAndCheck(w *watcher, seen map[string]bool) error {
+	for _, c := range w.changes.take() {
+		if c.op == removed {
+			delete(seen, c.path)
+		} else {
+			seen[c.path] = true
+		}
+	}
+	return checkSnapshot(w, seen)
 }
 
 // settle hands the watcher's events to it, and lists and polls as run does, until it is quiet.
