@@ -266,3 +266,11 @@ func TestDeployStatsSeveralServers(t *testing.T) {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
+
+func TestMibWritesSmallSizesInKiB(t *testing.T) {
+	for n, want := range map[int64]string{0: "0.0 KiB", 2427: "2.4 KiB", 1 << 20: "1.0 MiB", 64 << 20: "64.0 MiB"} {
+		if got := mib(n); got != want {
+			t.Errorf("mib(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

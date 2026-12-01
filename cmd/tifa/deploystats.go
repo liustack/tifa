@@ -239,8 +239,14 @@ func checksText(c checksReport) string {
 	return b.String()
 }
 
-// mib writes bytes in MiB, as ssr.memo_size is written.
-func mib(n int64) string { return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20)) }
+// mib writes bytes in MiB, as ssr.memo_size is written, and in KiB below 1 MiB, where MiB would
+// read 0.0.
+func mib(n int64) string {
+	if n < 1<<20 {
+		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+}
 
 // mb writes bytes in MB, as status writes the memory of the program.
 func mb(n int64) string { return fmt.Sprintf("%.1f MB", float64(n)/1e6) }
