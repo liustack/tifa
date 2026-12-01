@@ -705,6 +705,11 @@ func expectNoErrors(t *testing.T, dir, when string) {
 	// a number above 2^53 to show the refusal.
 	code, text := tifaErrors(t, dir, false)
 	rest, ok := strings.CutPrefix(text, "No errors since the last build.\n")
+	// Then a line says whether a browser loaded pages, which depends on the test, before them.
+	if line, after, found := strings.Cut(rest, "\n"); ok && found &&
+		(strings.HasPrefix(line, "Browser not checked") || strings.HasPrefix(line, "Loaded in a browser since the last build: ")) {
+		rest = after
+	}
 	if code != 0 || !ok || len(r.Warnings) == 0 != (rest == "") || rest != "" && !strings.HasPrefix(rest, "\nWarnings (they do not fail anything):\n") {
 		t.Fatalf("tifa errors %s: %d %s", when, code, text)
 	}
