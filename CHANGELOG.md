@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+
 ### Changed
 
 - **Breaking:** `deploy.connect` is how your machine reaches the server (`direct` or `cloudflare`), and the new `deploy.auto.connect` is how GitHub Actions does (`direct`, `cloudflare` or `tailscale`, `deploy.connect` when left out). With `connect: cloudflare`, each machine gets an Access service token of its own instead of a login by email in the browser, so setup and deploys wait for nobody. Its secret is only in `~/.tifa/ssh/<ssh host>.conf`, which a block in `~/.ssh/config` includes. See [connect: cloudflare](docs/build-and-deploy/deploy-cloudflare.md#connect-cloudflare). Upgrading: move `connect: tailscale` into the block `auto`, and with `connect: cloudflare` delete the old block of tifa in `~/.ssh/config` and run `go tool tifa deploy setup`.
