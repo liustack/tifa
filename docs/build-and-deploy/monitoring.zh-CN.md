@@ -2,7 +2,7 @@
 summary: '用 `tifa.Stats()` 观察运行中的应用：VM 池、渲染记忆 memo、Go 运行时和进程的每个数是什么意思，哪个不对劲时该做什么，每个路由的计数，用 `tifa.AddStats` 加上某个库或应用自己的统计，给 Prometheus 的指标路由，多久读一次合适'
 audience: app
 order: 25
-translatedFrom: c19d2486b93a
+translatedFrom: 516cd68c030d
 read_when:
   - '用 Prometheus 或其他监控系统观察上线应用的 VM 池和渲染记忆 memo'
   - '根据这些数判断机器是否需要更多 CPU、更大的 `ssr.memo_size` 或更多 `ssr.vm_memory`'
@@ -229,7 +229,7 @@ SERVER_DEBUG_SOCKET=/run/shop/debug.sock ./shop stats
 ```
 
 - 默认关闭：手动运行或在容器里运行的程序，不会打开没人要它打开的东西。
-- [`tifa deploy setup`](deploy-setup.zh-CN.md) 为应用的服务打开它，路径是 `/run/user/<tifa 的 uid>/tifa-<app>/debug.sock`。
+- [`tifa deploy setup`](deploy-setup.zh-CN.md) 为应用的服务打开它，路径是 `/run/user/<tifa 的 uid>/tifa-<app>/debug.sock`，[`tifa deploy status` 和 `tifa deploy stats`](deploy-operate.zh-CN.md#what-the-program-says-about-itself) 通过 ssh 读它：`status` 的检查说该改什么，`stats` 显示每一个数。
 - 它只读，别的什么都不回答。它不在网站地址下面占路由，也不占端口，所以访客永远碰不到它。谁能以程序的用户登录，谁就能读它。
 - 启动时，会删掉一个程序死掉时留下的 socket 文件。如果路径上有另一个程序在回答，或者路径是一个不是 socket 的文件，程序就不启动，并说明原因。程序停止时文件会被删掉。
 - Windows 10 及以后的版本上也能用。

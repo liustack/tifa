@@ -72,13 +72,25 @@ func deployStatus(ctx context.Context, t deployTarget, asJSON bool, stdout, stde
 	if s.Port == 0 {
 		return fmt.Errorf("%s is not on %s yet: run go tool tifa deploy first", t.app, t.host)
 	}
+	checks := statusChecks(ctx, t, s)
 	if asJSON {
+		st := appStatusOf(t, s)
+		st.Checks = &checks
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		return enc.Encode(appStatusOf(t, s))
+		return enc.Encode(st)
 	}
-	fmt.Fprint(stdout, deployStatusText(t, s, deployNow()))
+	fmt.Fprint(stdout, deployStatusText(t, s, deployNow())+checksText(checks))
 	return nil
+}
+
+// statusChecks reads what the program says about itself, while the service runs: asking its
+// socket would not start it, but there is nothing to read from a program that does not run.
+func statusChecks(ctx context.Context, t deployTarget, s serverState) checksReport {
+	if s.Active != "active" {
+		return checksReport{Reason: notReadText["stopped"], Found: []finding{}}
+	}
+	return checksReportOf(readLive(ctx, t))
 }
 
 // deployStatusEach is deployStatus for every server of ts: the text of each in turn, or with
@@ -99,14 +111,17 @@ func deployStatusEach(ctx context.Context, ts []deployTarget, asJSON bool, stdou
 			errs = append(errs, fmt.Errorf("%s: %w", t.host, err))
 			continue
 		}
+		checks := statusChecks(ctx, t, s)
 		if asJSON {
-			list = append(list, appStatusOf(t, s))
+			st := appStatusOf(t, s)
+			st.Checks = &checks
+			list = append(list, st)
 			continue
 		}
 		if i > 0 {
 			fmt.Fprintln(stdout)
 		}
-		fmt.Fprint(stdout, deployStatusText(t, s, deployNow()))
+		fmt.Fprint(stdout, deployStatusText(t, s, deployNow())+checksText(checks))
 	}
 	if asJSON {
 		enc := json.NewEncoder(stdout)

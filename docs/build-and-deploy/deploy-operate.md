@@ -1,11 +1,12 @@
 ---
-summary: 'Run a deployed app: `tifa deploy env`, secrets without a terminal, `logs`, `status`, `run`, `remove`, and where an app keeps its files on the server'
+summary: 'Run a deployed app: `tifa deploy env`, secrets without a terminal, `logs`, `status` and its checks, `stats`, `run`, `remove`, and where an app keeps its files on the server'
 audience: app
 order: 15
 read_when:
   - Setting a secret or a setting in the .env of a deployed app, with tifa deploy env
   - An agent runs tifa deploy env set, or tifa deploy setup with --cache-purge-token, and a page opened in the browser to type the secret
   - Reading the log of a deployed app, checking which release runs and whether it is healthy, or taking an app off its server and out of Cloudflare and GitHub, with tifa deploy logs, status or remove
+  - Something is wrong on the live site and you want to know which part of Tifa is the cause and which setting to change, with tifa deploy status or stats
   - Running a command of the app on the server, such as one that changes data once, with tifa deploy run
   - Putting several apps on one server, or finding the log, the .env or the data of a deployed app
 ---
@@ -45,6 +46,7 @@ go tool tifa deploy logs -f     # and then the new ones, until Ctrl-C
 go tool tifa deploy status
 go tool tifa deploy status --all   # every server of ~/.tifa/config.yaml, once
 go tool tifa deploy status --json  # this app, as JSON
+go tool tifa deploy stats          # what the program says about itself, --json for an agent
 go tool tifa deploy remove
 ```
 
@@ -52,7 +54,7 @@ They log in over ssh as `tifa` and find the server the way `tifa deploy` does.
 
 `logs` prints the journal of `tifa-<app>.service` and `tifa-<app>.socket`: what the app printed, and what systemd said about it, such as a start, an exit or a failure. journald keeps these lines in a journal file of the user `tifa` when it keeps the journal on disk, the default of Ubuntu and Debian. A server that keeps its journal in memory only shows `tifa` no lines. What the app logs, how to set the format and level, and how long journald keeps the lines are in [Logs](../guides/logs.md).
 
-`status` prints the release that runs and its commit, the other releases kept and whether each passed its health check, since when the service runs, what `GET /healthz` answers now, and the memory of the program:
+`status` prints the release that runs and its commit, the other releases kept and whether each passed its health check, since when the service runs, what `GET /healthz` answers now, the memory of the program, and the [checks](#what-the-program-says-about-itself) of what the program says about itself:
 
 ```
 shop on vps, port 9527
@@ -62,6 +64,7 @@ shop on vps, port 9527
   service  active since 2026-11-20 12:00:05 UTC, 2h3m ago
   health   GET /healthz answered 200
   memory   38.7 MB
+  checks   nothing to change (render memo, render queue, VMs, Go memory)
 ```
 
 It asks for `/healthz` only while the service runs, because a request to the socket would start it.
@@ -90,7 +93,7 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 - It is a look at one moment, not monitoring: it does not refresh, alert or keep a history. It covers only the servers in that file, which are the ones this machine has set up or deployed to. For alerts, use a probe outside the server, such as UptimeRobot or the health checks of Cloudflare, since a probe on the server dies with the server. For what the program itself does, its renders and its render memo, see [Watching a running app](monitoring.md).
 - `--all` takes no `--host` and no `--dir`.
 
-`status --json` without `--all` prints one JSON object for the app of the folder, for a script or an agent. It has the fields of an app above (`name`, `host`, `deployed`, `release`, `commit`, `checkPassed`, `service`, `activeSince`, `restarts`, `health`, `memoryKiB` and `ok`), the server it asked as `server` (`host`, and `name` and `id` when the host comes from `~/.tifa/config.yaml`), and `releases`: the releases kept, the current one first and then the newest first, each with `id`, `commit` and `checkPassed`. It exits as the text does: with an error when the app is not on the server or the server cannot be reached, else 0, also when the service is down, so read `ok`.
+`status --json` without `--all` prints one JSON object for the app of the folder, for a script or an agent. It has the fields of an app above (`name`, `host`, `deployed`, `release`, `commit`, `checkPassed`, `service`, `activeSince`, `restarts`, `health`, `memoryKiB` and `ok`), the server it asked as `server` (`host`, and `name` and `id` when the host comes from `~/.tifa/config.yaml`), `releases`: the releases kept, the current one first and then the newest first, each with `id`, `commit` and `checkPassed`, and `checks`, see [What the program says about itself](#what-the-program-says-about-itself). It exits as the text does: with an error when the app is not on the server or the server cannot be reached, else 0, also when the service is down, so read `ok`.
 
 ```json
 {
@@ -110,7 +113,8 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
   "releases": [
     {"id": "20261120T120000Z", "commit": "ccc333", "checkPassed": true},
     {"id": "20261120T110000Z", "commit": "bbb222-dirty", "checkPassed": false}
-  ]
+  ],
+  "checks": {"read": true, "found": []}
 }
 ```
 
@@ -124,6 +128,70 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 - With the block `auto`: the key of the repository in `authorized_keys`, and the secrets and the variables that setup set (`TIFA_DEPLOY_FINGERPRINT` and the two of the Tailscale identity). The identity itself is in your Tailscale console: delete it there. `.github/workflows/tifa-deploy.yml` is a file of your repository, so it stays: until you delete it, each push fails to deploy.
 
 Like setup, remove prints a plan first. On a terminal it then asks you to type the name of the app, also with `--yes`. Without a terminal it removes nothing unless you pass `--yes`. What it cannot remove, without a login of cf, or gh or a token, is listed last with the login it needs. It removes the rest and exits with an error: log in and run it again. A step that fails does not stop the others, but the tunnel then stays until a run again has removed the rest. A run that finds nothing left says so in one line.
+
+## What the program says about itself
+
+When something goes wrong on the live site, `status` and `stats` say which part of Tifa is the cause and which setting to change. They ask the program of the app on each server, over ssh as `tifa`, with its own `stats` command, which reads its [debug socket](monitoring.md#reading-a-running-program-on-its-machine). Visitors never reach these numbers.
+
+### The checks of status
+
+`status` ends with checks of those numbers. It speaks only of what a number shows, and says one line when all is well:
+
+```
+  checks   nothing to change (render memo, render queue, VMs, Go memory)
+```
+
+```
+  checks   2 to look at
+           - /store/products/{product}: 180 of its 200 renders showed the same page as the last one of their URL, from other data, and 2 requests hit the memo. The data of its Load or Layout changes on every request, such as a time, a random value, a slice built from a map or rows without ORDER BY, so the memo renders it again.
+             Find the value: request the page twice under go tool tifa dev, or test it with tifatest.StartPages, which name the fields that differ. Then round or drop it, sort, or add ORDER BY. See docs/reference/memo.md, section Data that changes on every request.
+           - 12 requests were turned away with 503 since the start 3h0m ago, against 400 renders: the render queue was full, or the wait for a VM passed ssr.wait_timeout.
+             The server renders less than it is asked to. Give it more CPUs and raise ssr.vms, or render less, with the memo checks above. For short bursts, a larger ssr.queue_limit or ssr.wait_timeout lets requests wait instead. See docs/reference/performance.md, section Sizing a machine.
+```
+
+The counts run from the start of the program, so a deploy or a restart starts them again. Each check, and when it speaks:
+
+| `kind` | Speaks when | What to change |
+| --- | --- | --- |
+| `memo-data-changes` | A route has at least 20 misses, at least half of them [`SamePage`](monitoring.md#samepage), and fewer hits than misses | Find the value that changes with `tifa dev` or `tifatest.StartPages`: [Data that changes on every request](../reference/memo.md#data-that-changes-on-every-request) |
+| `memo-full` | The memo holds 90% of `ssr.memo_size` or more, and dropped at least 100 pages, and at least a tenth as many as it rendered | A larger `ssr.memo_size` |
+| `turned-away` | A request was answered 503 because the render queue was full or the wait passed `ssr.wait_timeout` | More CPUs and `ssr.vms`, or fewer renders. For short bursts, a larger `ssr.queue_limit` or `ssr.wait_timeout` |
+| `vms-replaced` | At least 3 VMs were replaced for their memory, one every 30 minutes or more often | A larger `ssr.vm_memory`, or less that the pages keep between renders: [Memory](../reference/performance.md#memory) |
+| `renders-failed` | At least 5 renders failed, and at least 1% of them | `go tool tifa deploy logs` has each failure |
+| `go-memory-limit` | Go holds 90% of `GOMEMLIMIT` or more, which makes the collector run more often | More memory, or a lower `ssr.vms`, `ssr.vm_memory` or `ssr.memo_size` |
+
+A route whose memo seldom hits for no reason of these, such as product pages each asked for once, is normal and gets no check.
+
+When the program cannot be read, the checks say why in one line, and `status` exits as it did:
+
+- `the service has no debug socket yet`: the app was set up by a Tifa from before the debug socket. `go tool tifa deploy setup` writes its service unit again and restarts it.
+- `the release that runs opens no debug socket, it was built with an older Tifa`: deploy again.
+- `the service does not run`.
+
+`status --json` has them as `checks`: `read`, whether the program was read, `reason`, why not when it was not, and `found`, empty when all is well, each with `kind`, `route` (for a check of one route), `says` and `do`. `status --all` does not read the programs.
+
+### All the numbers: stats
+
+`stats` prints the numbers the checks come from, for each server:
+
+```
+shop on vps, up 3h0m, commit ccc333aaa111, Tifa v0.10.3, go1.27.2
+  renders  400, 12ms each on average, 0 failed, 0 turned away with 503
+  vms      2 loaded, 0 busy, 0 renders waiting, 0 replaced for memory, 40.0 MB held
+  memo     90% of requests hit (3600 of 4000), 30 pages in 5.0 MiB of 64.0 MiB, 0 dropped to make room
+  routes       hits   misses   shared same page  route
+               3000      100        0         0  /store
+                600      300        0         0  /store/products/{product}
+  go       12 goroutines, GOMAXPROCS 2, heap 30.0 MB live and 60.0 MB goal, 120.0 MB mapped of GOMEMLIMIT 900.0 MB
+  gc       50 cycles, pauses p50 100µs, p99 400µs, max 1ms, 5% of 1m0s CPU time
+  sqlite   CacheBytes 2.0 MB, OpenConns 4, WaitTime 1.5ms
+```
+
+- `renders`, `vms` and `memo` are `SSR` and `Memo` of [`tifa.Stats()`](monitoring.md#what-it-returns), `go` and `gc` its `Runtime`. `routes` lists the ten routes asked for most.
+- A section the app added with [`tifa.AddStats`](monitoring.md#adding-the-stats-of-a-library-or-of-your-app) is one line, its fields by name: a field named `...Time` or `...Duration` as a time, one named `...Bytes` in MB.
+- With several servers, each server prints its lines without `routes`, and then the renders, VMs, memo and routes added up over the servers that answered, under `shop on 2 of 2 servers, summed`.
+- `--json` prints one object: `app`, `servers`, each with `server` as in `status --json` and `stats`, the JSON the program wrote ([its keys](monitoring.md#adding-the-stats-of-a-library-or-of-your-app)), or `error`, and `total`, the sum of the servers that answered: `servers`, how many, and `ssr` and `memo` with the keys of the program. `total` is `null` when none answered.
+- A server whose program cannot be read prints why, and the command exits with 1 after the others printed. Otherwise it exits with 0.
 
 ## Run a command of the app
 

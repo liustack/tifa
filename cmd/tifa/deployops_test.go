@@ -87,7 +87,8 @@ func statusApp(t *testing.T, show string) (root, home string) {
 // memory of the program, as the user tifa and in a few lines.
 func TestDeployStatus(t *testing.T) {
 	show := fmt.Sprintf("ActiveState=active\nActiveEnterTimestamp=Fri 2026-11-20 12:00:05 UTC\nMainPID=%d\n", os.Getpid())
-	root, _ := statusApp(t, show)
+	root, home := statusApp(t, show)
+	liveApp(t, home, healthyStats())
 	out, _, err := run(t, "deploy", "status", "--dir", root)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -101,9 +102,10 @@ func TestDeployStatus(t *testing.T) {
 		"  service  active since 2026-11-20 12:00:05 UTC, 2h3m ago",
 		"  health   GET /healthz answered 200",
 	}
-	if len(lines) != len(want)+2 || strings.Join(lines[:len(want)], "\n") != strings.Join(want, "\n") ||
-		!strings.HasPrefix(lines[len(want)], "  memory   ") || !strings.HasSuffix(lines[len(want)], " MB") {
-		t.Errorf("got:\n%s\nwant:\n%s\n  memory   ... MB", out, strings.Join(want, "\n"))
+	checks := "  checks   nothing to change (render memo, render queue, VMs, Go memory)"
+	if len(lines) != len(want)+3 || strings.Join(lines[:len(want)], "\n") != strings.Join(want, "\n") ||
+		!strings.HasPrefix(lines[len(want)], "  memory   ") || !strings.HasSuffix(lines[len(want)], " MB") || lines[len(want)+1] != checks {
+		t.Errorf("got:\n%s\nwant:\n%s\n  memory   ... MB\n%s", out, strings.Join(want, "\n"), checks)
 	}
 }
 

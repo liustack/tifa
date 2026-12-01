@@ -1,12 +1,13 @@
 ---
-summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
+summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status` 和它的检查、`stats`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
 audience: app
 order: 15
-translatedFrom: a3f0d5952b5f
+translatedFrom: 786ca4bd7a88
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
   - '读取已部署应用的日志、检查哪个版本在运行以及它是否健康，或者用 tifa deploy logs、status 或 remove 把应用从服务器、Cloudflare 和 GitHub 上拿掉'
+  - '线上站点出了问题，想用 tifa deploy status 或 stats 知道是 Tifa 的哪一部分造成的、该改哪个设置'
   - '用 tifa deploy run 在服务器上运行应用的命令，比如只改一次数据的命令'
   - '一台服务器上放多个应用，或者找已部署应用的日志、.env 或数据'
 ---
@@ -46,6 +47,7 @@ go tool tifa deploy logs -f     # and then the new ones, until Ctrl-C
 go tool tifa deploy status
 go tool tifa deploy status --all   # every server of ~/.tifa/config.yaml, once
 go tool tifa deploy status --json  # this app, as JSON
+go tool tifa deploy stats          # what the program says about itself, --json for an agent
 go tool tifa deploy remove
 ```
 
@@ -53,7 +55,7 @@ go tool tifa deploy remove
 
 `logs` 打印 `tifa-<app>.service` 和 `tifa-<app>.socket` 的 journal：应用打印了什么，以及 systemd 说了它什么，比如一次启动、退出或失败。journald 把 journal 保存在磁盘上时（Ubuntu 和 Debian 的默认做法），这些行保存在用户 `tifa` 的 journal 文件里。journal 只保存在内存里的服务器，会让 `tifa` 看不到任何行。应用记什么日志、格式和级别怎么设、journald 把这些行保留多久，见[日志](../guides/logs.zh-CN.md)。
 
-`status` 打印正在运行的发布和它的提交、保留的其他发布和它们各自有没有通过健康检查、服务从什么时候开始运行、`GET /healthz` 现在的回答，以及程序的内存：
+`status` 打印正在运行的发布和它的提交、保留的其他发布和它们各自有没有通过健康检查、服务从什么时候开始运行、`GET /healthz` 现在的回答、程序的内存，以及根据程序对自己的说法做的[检查](#what-the-program-says-about-itself)：
 
 ```
 shop on vps, port 9527
@@ -63,6 +65,7 @@ shop on vps, port 9527
   service  active since 2026-11-20 12:00:05 UTC, 2h3m ago
   health   GET /healthz answered 200
   memory   38.7 MB
+  checks   nothing to change (render memo, render queue, VMs, Go memory)
 ```
 
 它只在服务运行时才请求 `/healthz`，因为向 socket 发请求会把它启动起来。
@@ -91,7 +94,7 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 - 它只看某一个时刻，不是监控：不刷新、不报警、不留历史。它只覆盖那个文件里的服务器，也就是这台机器设置过或部署过的服务器。要报警，请用服务器之外的探测，比如 UptimeRobot 或 Cloudflare 的健康检查，因为服务器上的探测会和服务器一起挂掉。程序自己在做什么，它的渲染和渲染记忆 memo，见[观察运行中的应用](monitoring.zh-CN.md)。
 - `--all` 不接受 `--host` 和 `--dir`。
 
-不带 `--all` 的 `status --json` 为当前文件夹的应用打印一个 JSON 对象，给脚本或 agent 用。它有上面应用的那些字段（`name`、`host`、`deployed`、`release`、`commit`、`checkPassed`、`service`、`activeSince`、`restarts`、`health`、`memoryKiB` 和 `ok`），还有它问的那台服务器 `server`（有 `host`，主机来自 `~/.tifa/config.yaml` 时还有 `name` 和 `id`），以及 `releases`：保留的发布，当前的排第一，其余从新到旧，每个有 `id`、`commit` 和 `checkPassed`。退出方式和文字版一样：应用不在服务器上或连不上服务器时报错，其余都是 0，服务停了也是 0，所以要看 `ok`。
+不带 `--all` 的 `status --json` 为当前文件夹的应用打印一个 JSON 对象，给脚本或 agent 用。它有上面应用的那些字段（`name`、`host`、`deployed`、`release`、`commit`、`checkPassed`、`service`、`activeSince`、`restarts`、`health`、`memoryKiB` 和 `ok`），还有它问的那台服务器 `server`（有 `host`，主机来自 `~/.tifa/config.yaml` 时还有 `name` 和 `id`），`releases`：保留的发布，当前的排第一，其余从新到旧，每个有 `id`、`commit` 和 `checkPassed`，以及 `checks`，见[程序对自己的说法](#what-the-program-says-about-itself)。退出方式和文字版一样：应用不在服务器上或连不上服务器时报错，其余都是 0，服务停了也是 0，所以要看 `ok`。
 
 ```json
 {
@@ -111,7 +114,8 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
   "releases": [
     {"id": "20261120T120000Z", "commit": "ccc333", "checkPassed": true},
     {"id": "20261120T110000Z", "commit": "bbb222-dirty", "checkPassed": false}
-  ]
+  ],
+  "checks": {"read": true, "found": []}
 }
 ```
 
@@ -125,6 +129,70 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 - 在你的机器上：应用在 `~/.ssh/config` 里的块，最后才删，这样中途停下的一次运行仍然能连到服务器。没有 cf 登录、而你是用 ssh 主机名连到服务器时，这个块会留下，remove 会说明。cloudflared 仍然装着，`.env` 里的 `TIFA_DEPLOY_HOST` 也保持原样。
 
 和 setup 一样，remove 先打印一份方案。在终端里，它接着要你输入应用的名字，加了 `--yes` 也一样。没有终端时，除非你传 `--yes`，否则它什么也不移除。没有 cf 登录、gh 或令牌就移除不了的东西，会列在最后，带上它需要的登录。它移除其余的，并以错误退出：登录后再运行一次。某一步失败不会阻止其他步骤，但 tunnel 会留着，直到再运行一次把其余的移除。一次运行发现什么也没剩下时，会用一行说明。
+
+## 程序对自己的说法 {#what-the-program-says-about-itself}
+
+线上站点出问题时，`status` 和 `stats` 会说出是 Tifa 的哪一部分造成的，以及该改哪个设置。它们通过 ssh 以 `tifa` 身份，用应用程序自己的 `stats` 命令去问每台服务器上的程序，这个命令读的是程序的[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)。访客永远碰不到这些数。
+
+### status 的检查 {#the-checks-of-status}
+
+`status` 最后是对这些数的检查。它只说数字显示出来的问题，一切正常时只说一行：
+
+```
+  checks   nothing to change (render memo, render queue, VMs, Go memory)
+```
+
+```
+  checks   2 to look at
+           - /store/products/{product}: 180 of its 200 renders showed the same page as the last one of their URL, from other data, and 2 requests hit the memo. The data of its Load or Layout changes on every request, such as a time, a random value, a slice built from a map or rows without ORDER BY, so the memo renders it again.
+             Find the value: request the page twice under go tool tifa dev, or test it with tifatest.StartPages, which name the fields that differ. Then round or drop it, sort, or add ORDER BY. See docs/reference/memo.md, section Data that changes on every request.
+           - 12 requests were turned away with 503 since the start 3h0m ago, against 400 renders: the render queue was full, or the wait for a VM passed ssr.wait_timeout.
+             The server renders less than it is asked to. Give it more CPUs and raise ssr.vms, or render less, with the memo checks above. For short bursts, a larger ssr.queue_limit or ssr.wait_timeout lets requests wait instead. See docs/reference/performance.md, section Sizing a machine.
+```
+
+计数从程序启动时开始，所以一次部署或重启会让它们从头算起。每项检查，以及它什么时候说话：
+
+| `kind` | 什么时候说 | 该改什么 |
+| --- | --- | --- |
+| `memo-data-changes` | 某个路由至少有 20 次未命中，其中至少一半是 [`SamePage`](monitoring.zh-CN.md#samepage)，而且命中比未命中少 | 用 `tifa dev` 或 `tifatest.StartPages` 找出那个每次都变的值：[每次请求都变的数据](../reference/memo.zh-CN.md#data-that-changes-on-every-request) |
+| `memo-full` | memo 占了 `ssr.memo_size` 的 90% 或更多，丢掉了至少 100 个页面，而且至少是它渲染次数的十分之一 | 调大 `ssr.memo_size` |
+| `turned-away` | 有请求因为渲染队列满了，或者等 VM 超过了 `ssr.wait_timeout`，被回答了 503 | 更多 CPU 和 `ssr.vms`，或者少渲染一些。短暂的突发流量可以调大 `ssr.queue_limit` 或 `ssr.wait_timeout` |
+| `vms-replaced` | 至少 3 个 VM 因为内存被替换，平均每 30 分钟或更短就有一个 | 调大 `ssr.vm_memory`，或者让页面在两次渲染之间少留东西：[内存](../reference/performance.zh-CN.md#memory) |
+| `renders-failed` | 至少 5 次渲染失败，而且至少占渲染的 1% | `go tool tifa deploy logs` 里有每一次失败 |
+| `go-memory-limit` | Go 占用了 `GOMEMLIMIT` 的 90% 或更多，这会让回收器更频繁地运行 | 更多内存，或者调小 `ssr.vms`、`ssr.vm_memory` 或 `ssr.memo_size` |
+
+如果某个路由的 memo 很少命中，但不是上面这些原因，比如每个商品页只被请求过一次，那是正常的，不会有检查说它。
+
+读不到程序时，检查用一行说明原因，`status` 的退出方式不变：
+
+- `the service has no debug socket yet`：应用是由调试 socket 出现之前的 Tifa 设置的。`go tool tifa deploy setup` 会重新写它的服务单元并重启它。
+- `the release that runs opens no debug socket, it was built with an older Tifa`：重新部署一次。
+- `the service does not run`。
+
+`status --json` 把它们放在 `checks` 里：`read` 表示有没有读到程序，`reason` 是没读到时的原因，`found` 在一切正常时为空，每一项有 `kind`、`route`（针对某个路由的检查才有）、`says` 和 `do`。`status --all` 不读程序。
+
+### 所有的数：stats {#all-the-numbers-stats}
+
+`stats` 为每台服务器打印检查所依据的那些数：
+
+```
+shop on vps, up 3h0m, commit ccc333aaa111, Tifa v0.10.3, go1.27.2
+  renders  400, 12ms each on average, 0 failed, 0 turned away with 503
+  vms      2 loaded, 0 busy, 0 renders waiting, 0 replaced for memory, 40.0 MB held
+  memo     90% of requests hit (3600 of 4000), 30 pages in 5.0 MiB of 64.0 MiB, 0 dropped to make room
+  routes       hits   misses   shared same page  route
+               3000      100        0         0  /store
+                600      300        0         0  /store/products/{product}
+  go       12 goroutines, GOMAXPROCS 2, heap 30.0 MB live and 60.0 MB goal, 120.0 MB mapped of GOMEMLIMIT 900.0 MB
+  gc       50 cycles, pauses p50 100µs, p99 400µs, max 1ms, 5% of 1m0s CPU time
+  sqlite   CacheBytes 2.0 MB, OpenConns 4, WaitTime 1.5ms
+```
+
+- `renders`、`vms` 和 `memo` 是 [`tifa.Stats()`](monitoring.zh-CN.md#what-it-returns) 的 `SSR` 和 `Memo`，`go` 和 `gc` 是它的 `Runtime`。`routes` 列出请求最多的十个路由。
+- 应用用 [`tifa.AddStats`](monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app) 加的一组统计占一行，字段按名字排列：名字是 `...Time` 或 `...Duration` 的字段显示成时间，名字是 `...Bytes` 的显示成 MB。
+- 有多台服务器时，每台服务器打印自己的各行，但不带 `routes`，然后在 `shop on 2 of 2 servers, summed` 下面打印回答了的那些服务器加起来的渲染、VM、memo 和路由。
+- `--json` 打印一个对象：`app`，`servers`（每台有和 `status --json` 一样的 `server`，以及 `stats`，即程序写出的 JSON（[它的键](monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app)），或者 `error`），以及 `total`，即回答了的服务器之和：`servers` 是有几台，`ssr` 和 `memo` 用程序的键。没有服务器回答时 `total` 是 `null`。
+- 读不到程序的服务器会打印原因，命令在其他服务器打印完之后以 1 退出。否则以 0 退出。
 
 ## 运行应用的命令 {#run-a-command-of-the-app}
 
