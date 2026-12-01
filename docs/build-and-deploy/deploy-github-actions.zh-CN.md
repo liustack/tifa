@@ -1,16 +1,25 @@
 ---
-summary: '在 CI 通过之后从 GitHub Actions 部署：`deploy.auto`、分支和工作流，以及 runner 怎样用 `connect: direct` 或 `tailscale` 连到服务器'
+summary: '在 CI 通过之后从 GitHub Actions 部署：`deploy.auto`、分支和工作流，以及 runner 怎样用 `auto.connect` 连到服务器：`direct`、`cloudflare` 或 `tailscale`'
 audience: app
 order: 12
-translatedFrom: 0f5b709402bd
+translatedFrom: 1f93f8b129b7
 read_when:
   - '在 CI 之后用 GitHub Actions 部署，选择由哪个分支部署或它等待哪个工作流（`auto: branch` 和 `needs`），或者收回 CI 用来部署的密钥'
-  - '用 `connect: tailscale` 从 CI 部署，创建运行器用来加入你的 tailnet 的 Tailscale 身份，或者某次 CI 运行加入不了 tailnet'
+  - '用 `auto.connect: tailscale` 从 CI 部署，创建运行器用来加入你的 tailnet 的 Tailscale 身份，或者某次 CI 运行加入不了 tailnet'
 ---
 
 # 从 GitHub Actions 部署 {#deploy-from-github-actions}
 
 在 `tifa.yaml` 的 `deploy` 部分加上 `auto: {}` 这个块，运行 `go tool tifa deploy setup`，然后提交并 push 它写出的工作流。setup 需要访问 GitHub（gh 已登录，或者有令牌，见下）和已经 push 到 GitHub 仓库的应用。之后 Actions 会构建应用并运行 `go tool tifa deploy`。
+
+runner 按这个块里的 `connect` 连到服务器：`direct`、`cloudflare`（经由 Cloudflare Tunnel，见 [connect: cloudflare](deploy-cloudflare.zh-CN.md#connect-cloudflare)）或 `tailscale`。不写时，它就是 `deploy.connect`，也就是你的机器连到服务器的方式。两者分开设置，因为 runner 每次都是互联网上的一台新机器，而你的机器可能有一条 runner 走不通的路：
+
+```yaml
+deploy:
+  connect: direct      # your machine, here through your tailnet
+  auto:
+    connect: tailscale # the runner joins the tailnet too
+```
 
 有两个工作流。`.github/workflows/ci.yml` 由 `tifa new`（或 `tifa agents`）写出，在 pull request 和 push 时运行 `go tool tifa check`。`.github/workflows/tifa-deploy.yml` 由 setup 写出：
 
@@ -27,7 +36,7 @@ read_when:
 
 1. 做一把只属于这个仓库的密钥，把它的公钥加到服务器上的 `/srv/tifa/.ssh/authorized_keys`，注释为 `tifa-github <owner>/<repo>`。这把密钥不能打开终端，也不能转发端口。请让 secret `TIFA_DEPLOY_SSH_KEY` 保持它被创建时的样子：要轮换密钥，把 `auto` 块去掉，运行 setup，再把它放回去，再运行一次 setup。
 2. 通过你自己的 ssh 读取服务器的主机密钥，并保存为 secret `TIFA_DEPLOY_KNOWN_HOSTS`，这样 CI 信任这台服务器，而不信任别的。CI 从不运行 `ssh-keyscan`。
-3. 把 `TIFA_DEPLOY_HOST`（CI 要登录的完整目标）设为 secret，这样工作流文件既不显示地址，也不显示端口。用 `connect: direct` 时，它是 `ssh://<address>:<port>`，取自 `ssh -G <your TIFA_DEPLOY_HOST>` 给出的内容，所以 `~/.ssh/config` 里的别名可以用，端口总是写出来，即使是 22。ssh 通过 `ProxyJump` 或 `ProxyCommand` 才能到达的主机，没法复制进 CI：请用下面两种方式之一。主机密钥也同样处理，端口不是 22 时前面加上 `[host]:port`。
+3. 把 `TIFA_DEPLOY_HOST`（CI 要登录的完整目标）设为 secret，这样工作流文件既不显示地址，也不显示端口。用 `auto.connect: direct` 时，它是 `ssh://<address>:<port>`，取自 `ssh -G <your TIFA_DEPLOY_HOST>` 给出的内容，所以 `~/.ssh/config` 里的别名可以用，端口总是写出来，即使是 22。ssh 通过 `ProxyJump` 或 `ProxyCommand` 才能到达的主机，没法复制进 CI：请用下面两种方式之一。主机密钥也同样处理，端口不是 22 时前面加上 `[host]:port`。
 4. 保存 `TIFA_DEPLOY_FINGERPRINT`，一个仓库变量，它把这些 secret 标记为 Tifa 的，并保存连接的指纹，这样第二次运行能看出什么是最新的。
 
 用 `front: cloudflare` 时，CI 用 setup 存在服务器上的令牌清除 CDN 缓存，部署通过 ssh 读取它：仓库里没有 Cloudflare 令牌，也没有 zone ID。
@@ -48,11 +57,19 @@ secret 的值通过 gh 的输入，或者封装后通过 API 交给 GitHub：它
 
 ## connect: direct {#connect-direct}
 
-默认。CI 登录到 `TIFA_DEPLOY_HOST` 的地址和端口。这个端口必须向 GitHub 的 runner 开放，它们的地址会变，所以你没法只允许其中一部分。请只允许密钥登录（`PasswordAuthentication no`）：仓库的密钥是唯一的入口。
+默认值（`deploy.connect` 也是 `direct` 时）。CI 登录到 `TIFA_DEPLOY_HOST` 的地址和端口。这个端口必须向 GitHub 的 runner 开放，它们的地址会变，所以你没法只允许其中一部分。请只允许密钥登录（`PasswordAuthentication no`）：仓库的密钥是唯一的入口。`TIFA_DEPLOY_HOST` 是 Tailscale 地址（以 `.ts.net` 结尾的名字，或 `100.64.0.0/10` 里的地址）时，这里会被拒绝，因为 runner 不在你的 tailnet 里：请在 `auto` 块里写 `connect: tailscale`。
 
 ## connect: tailscale {#connect-tailscale}
 
-适合已经在你的 tailnet 里、由 GitHub Actions 经它连上的服务器。setup 不碰你机器上的任何 Tailscale 设置，CI 时也只有 runner 加入 tailnet。它需要 `auto` 这个块，和哪种 `front` 都能一起用：访客可以经由 Cloudflare 来，而 ssh 走 tailnet。
+适合已经在你的 tailnet 里、由 GitHub Actions 经它连上的服务器。把它写在 `auto` 块里：
+
+```yaml
+deploy:
+  auto:
+    connect: tailscale
+```
+
+setup 不碰你机器上的任何 Tailscale 设置，你的机器用 `deploy.connect: direct` 连到服务器，CI 时只有 runner 加入 tailnet。它和哪种 `front` 都能一起用：访客可以经由 Cloudflare 来，而 ssh 走 tailnet。
 
 Tailscale 要你自己在服务器上和你的 tailnet 里设置：Tifa 不安装也不改它的任何东西。`TIFA_DEPLOY_HOST` 必须是 runner 在 tailnet 里能连到的地址，比如服务器的 MagicDNS 名字（`ssh://vps.tail1234.ts.net:22`）。Tifa 像对待别的服务器一样用 ssh 连它，setup 会把同样的值连同端口复制到 CI 的 secret `TIFA_DEPLOY_HOST` 里。
 

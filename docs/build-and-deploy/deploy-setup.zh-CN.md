@@ -2,7 +2,7 @@
 summary: '用 `tifa deploy setup` 配好服务器、Cloudflare 和 GitHub：计划、用 --plan 只看计划及其退出码和 JSON、每种 `front` 改了什么、在没有 gh 的机器上运行 setup'
 audience: app
 order: 11
-translatedFrom: 0d5ec7e880ca
+translatedFrom: 9971b603bff9
 read_when:
   - '在没有 gh 的机器上运行 tifa deploy setup 或 remove，用 TIFA_DEPLOY_GITHUB_TOKEN 里的细粒度令牌'
   - '`front: none` 的已部署应用从外面访问不到，setup 因为 80 或 443 端口被占而停下，你想知道每种 front 下应用监听哪里、`server.addr` 怎么用，你想知道要开放哪些端口，或者想知道 setup 和 remove 在 ufw 里改了什么'
@@ -80,8 +80,10 @@ setup 只删除 Tifa 自己创建并做了标记的东西（它没法删掉你�
 | app | `/srv/tifa/<app>`、它空的 `shared/.env`、数据文件夹 `shared`、它在 `port` 里的端口（`front: none` 时是 80，有 HTTPS 时是 443，`front: external` 时是 `server.addr` 里的端口，否则是回环地址上从 9527 到 9999 的第一个空闲端口），以及用户单元 `tifa-<app>.socket` 和 `.service`，有 HTTPS 时还有 `tifa-<app>-http.socket`。服务会在 `/run/user/<tifa 的 uid>/tifa-<app>/debug.sock` 打开应用的调试 socket，供 `tifa deploy stats` 读取，它所在的文件夹由 systemd 专门为这个服务建。`front: none` 时，每台服务器还要以 root 做一次设置，让 `tifa` 的 systemd 能打开 80 和 443 端口 | 以 `tifa` 身份 ssh，以及一次 root |
 | front: cloudflare | Cloudflare Tunnel、服务器上的 cloudflared、`site.url` 主机的路由、被代理的 DNS 记录和缓存规则，以及服务器上清除这些缓存的令牌 | cf |
 | front: nginx | 以 root 用 apt 安装的 nginx，有域名的应用还有 certbot 和它的 nginx 插件，用来标记这个 nginx 是 Tifa 的 `/etc/tifa/nginx`，应用在 `/etc/nginx/conf.d/tifa-<app>.conf` 里的站点，它的证书，以及 ufw 里的 80 和 443 端口（见[在 nginx 后面](deploy-proxy.zh-CN.md#behind-nginx)） | `ssh root@<TIFA_DEPLOY_HOST>`，或者用主机前面那个用户加 sudo |
-| ci | 仓库的一把密钥、secret（CI 在哪里登录、主机密钥），以及工作流 | gh 或 `TIFA_DEPLOY_GITHUB_TOKEN` |
-| connect: cloudflare | tunnel 上的一个 ssh 主机名、一个放行你的邮箱的 Access 应用（用 CI 时还有一个 service token），以及你机器上的 cloudflared 和 `~/.ssh/config` 里的一个块 | cf |
+| auto | 仓库的一把密钥、secret（CI 在哪里登录、主机密钥），以及工作流 | gh 或 `TIFA_DEPLOY_GITHUB_TOKEN` |
+| connect: cloudflare | tunnel 上的一个 ssh 主机名、一个 Access 应用，以及给你的机器的一个 service token 和它的策略。你的机器上：cloudflared、存着令牌密钥的文件 `~/.tifa/ssh/<ssh host>.conf`，以及 `~/.ssh/config` 里引入它的一个块 | cf |
+| auto.connect: cloudflare | 同一个 ssh 主机名和 Access 应用，以及给仓库的一个 service token 和它的策略，它的 ID 和密钥放进仓库的 secret | cf、gh |
+| auto.connect: tailscale | runner 用来加入你的 tailnet 的 Tailscale 身份的变量 | 这个身份的 client ID、gh |
 
 `<app>` 是 `go.mod` 里模块路径的最后一段，也就是 `tifa build` 给程序起的名字。在服务器上以 `tifa` 或 root 填好 `.env`：应用每次启动时都会读它。
 

@@ -1,15 +1,24 @@
 ---
-summary: 'Deploy from GitHub Actions after CI: `deploy.auto`, the branch and workflow, and how the runner reaches the server with `connect: direct` or `tailscale`'
+summary: 'Deploy from GitHub Actions after CI: `deploy.auto`, the branch and workflow, and how the runner reaches the server with `auto.connect`: `direct`, `cloudflare` or `tailscale`'
 audience: app
 order: 12
 read_when:
   - Deploying with GitHub Actions after CI, choosing the branch that deploys or the workflow it waits for (`auto: branch` and `needs`), or taking away the key CI deploys with
-  - Deploying from CI with `connect: tailscale`, making the Tailscale identity the runner joins your tailnet with, or a CI run that cannot join the tailnet
+  - Deploying from CI with `auto.connect: tailscale`, making the Tailscale identity the runner joins your tailnet with, or a CI run that cannot join the tailnet
 ---
 
 # Deploy from GitHub Actions
 
 Add the block `auto: {}` to the `deploy` section of `tifa.yaml`, run `go tool tifa deploy setup`, then commit and push the workflow it wrote. Setup needs access to GitHub (gh logged in, or a token, see below) and the app pushed to a GitHub repository. Actions then builds the app and runs `go tool tifa deploy`.
+
+The runner reaches the server the way `connect` in the block says: `direct`, `cloudflare` (through the Cloudflare Tunnel, see [connect: cloudflare](deploy-cloudflare.md#connect-cloudflare)) or `tailscale`. Left out, it is `deploy.connect`, the way your machine reaches the server. The two are set apart because the runner is a new machine on the internet every time, while your machine may reach the server in a way the runner cannot:
+
+```yaml
+deploy:
+  connect: direct      # your machine, here through your tailnet
+  auto:
+    connect: tailscale # the runner joins the tailnet too
+```
 
 There are two workflows. `.github/workflows/ci.yml` is written by `tifa new` (or `tifa agents`) and runs `go tool tifa check` on pull requests and pushes. `.github/workflows/tifa-deploy.yml` is written by setup:
 
@@ -26,7 +35,7 @@ For the repository, setup:
 
 1. Makes a key for this repository alone, and adds its public key to `/srv/tifa/.ssh/authorized_keys` on the server with the comment `tifa-github <owner>/<repo>`. The key cannot open a terminal or forward ports. Keep the secret `TIFA_DEPLOY_SSH_KEY` as it is made: to rotate the key, take the block `auto` out, run setup, put it back and run setup again.
 2. Reads the host keys of the server over your own ssh and keeps them as the secret `TIFA_DEPLOY_KNOWN_HOSTS`, so CI trusts that server and no other. CI never runs `ssh-keyscan`.
-3. Sets `TIFA_DEPLOY_HOST`, the whole target CI logs in to, as a secret, so the workflow file shows neither the address nor the port. With `connect: direct` it is `ssh://<address>:<port>`, from what `ssh -G <your TIFA_DEPLOY_HOST>` gives, so an alias from `~/.ssh/config` works, and the port is always written, even 22. A host that ssh reaches through `ProxyJump` or `ProxyCommand` cannot be copied into CI: use one of the two ways below. The host keys go the same way, with `[host]:port` in front of a port other than 22.
+3. Sets `TIFA_DEPLOY_HOST`, the whole target CI logs in to, as a secret, so the workflow file shows neither the address nor the port. With `auto.connect: direct` it is `ssh://<address>:<port>`, from what `ssh -G <your TIFA_DEPLOY_HOST>` gives, so an alias from `~/.ssh/config` works, and the port is always written, even 22. A host that ssh reaches through `ProxyJump` or `ProxyCommand` cannot be copied into CI: use one of the two ways below. The host keys go the same way, with `[host]:port` in front of a port other than 22.
 4. Keeps `TIFA_DEPLOY_FINGERPRINT`, a repository variable that marks the secrets as Tifa's and holds a fingerprint of the connection, so a second run sees what is current.
 
 With `front: cloudflare`, CI clears the CDN cache with the token setup keeps on the server, which the deploy reads over ssh: the repository holds no Cloudflare token and no zone ID.
@@ -47,11 +56,19 @@ Secret values go to GitHub through gh on its input, or sealed through the API: t
 
 ## connect: direct
 
-The default. CI logs in to the address and port of `TIFA_DEPLOY_HOST`. The port must then be open to GitHub's runners, whose addresses change, so you cannot allow only some. Allow key-only login (`PasswordAuthentication no`): the key of the repository is the only way in.
+The default, when `deploy.connect` is `direct` too. CI logs in to the address and port of `TIFA_DEPLOY_HOST`. The port must then be open to GitHub's runners, whose addresses change, so you cannot allow only some. Allow key-only login (`PasswordAuthentication no`): the key of the repository is the only way in. A `TIFA_DEPLOY_HOST` that is a Tailscale address (a name ending in `.ts.net`, or an address in `100.64.0.0/10`) is refused here, since the runner is not on your tailnet: write `connect: tailscale` in the block `auto`.
 
 ## connect: tailscale
 
-For a server that is on your tailnet and reached by GitHub Actions through it. Setup does nothing about Tailscale on your machine, and only the runner joins the tailnet for CI. It needs the block `auto`, and works with either `front`: visitors may come through Cloudflare while ssh goes over the tailnet.
+For a server that is on your tailnet and reached by GitHub Actions through it. Write it in the block `auto`:
+
+```yaml
+deploy:
+  auto:
+    connect: tailscale
+```
+
+Setup does nothing about Tailscale on your machine, which reaches the server with `deploy.connect: direct`, and only the runner joins the tailnet for CI. It works with either `front`: visitors may come through Cloudflare while ssh goes over the tailnet.
 
 You set up Tailscale yourself, on the server and in your tailnet: Tifa installs and changes nothing of it. `TIFA_DEPLOY_HOST` must be an address the runner can reach on the tailnet, such as the MagicDNS name of the server (`ssh://vps.tail1234.ts.net:22`). Tifa uses ssh to it as for any other server, and setup copies the same value, with the port, into the secret `TIFA_DEPLOY_HOST` of CI.
 

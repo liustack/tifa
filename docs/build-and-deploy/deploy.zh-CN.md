@@ -2,7 +2,7 @@
 summary: '把 Tifa 应用放到服务器上：`tifa deploy`、tifa.yaml 的 `deploy` 块、指定服务器、部署、回滚、更多开发者'
 audience: app
 order: 10
-translatedFrom: 8d00322290e5
+translatedFrom: 0eecc966a8a3
 read_when:
   - '第一次把 Tifa 应用放到 VPS 或容器里'
   - '运行 tifa deploy、tifa deploy setup 或 tifa deploy rollback，或者某次部署没通过健康检查而回退了'
@@ -29,12 +29,13 @@ site:
   url: https://shop.example.com   # the domain is the host of this URL
 deploy:
   front: cloudflare  # what sits between visitors and the app: cloudflare | none | external | nginx. Needed, no default
-  connect: direct  # how deploys reach the server over ssh: direct | cloudflare | tailscale
+  connect: direct  # how this machine reaches the server over ssh: direct | cloudflare
   release_command: migrate  # a command of the app that each deploy runs once with the new release before it starts it. Left out: none
   start_timeout: 30s  # how long a new release may take to start and answer /healthz: 1s to 10m
   auto:            # deploy by itself from GitHub Actions. No block: you deploy by hand only
     branch: main   # the branch that deploys. Left out: the default branch of the repository on GitHub
     needs: ci.yml  # the workflow file in .github/workflows that must pass first. Left out: ci.yml. none: do not wait
+    connect: direct  # how the runner reaches the server over ssh: direct | cloudflare | tailscale. Left out: deploy.connect
 ```
 
 - 服务器在哪里不放进 `tifa.yaml`，因为公开的仓库会把它显示出来。在你的机器上指定它，先匹配到的优先：
@@ -50,12 +51,13 @@ deploy:
 
   这个值就是 `ssh` 接受的目标：可以是 `~/.ssh/config` 里的一个 Host（比如别名 `vps`，这样地址、端口、密钥和 `ProxyJump` 都由 `~/.ssh/config` 提供）、一个主机名，或者一个 `ssh://host[:port]` 的 URL。用户由 Tifa 自己选，改动系统的步骤用 root，其余用 `tifa`，所以除非 root 登录不了，否则不要写用户（见[root 登录不了时](#when-root-cannot-log-in)）。带路径、查询或别的协议的值会被拒绝。四种都没设置时，每个 `tifa deploy` 命令都会停下并说明。
 - `front` 是访客和应用之间隔着的东西：`cloudflare`、`none`、`external` 或 `nginx`。它没有默认值，没写时 `tifa deploy` 会停下。见[选择 front](#choose-a-front)。
-- `connect` 是 ssh 连到服务器走的那一条路，从你的机器和从 GitHub Actions 的 runner 都一样。选 `direct` 时，ssh 用你给的地址。选 `cloudflare` 时，两边都经由 Cloudflare Tunnel，所以服务器不用开放 ssh 端口（见 [`connect: cloudflare`](deploy-cloudflare.zh-CN.md#connect-cloudflare)）。它需要 `front: cloudflare`，因为 ssh 的主机名是由域名生成的，有没有 `auto` 都行。选 `tailscale` 时，runner 加入你的 tailnet，它需要 `auto` 这个块（见 [`connect: tailscale`](deploy-github-actions.zh-CN.md#connect-tailscale)）。你自己的机器照常连到服务器，用 `TIFA_DEPLOY_HOST` 里的地址，tailnet 和服务器都由你自己设置。
+- `connect` 是你的机器通过 ssh 连到服务器的方式。选 `direct`（默认）时，ssh 原样使用 `TIFA_DEPLOY_HOST`，加上你的 `~/.ssh/config` 对它的设置：公网地址、你的 Tailscale tailnet 里的名字或 `ProxyJump` 都算直连。选 `cloudflare` 时，你的机器用它自己的 Access 服务令牌经由 Cloudflare Tunnel 连接，所以服务器不用开放 ssh 端口（见 [`connect: cloudflare`](deploy-cloudflare.zh-CN.md#connect-cloudflare)）。它需要 `front: cloudflare`，因为 ssh 的主机名是由域名生成的。
 - `release_command` 是应用的一条命令和它的参数，比如 `migrate` 或 `migrate --verbose`。每次部署在服务器上用新发布的程序运行它一次，在启动这个发布之前，这时旧发布还在服务。这些词按空格拆开，每个词原样交给程序：没有引号，也不经过 shell。不写就什么也不运行。见[发布命令](#the-release-command)。
 - `start_timeout` 是新发布启动并通过健康检查最多可以花多长时间，写成 Go 的时长，比如 `45s` 或 `2m`。它是整秒数，从 `1s` 到 `10m`，不写就是 `30s`。部署失败后回退到的那个发布的检查，以及 `deploy rollback` 启动的发布的检查，用同样的时间。见[慢启动](#a-slow-start)。
-- `auto` 只要写上就会开启从 GitHub Actions 的部署。没有这个块，就只能手动部署。`auto: {}` 用默认值，写成后面什么都没有的 `auto:` 是错误。它只有两个键，没有别的：
+- `auto` 只要写上就会开启从 GitHub Actions 的部署。没有这个块，就只能手动部署。`auto: {}` 用默认值，写成后面什么都没有的 `auto:` 是错误。它只有三个键，没有别的：
   - `branch` 是会部署的分支：往它 push，并且 `needs` 里的工作流通过之后就部署。不写时，它是 GitHub 上仓库的默认分支。
   - `needs` 是 `.github/workflows` 里必须先通过的那个文件，写成文件名，比如 `ci.yml`（不带文件夹）。不写时，它是 `tifa new` 写出的 `ci.yml`。写 `none` 就什么也不等：每次往这个分支 push 都会部署。见[从 GitHub Actions 部署](deploy-github-actions.zh-CN.md#deploy-from-github-actions)。
+  - `connect` 是 GitHub Actions 的 runner 通过 ssh 连到服务器的方式：`direct`、`cloudflare` 或 `tailscale`。不写时，它就是你的机器的 `connect`。runner 每次都是互联网上一台新机器，所以它需要一条从哪里都能走通的路：开放的 ssh 端口（`direct`）、Cloudflare Tunnel（`cloudflare`，需要 `front: cloudflare`），或者它加入的你的 tailnet（`tailscale`，见 [`connect: tailscale`](deploy-github-actions.zh-CN.md#connect-tailscale)）。`TIFA_DEPLOY_HOST` 是 Tailscale 地址（`ts.net` 下的名字或 `100.64.0.0/10` 里的地址）而这里是 `direct` 时会被拒绝，因为 runner 连不到它：请在 `auto` 下写 `connect: tailscale`。
 - 只支持 GitHub。
 
 **输入。** 属于你而不属于仓库的值，每次都用同样的方式读取：输入有参数就先用参数，否则用环境变量，再否则用应用根目录里 `.env` 文件中的那一行。Tifa 会读这个文件。setup 从不往里写令牌，也从不打印令牌。它在那里写的唯一一行是 `TIFA_DEPLOY_HOST`：经由 tunnel 的 ssh 通了之后，`connect: cloudflare` 会把它改成 ssh 主机名（见 [`connect: cloudflare`](deploy-cloudflare.zh-CN.md#connect-cloudflare)），而且只在这个值本来就在 `.env` 里时才改。
@@ -69,11 +71,11 @@ deploy:
 
 `.env` 里有 tifa deploy 不读的 `TIFA_DEPLOY_` 名字时，命令同样会停下，错误里写出最接近的那个名字。
 
-你需要：一台带 systemd 的 Linux 服务器，x86_64 或 aarch64，你能用 `ssh root@<TIFA_DEPLOY_HOST>` 连上它一次，或者能以一个有免密码 sudo 的用户连上它（在 Ubuntu 24.04 上测试过）。在你的机器上，需要 `tifa build` 需要的东西（Go，带页面的应用还要 Node）和 `ssh`。对于 `front: cloudflare` 和 `connect: cloudflare`，需要 [cf](https://developers.cloudflare.com/cf/get-started/)，即 Cloudflare CLI（测试版），并且已安装（`pnpm add --global cf`）、已登录（`cf auth login`）。setup 和 remove 能分清这两种情况：PATH 里没有 cf 时，它们说要先安装，装了 cf 就请你登录。对于 `connect: cloudflare`，你的机器上还需要 [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)：setup 在 macOS 上用 `brew install cloudflared` 安装它，在 Windows 上用 `winget install --id Cloudflare.cloudflared -e`，在 Linux 上，或者没有 brew 和 winget 时，它会告诉你去哪里下载。对于 `front: nginx`，需要一台带 apt 的服务器（Debian 或 Ubuntu），setup 以 root 用 apt 在上面安装 nginx 和 certbot。对于 `auto`，需要已登录的 [gh](https://cli.github.com/)（`gh auth login`），没有 gh 的话，需要把细粒度令牌放在 `TIFA_DEPLOY_GITHUB_TOKEN` 里（见[从 GitHub Actions 部署](deploy-github-actions.zh-CN.md#deploy-from-github-actions)）。对于 `connect: tailscale`，需要一台已在你的 tailnet 里的服务器（装了 Tailscale 并登录），以及一个你在 Tailscale 控制台里创建的 Tailscale 凭证（见 [`connect: tailscale`](deploy-github-actions.zh-CN.md#connect-tailscale)）。你的机器上不需要任何 Tailscale 的东西。在终端里，setup 会替你安装并登录 cf 和 gh（见[按方案设置](deploy-setup.zh-CN.md#set-up-with-a-plan)）。
+你需要：一台带 systemd 的 Linux 服务器，x86_64 或 aarch64，你能用 `ssh root@<TIFA_DEPLOY_HOST>` 连上它一次，或者能以一个有免密码 sudo 的用户连上它（在 Ubuntu 24.04 上测试过）。在你的机器上，需要 `tifa build` 需要的东西（Go，带页面的应用还要 Node）和 `ssh`。对于 `front: cloudflare` 和 `connect: cloudflare`，需要 [cf](https://developers.cloudflare.com/cf/get-started/)，即 Cloudflare CLI（测试版），并且已安装（`pnpm add --global cf`）、已登录（`cf auth login`）。setup 和 remove 能分清这两种情况：PATH 里没有 cf 时，它们说要先安装，装了 cf 就请你登录。对于 `connect: cloudflare`，你的机器上还需要 [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)：setup 在 macOS 上用 `brew install cloudflared` 安装它，在 Windows 上用 `winget install --id Cloudflare.cloudflared -e`，在 Linux 上，或者没有 brew 和 winget 时，它会告诉你去哪里下载。对于 `front: nginx`，需要一台带 apt 的服务器（Debian 或 Ubuntu），setup 以 root 用 apt 在上面安装 nginx 和 certbot。对于 `auto`，需要已登录的 [gh](https://cli.github.com/)（`gh auth login`），没有 gh 的话，需要把细粒度令牌放在 `TIFA_DEPLOY_GITHUB_TOKEN` 里（见[从 GitHub Actions 部署](deploy-github-actions.zh-CN.md#deploy-from-github-actions)）。对于 `auto.connect: tailscale`，需要一台已在你的 tailnet 里的服务器（装了 Tailscale 并登录），以及一个你在 Tailscale 控制台里创建的 Tailscale 凭证（见 [`connect: tailscale`](deploy-github-actions.zh-CN.md#connect-tailscale)）。在终端里，setup 会替你安装并登录 cf 和 gh（见[按方案设置](deploy-setup.zh-CN.md#set-up-with-a-plan)）。
 
 第一次直接运行 `go tool tifa deploy` 就行：在你的机器上，它会先把服务器准备好（见[服务器还没准备好](#a-server-that-is-not-ready)）。`go tool tifa deploy setup` 除了这些，还会配好 Cloudflare 和 GitHub，见[配好服务器](deploy-setup.zh-CN.md)。之后只需要部署，某个版本有问题时再回滚。
 
-没有终端时（比如 agent 或脚本运行命令），ssh 什么都不问：服务器的主机密钥还不在你的 `known_hosts` 里时，命令会停下，报错里给出接受这个密钥的命令。ssh 直接连到的服务器有 15 秒的应答时间，除非你的 ssh 配置自己设了 `ConnectTimeout`。经过 `ProxyCommand` 或 `ProxyJump` 连到的服务器（比如在浏览器里登录 Cloudflare Access）不限时间，等多久都行。
+没有终端时（比如 agent 或脚本运行命令），ssh 什么都不问：服务器的主机密钥还不在你的 `known_hosts` 里时，命令会停下，报错里给出接受这个密钥的命令。ssh 直接连到的服务器有 15 秒的应答时间，除非你的 ssh 配置自己设了 `ConnectTimeout`。经过 `ProxyCommand` 或 `ProxyJump` 连到的服务器不限时间，它们要多久就等多久。
 
 ## 选择 front {#choose-a-front}
 
@@ -109,7 +111,7 @@ deploy:
 
 只有 `cloudflare` 会在部署后清 CDN 缓存。用别的 CDN 时，请在每次部署后自己清：部署会删掉旧的 `/assets/` 文件，缓存着的旧页面最多会坏 `s-maxage` 那么久。见[部署之后](deploy-by-hand.zh-CN.md#after-a-deploy)。
 
-几台服务器上的应用用 `external`。`connect: cloudflare` 只能配 `front: cloudflare`。
+几台服务器上的应用用 `external`。`connect: cloudflare`，不管是你的机器的还是 `auto` 的，都只能配 `front: cloudflare`。
 
 ### cloudflare 走不通时 {#when-cloudflare-cannot-go-on}
 
@@ -297,4 +299,4 @@ servers:
 ssh-copy-id -i ~/.ssh/id_ed25519.pub tifa@vps
 ```
 
-用 `connect: cloudflare` 时，新来的人还要用他自己的 cf 登录运行 `go tool tifa deploy setup`，并在他的 `.env` 里放 `TIFA_DEPLOY_HOST=<ssh host>`：setup 会把他的邮箱加进 Access 策略，安装 cloudflared，并写好他的 `~/.ssh/config` 里的块，第一次 ssh 会在他的浏览器里打开 Access 的登录页。ssh 主机名是第一个人的 `.env` 里的那个，或者他的 setup 方案里打印出来的那个。新机器还需要知道服务器在哪里：把 `TIFA_DEPLOY_HOST=` 放进它的检出目录的 `.env`（或者传一次 `--host`，因为成功的部署会把服务器记在 `~/.tifa` 里），在没有 gh 的情况下运行 setup 时，也要在那里放 `TIFA_DEPLOY_GITHUB_TOKEN=`，如果这个值是别名，还要在它的 `~/.ssh/config` 里有同样的别名。机器上不保存别的东西：`tifa.yaml` 在仓库里，其余的在服务器、Cloudflare 和 GitHub 上。
+用 `connect: cloudflare` 时，新来的人还要用他自己的 cf 登录运行 `go tool tifa deploy setup`，并在他的 `.env` 里放 `TIFA_DEPLOY_HOST=<ssh host>`：setup 会给他的机器建一个 Access 服务令牌，安装 cloudflared，写好他的 `~/.ssh/config` 里的块，并检查 ssh 能连通，整个过程不用他点任何东西。ssh 主机名是第一个人的 `.env` 里的那个，或者他的 setup 方案里打印出来的那个。新机器还需要知道服务器在哪里：把 `TIFA_DEPLOY_HOST=` 放进它的检出目录的 `.env`（或者传一次 `--host`，因为成功的部署会把服务器记在 `~/.tifa` 里），在没有 gh 的情况下运行 setup 时，也要在那里放 `TIFA_DEPLOY_GITHUB_TOKEN=`，如果这个值是别名，还要在它的 `~/.ssh/config` 里有同样的别名。机器上不保存别的东西（用 `connect: cloudflare` 时，setup 写下的、存着这台机器自己令牌密钥的那个文件除外）：`tifa.yaml` 在仓库里，其余的在服务器、Cloudflare 和 GitHub 上。
