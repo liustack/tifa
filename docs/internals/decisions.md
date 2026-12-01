@@ -1501,6 +1501,21 @@ tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.S
 
 **Instead.** The notes and the skill say to run `go tool tifa gen` once after a batch of Go changes. The `typecheck` script of an app runs it before `tsc`, `go tool tifa check` writes `.tifa/` again before it runs `tsc`, and each `route.gen.ts` names the files it comes from: [`tifa gen`](../build-and-deploy/check.md#tifa-gen).
 
+### What `tifa errors` says about the browser, and `--visit`
+
+**Settled (2026-12-01).** `tifa errors` says whether a browser ran the pages: the dev client tells `tifa dev` once a page loaded, and the last line names the pages that loaded since the last build started, or says `Browser not checked` when none did. `tifa errors --visit /path`, repeatable, asks `tifa dev` for each path as a browser's first request does before it lists the errors. Each error of a kind that a doc section explains ends with `See docs/...`, and `--json` has it as `doc`.
+
+- The name is `--visit`: it says what happens, a request for a page, and takes a path the way the URL bar does. `--check` and `--render` were weighed: the first suggests a check of the browser side too, the second hides that `OnRequest`, `Load` and the whole request run. A positional argument was left out so that `tifa errors` with no argument stays what it was.
+- A page counts as checked once it loaded. A page that Vite updated in place does not, since React did not hydrate it again, so the line errs toward "not checked".
+- `Browser not checked` changes no exit status: 0 still means no error, and scripts rely on it.
+- A visit that answers 500 or more, or does not answer, is an error. A 4xx and a redirect are not (an app may answer them on purpose), and redirects are not followed: the status shows. A failed visit that a request error of the same path explains is not listed twice.
+- `tifa dev` makes the requests itself, through its own address, between waiting for the build and reading the errors. A build that starts meanwhile drops the errors, and the visits run again after it.
+- `tifa errors` first waits until the files saved before it went into a build, as page requests do. Before, a save followed at once by `tifa errors` read the errors from before the save, during the 100 ms the files must stay quiet.
+
+**Turned down (2026-12-01).** A headless browser in Tifa (chromedp, a bundled Chrome) for `tifa errors --visit` or `tifa dev`, to check hydration from the command line. It needs Chrome on the machine, costs about 1 s and a few hundred MB per check, no framework we looked at builds one in (Next.js points to a separate browser tool), and agents bring their own browser tools. So `--visit` checks the server side only and says the browser side was not checked. Visiting every route on its own: routes with parameters need values only the app knows.
+
+**Reopen when** agents that use Tifa are seen to have no browser tool and to ship hydration mismatches that `Browser not checked` warned about.
+
 ### Summaries of the docs in the AGENTS.md of an app
 
 **Turned down (2026-11-25).** The docs index of the `AGENTS.md` that `tifa new` writes holding a line per doc with its whole summary, as it did for a day.
