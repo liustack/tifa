@@ -2,7 +2,7 @@
 summary: '一页看完 Tifa 应用的全部约定：文件和文件夹、route.go 认的名字、根目录的 hooks 和选项、构建拒绝的写法，以及生成的文件'
 audience: app
 order: 1
-translatedFrom: d3639ed791b4
+translatedFrom: 662549e8a5b1
 read_when:
   - '查一个文件、一个文件夹或一个名字在 Tifa 应用里做什么，或者该写哪一个'
   - '构建拒绝了一个文件夹名、一个文件或 `route.go` 里的一个名字，或者你写的名字好像被忽略了'
@@ -121,6 +121,7 @@ hook 是根包里的包级函数，签名必须完全一致：
 | `tifa.SetSessionStore(store)` | 会话存在哪里。见[会话](../pages-and-data/sessions.zh-CN.md#where-to-store-sessions) |
 | `tifa.SetHTTPHandler(wrap)` | 包住整个服务器的 `net/http` 包装。见[在 OnStart 里设置](../pages-and-data/hooks.zh-CN.md#setting-up-in-onstart) |
 | `tifa.SetSitemap(f)` | `/sitemap.xml` 里的页面。见[搜索引擎和语言模型](../guides/seo.zh-CN.md) |
+| `tifa.AddStats(name, f)` | `tifa.Stats()` 里的一组统计，比如某个库的统计。见[观察运行中的应用](../build-and-deploy/monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app) |
 | `slog.SetDefault(logger)` | 日志 handler。Tifa 用 `log/slog` 写日志。见[日志](../guides/logs.zh-CN.md) |
 
 选项用 `tifa.String`、`Strings`、`Int`、`Bool`、`Duration`、`Size` 和 `Secret` 做出来，每个都写成根目录 `options.go` 里一个包级 `var` 的值，键是字符串字面量。写在别处，构建会失败。键 `a.b` 对应参数 `--a-b` 和变量 `A_B`。见[应用自己的选项](../build-and-deploy/config.zh-CN.md#options-of-the-app)。

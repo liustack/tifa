@@ -808,6 +808,8 @@ func (s *server) run(ctx context.Context) error {
 	if err := unusedSocket(sockets, plainHTTP); err != nil {
 		return err
 	}
+	// The sections of tifa.AddStats belong to this start: none before OnStart, none once it stops.
+	defer core.StartStats()()
 	if s.hooks.OnStart != nil {
 		if err := s.hooks.OnStart(ctx); err != nil {
 			return fmt.Errorf("tifa: OnStart: %w", err)
