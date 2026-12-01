@@ -137,7 +137,7 @@ This line is no error and does not change the exit status.
 
 ### Visiting pages without a browser
 
-`--visit /orders` asks `tifa dev` for the path before it lists the errors, the way a browser's first request for a page does, and waits for the answer. Repeat it for more paths: `--visit /orders --visit /store?tab=2`. The request goes through `tifa dev`, so it waits for a build as page requests do. What it caused is then in the list: an error of the request or of the server render, and a page whose two renders differ. Redirects are not followed, and a path that answers 500 or more, or does not answer, is an error of its own unless a request error of the same path already says why. A path must start with `/`.
+`--visit /orders` asks `tifa dev` for the path before it lists the errors, the way a browser's first request for a page does, and waits for the answer. Repeat it for more paths: `--visit /orders --visit /store?tab=2`. The request goes through `tifa dev`, so it waits for a build as page requests do. What it caused is then in the list: an error of the request or of the server render, and a page whose two renders differ. Redirects are not followed, and a path that answers 500 or more, or does not answer, is an error of its own unless a request error of the same path already says why. A path that has not answered after 30 seconds, such as one whose `Load` waits on a lock, counts as no answer. A path must start with `/`.
 
 No browser runs, so hydration mismatches and the other errors of the browser are not checked for these paths, unless a browser loaded them too. The command says so:
 

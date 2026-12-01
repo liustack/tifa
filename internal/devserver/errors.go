@@ -103,6 +103,10 @@ func localPath(p string) bool {
 	return strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") && !strings.HasPrefix(p, "/\\")
 }
 
+// visitTimeout bounds each visit: a page that never answers, such as a Load stuck on a lock,
+// counts as a visit with no answer, and tifa errors answers with it.
+var visitTimeout = 30 * time.Second
+
 // visitClient makes the requests of visit. It follows no redirect, and keeps no connection open
 // to tifa dev, which would hold up its shutdown.
 var visitClient = &http.Client{
@@ -115,7 +119,9 @@ var visitClient = &http.Client{
 // keeps what it caused, such as an error of the render, for the report.
 func visit(ctx context.Context, host, path string) deverrors.Visit {
 	v := deverrors.Visit{Path: path}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+path, nil)
+	visitCtx, cancel := context.WithTimeout(ctx, visitTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(visitCtx, http.MethodGet, "http://"+host+path, nil)
 	if err != nil {
 		v.Error = err.Error()
 		return v
@@ -126,16 +132,24 @@ func visit(ctx context.Context, host, path string) deverrors.Visit {
 	req.Header.Set("Sec-Fetch-Site", "none")
 	resp, err := visitClient.Do(req)
 	if err != nil {
-		v.Error = err.Error()
+		v.Error = visitError(ctx, visitCtx, err)
 		return v
 	}
 	defer resp.Body.Close()
 	// The whole page is read: the app has kept its errors once the answer ended.
 	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
-		v.Error = "reading the answer: " + err.Error()
+		v.Error = "reading the answer: " + visitError(ctx, visitCtx, err)
 	}
 	v.Status = resp.StatusCode
 	return v
+}
+
+// visitError says why a visit failed: visitTimeout ran out, when it did rather than ctx, or err.
+func visitError(ctx, visitCtx context.Context, err error) string {
+	if ctx.Err() == nil && errors.Is(visitCtx.Err(), context.DeadlineExceeded) {
+		return fmt.Sprintf("no answer within %v", visitTimeout)
+	}
+	return err.Error()
 }
 
 // waitChanges returns true once every change made before it was called is in a rebuild that

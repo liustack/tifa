@@ -40,7 +40,8 @@ import (
 //
 // GET /fail answers 500 and adds a request error to what GET /__tifa/dev/errors answers, which
 // DELETE empties. POST requests get their body back, GET /exit makes the app print "fatal: the disk is full" to
-// stderr and exit with status 3, GET /pid answers the process ID, GET /cwd the working directory.
+// stderr and exit with status 3, GET /pid answers the process ID, GET /cwd the working directory. GET /hang
+// never answers.
 // The app prints "shutdown done" once it stopped after an interrupt.
 func TestMain(m *testing.M) {
 	if os.Getenv("TIFA_FAKE_SLEEP") != "" {
@@ -207,6 +208,9 @@ func fakeApp() error {
 				return
 			}
 			_, _ = io.WriteString(w, wd)
+			return
+		case r.URL.Path == "/hang":
+			<-r.Context().Done()
 			return
 		case r.URL.Path == "/fail":
 			errsMu.Lock()

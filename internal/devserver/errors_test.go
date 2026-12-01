@@ -451,3 +451,21 @@ func TestErrorsTakesCSPViolations(t *testing.T) {
 		t.Errorf("browser = %+v", r.Browser)
 	}
 }
+
+// A visit to a page that never answers, such as a Load stuck on a lock, ends after visitTimeout
+// and counts as an error of its own, so tifa errors answers instead of waiting until it gives up.
+func TestErrorsVisitThatNeverAnswers(t *testing.T) {
+	old := visitTimeout
+	visitTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { visitTimeout = old })
+	d := startDev(t, "")
+	d.waitVersionAfter(t, "")
+	start := time.Now()
+	r := reportVisiting(t, d.url, "/hang")
+	if len(r.Visits) != 1 || !r.Visits[0].Failed() || !strings.Contains(r.Visits[0].Error, "no answer within 500ms") {
+		t.Fatalf("visits = %+v", r.Visits)
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatalf("the report took %v", took)
+	}
+}

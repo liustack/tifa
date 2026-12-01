@@ -2,7 +2,7 @@
 summary: '在脚本或编程 agent 里运行 `tifa dev`：`--background`、`status`、`logs`、`stop` 和 `tifa errors`'
 audience: app
 order: 5
-translatedFrom: 1c3a6d4a9089
+translatedFrom: 4c897fb6b11c
 read_when:
   - '在脚本或编程 agent 里检查一次改动有没有弄坏构建、某个请求或浏览器里的某个页面，或者修改 `tifa errors`'
   - '在脚本或编程 agent 里启动、观察或停止 `tifa dev`，或者修改 `tifa dev --background`、`status`、`logs` 或 `stop`'
@@ -138,7 +138,7 @@ Browser not checked: no page loaded in a browser since the last build. Open the 
 
 ### 不用浏览器访问页面 {#visiting-pages-without-a-browser}
 
-`--visit /orders` 让 `tifa dev` 在列出错误之前先请求这个路径，方式和浏览器打开页面时的第一个请求一样，并等待回答。要访问多个路径就重复这个参数：`--visit /orders --visit /store?tab=2`。请求经过 `tifa dev`，所以和页面请求一样会等正在运行的构建。它引起的问题随后会出现在列表里：请求或服务端渲染的错误，以及两次渲染不同的页面。重定向不会跟随。回答 500 及以上、或者没有回答的路径本身算一个错误，除非同一路径已经有一条请求错误说明了原因。路径必须以 `/` 开头。
+`--visit /orders` 让 `tifa dev` 在列出错误之前先请求这个路径，方式和浏览器打开页面时的第一个请求一样，并等待回答。要访问多个路径就重复这个参数：`--visit /orders --visit /store?tab=2`。请求经过 `tifa dev`，所以和页面请求一样会等正在运行的构建。它引起的问题随后会出现在列表里：请求或服务端渲染的错误，以及两次渲染不同的页面。重定向不会跟随。回答 500 及以上、或者没有回答的路径本身算一个错误，除非同一路径已经有一条请求错误说明了原因。过了 30 秒还没回答的路径（比如 `Load` 卡在等锁上）算作没有回答。路径必须以 `/` 开头。
 
 这时没有浏览器在运行，所以这些路径的水合不匹配和其他浏览器错误都没有检查，除非浏览器也加载过它们。命令会说明这一点：
 
