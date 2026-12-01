@@ -112,10 +112,10 @@ func TestReportJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`"failure":{"title":"Build failed","error":"x"}`,
-		`"requests":[{"method":"GET","url":"/","status":500,"message":"Internal Server Error","error":"e","count":1}]`,
-		`"browser":[{"kind":"recoverable","title":"Hydration mismatch","url":"http://h/","text":"t","count":2}]`,
-		`"renders":[{"method":"GET","url":"/","text":"t","count":1}]`,
+		`"failure":{"title":"Build failed","error":"x","doc":""}`,
+		`"requests":[{"method":"GET","url":"/","status":500,"message":"Internal Server Error","error":"e","count":1,"doc":""}]`,
+		`"browser":[{"kind":"recoverable","title":"Hydration mismatch","url":"http://h/","text":"t","count":2,"doc":""}]`,
+		`"renders":[{"method":"GET","url":"/","text":"t","count":1,"doc":""}]`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("no %s in %s", want, data)
@@ -155,5 +155,41 @@ func TestPages(t *testing.T) {
 	p.Clear()
 	if len(p.List()) != 0 {
 		t.Fatal("Clear left pages")
+	}
+}
+
+// Each kind of error that a doc section explains names that section, the failures by their title.
+func TestDocs(t *testing.T) {
+	for title, want := range map[string]string{
+		"Build failed":          "docs/build-and-deploy/dev-errors.md#when-a-build-fails",
+		"The app did not start": "docs/build-and-deploy/dev-errors.md#when-a-build-fails",
+		"The app stopped":       "docs/build-and-deploy/dev-errors.md#when-a-build-fails",
+		"The app did not load the new server render": "docs/build-and-deploy/dev-errors.md#when-a-build-fails",
+		"The app did not load the content":           "docs/pages-and-data/content.md#tifa-dev",
+		"Something new":                              "",
+	} {
+		if f := FailureOf(title, "x"); f.Title != title || f.Error != "x" || f.Doc != want {
+			t.Errorf("FailureOf(%q) = %+v, want doc %q", title, f, want)
+		}
+	}
+	r := Report{
+		Requests: []Request{{Method: "GET", URL: "/"}},
+		Browser:  []Browser{{Kind: "recoverable"}, {Kind: "uncaught"}, {Kind: "rejection"}, {Kind: "csp"}},
+		Renders:  []Render{{Method: "GET", URL: "/"}},
+	}.WithDocs()
+	if got := r.Requests[0].Doc; got != "docs/pages-and-data/errors.md#what-an-error-you-return-becomes" {
+		t.Errorf("request doc = %q", got)
+	}
+	for _, b := range r.Browser {
+		want := "docs/build-and-deploy/dev-errors.md#errors-in-the-browser"
+		if b.Kind == "csp" {
+			want = "docs/build-and-deploy/headers-and-origins.md#content-security-policy"
+		}
+		if b.Doc != want {
+			t.Errorf("%s doc = %q, want %q", b.Kind, b.Doc, want)
+		}
+	}
+	if got := r.Renders[0].Doc; got != "docs/build-and-deploy/dev-errors.md#log" {
+		t.Errorf("render doc = %q", got)
 	}
 }

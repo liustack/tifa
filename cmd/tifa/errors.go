@@ -48,6 +48,9 @@ for a page does, and waits for the answer: errors of the request and of the serv
 page whose two renders differ, are then in the list. A path that answers 500 or more, or does not
 answer, is an error. No browser runs, so the errors of the browser stay unchecked for these paths.
 
+An error of a kind that the docs explain ends with the section to read, such as
+docs/build-and-deploy/dev-errors.md#when-a-build-fails, in the folder go tool tifa docs prints.
+
 The warnings of the last build are listed after the errors. They do not change the exit status.
 
 It exits with status 0 when there is no error, 1 when there are errors, and 2 when no tifa dev
@@ -166,7 +169,9 @@ func errorsText(r deverrors.Report) string {
 		return "No errors since the last build.\n" + browserText(r) + warningsText(r.Warnings, "\n")
 	}
 	var entries []string
-	entry := func(heading string, count int, lines ...string) {
+	// entry adds an error: its heading, the count of repeats, its text and, last, the doc section
+	// that explains its kind, when there is one.
+	entry := func(heading string, count int, doc string, lines ...string) {
 		if count > 1 {
 			heading += fmt.Sprintf(" (×%d)", count)
 		}
@@ -177,31 +182,34 @@ func errorsText(r deverrors.Report) string {
 				b.WriteString(strings.TrimRight("  "+line, " ") + "\n")
 			}
 		}
+		if doc != "" {
+			b.WriteString("  See " + doc + "\n")
+		}
 		entries = append(entries, b.String())
 	}
 	if f := r.Failure; f != nil {
-		entry(f.Title, 1, f.Error)
+		entry(f.Title, 1, f.Doc, f.Error)
 	}
 	for _, e := range r.Requests {
 		var lines []string
 		if e.Message != http.StatusText(e.Status) {
 			lines = append(lines, "Users see: "+e.Message)
 		}
-		entry(fmt.Sprintf("Request failed: %s %s, %d %s", e.Method, e.URL, e.Status, http.StatusText(e.Status)), e.Count, append(lines, e.Error)...)
+		entry(fmt.Sprintf("Request failed: %s %s, %d %s", e.Method, e.URL, e.Status, http.StatusText(e.Status)), e.Count, e.Doc, append(lines, e.Error)...)
 	}
 	for _, e := range r.Browser {
-		entry(fmt.Sprintf("%s in the browser: %s", e.Title, e.URL), e.Count, e.Text)
+		entry(fmt.Sprintf("%s in the browser: %s", e.Title, e.URL), e.Count, e.Doc, e.Text)
 	}
 	for _, e := range r.Renders {
-		entry(fmt.Sprintf("Renders differently each time: %s %s", e.Method, e.URL), e.Count, e.Text)
+		entry(fmt.Sprintf("Renders differently each time: %s %s", e.Method, e.URL), e.Count, e.Doc, e.Text)
 	}
 	for _, v := range r.Visits {
 		explained := slices.ContainsFunc(r.Requests, func(e deverrors.Request) bool { return e.Method == http.MethodGet && e.URL == v.Path })
 		switch {
 		case v.Error != "":
-			entry(fmt.Sprintf("Visit failed: GET %s, no answer", v.Path), 1, v.Error)
+			entry(fmt.Sprintf("Visit failed: GET %s, no answer", v.Path), 1, "", v.Error)
 		case v.Failed() && !explained:
-			entry(fmt.Sprintf("Visit failed: GET %s, %d %s", v.Path, v.Status, http.StatusText(v.Status)), 1)
+			entry(fmt.Sprintf("Visit failed: GET %s, %d %s", v.Path, v.Status, http.StatusText(v.Status)), 1, "")
 		}
 	}
 	text := strings.Join(entries, "\n")

@@ -64,11 +64,11 @@ func exitCodeOf(err error) int {
 }
 
 const fullReport = `{
-  "failure": {"title": "Build failed", "error": "go build: app/store.go:3:2: undefined: x\n\u001b[31mexit status 1\u001b[39m"},
-  "requests": [{"method": "GET", "url": "/orders?page=2", "status": 503, "message": "Come back later", "error": "the orders table is gone\n    at Orders (app/orders/page.tsx:12:7)", "count": 2},
+  "failure": {"title": "Build failed", "error": "go build: app/store.go:3:2: undefined: x\n\u001b[31mexit status 1\u001b[39m", "doc": "docs/build-and-deploy/dev-errors.md#when-a-build-fails"},
+  "requests": [{"method": "GET", "url": "/orders?page=2", "status": 503, "message": "Come back later", "error": "the orders table is gone\n    at Orders (app/orders/page.tsx:12:7)", "count": 2, "doc": "docs/pages-and-data/errors.md#what-an-error-you-return-becomes"},
     {"method": "POST", "url": "/api/ship", "status": 500, "message": "Internal Server Error", "error": "the disk is full", "count": 1}],
-  "browser": [{"kind": "recoverable", "title": "Hydration mismatch", "url": "http://127.0.0.1:9527/orders", "text": "Hydration failed\n    at Clock", "count": 3}],
-  "renders": [{"method": "GET", "url": "/stats", "text": "This page read the time or a random number while rendering", "count": 1}]
+  "browser": [{"kind": "recoverable", "title": "Hydration mismatch", "url": "http://127.0.0.1:9527/orders", "text": "Hydration failed\n    at Clock", "count": 3, "doc": "docs/build-and-deploy/dev-errors.md#errors-in-the-browser"}],
+  "renders": [{"method": "GET", "url": "/stats", "text": "This page read the time or a random number while rendering", "count": 1, "doc": "docs/build-and-deploy/dev-errors.md#log"}]
 }`
 
 // tifa errors prints every error with a heading and its text below, and exits with status 1.
@@ -81,11 +81,13 @@ func TestErrorsPrintsTheReport(t *testing.T) {
 	want := `Build failed
   go build: app/store.go:3:2: undefined: x
   exit status 1
+  See docs/build-and-deploy/dev-errors.md#when-a-build-fails
 
 Request failed: GET /orders?page=2, 503 Service Unavailable (×2)
   Users see: Come back later
   the orders table is gone
       at Orders (app/orders/page.tsx:12:7)
+  See docs/pages-and-data/errors.md#what-an-error-you-return-becomes
 
 Request failed: POST /api/ship, 500 Internal Server Error
   the disk is full
@@ -93,9 +95,11 @@ Request failed: POST /api/ship, 500 Internal Server Error
 Hydration mismatch in the browser: http://127.0.0.1:9527/orders (×3)
   Hydration failed
       at Clock
+  See docs/build-and-deploy/dev-errors.md#errors-in-the-browser
 
 Renders differently each time: GET /stats
   This page read the time or a random number while rendering
+  See docs/build-and-deploy/dev-errors.md#log
 `
 	if out != want {
 		t.Fatalf("output:\n%s\nwant:\n%s", out, want)

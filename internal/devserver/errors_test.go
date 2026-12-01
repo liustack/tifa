@@ -79,10 +79,11 @@ func TestErrorsReportsTheAppAndTheBrowser(t *testing.T) {
 		}
 	}
 	r := report(t, d.url)
-	if len(r.Requests) != 1 || r.Requests[0].URL != "/fail" || r.Requests[0].Error != "the disk is full" {
+	if len(r.Requests) != 1 || r.Requests[0].URL != "/fail" || r.Requests[0].Error != "the disk is full" ||
+		r.Requests[0].Doc != "docs/pages-and-data/errors.md#what-an-error-you-return-becomes" {
 		t.Errorf("requests = %+v", r.Requests)
 	}
-	want := deverrors.Browser{Kind: "recoverable", Title: "Hydration mismatch", URL: "http://127.0.0.1/orders", Text: "Error: Hydration failed\n    at a", Count: 2}
+	want := deverrors.Browser{Kind: "recoverable", Title: "Hydration mismatch", URL: "http://127.0.0.1/orders", Text: "Error: Hydration failed\n    at a", Count: 2, Doc: "docs/build-and-deploy/dev-errors.md#errors-in-the-browser"}
 	if len(r.Browser) != 1 || r.Browser[0] != want {
 		t.Errorf("browser = %+v", r.Browser)
 	}
@@ -150,7 +151,8 @@ func TestErrorsStartOverWithEachBuild(t *testing.T) {
 	writeFile(t, d.dir, "app/store.go", "package app // broken")
 	d.waitStatus(t, func(st status) bool { return st.Error != "" })
 	r := report(t, d.url)
-	if r.Failure == nil || r.Failure.Title != "Build failed" || r.Failure.Error != "go build: gobuild: app/store.go:3:2: undefined: x" {
+	if r.Failure == nil || r.Failure.Title != "Build failed" || r.Failure.Error != "go build: gobuild: app/store.go:3:2: undefined: x" ||
+		r.Failure.Doc != "docs/build-and-deploy/dev-errors.md#when-a-build-fails" {
 		t.Fatalf("failure = %+v", r.Failure)
 	}
 	if len(r.Requests) != 0 || len(r.Browser) != 0 {

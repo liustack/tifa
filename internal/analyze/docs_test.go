@@ -61,13 +61,13 @@ func headingIDs(t *testing.T, file string) map[string]bool {
 	return ids
 }
 
-// Every doc section a build error points to exists. The check reads each string in the Go code of
-// this package and of internal/foreign, so a link written in a message and not in a constant is
-// checked too.
+// Every doc section a build error or an error of tifa dev points to exists. The check reads each
+// string in the Go code of this package, of internal/foreign and of internal/deverrors, so a link
+// written in a message and not in a constant is checked too.
 func TestEveryDocLinkPointsToASectionThatExists(t *testing.T) {
 	root := filepath.Join("..", "..")
 	found := map[string][]string{} // link to the places that write it
-	for _, dir := range []string{".", filepath.Join("..", "foreign")} {
+	for _, dir := range []string{".", filepath.Join("..", "foreign"), filepath.Join("..", "deverrors")} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil {
 			t.Fatal(err)

@@ -177,9 +177,9 @@ func (d *dev) collectErrors(ctx context.Context) (deverrors.Report, error) {
 		// An app that stopped meanwhile has no errors to give, and its exit is the failure below.
 	}
 	if st := d.hub.current(); st.Error != "" {
-		report.Failure = &deverrors.Failure{Title: st.Title, Error: st.Error}
+		report.Failure = deverrors.FailureOf(st.Title, st.Error)
 	}
-	return report, nil
+	return report.WithDocs(), nil
 }
 
 // takeBrowserError keeps an error a page of tifa dev reports, see js/dev/client.js.
@@ -321,7 +321,7 @@ func (d *dev) serveStatus(w http.ResponseWriter, r *http.Request) {
 		if _, building := d.buildState(); building != nil {
 			st.State = deverrors.Building
 		} else if cur := d.hub.current(); cur.Error != "" {
-			st.State, st.Failure = deverrors.Failed, &deverrors.Failure{Title: cur.Title, Error: cur.Error}
+			st.State, st.Failure = deverrors.Failed, deverrors.FailureOf(cur.Title, cur.Error)
 		}
 	default:
 		st.State = deverrors.Starting

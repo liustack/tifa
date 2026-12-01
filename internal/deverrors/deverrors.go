@@ -57,7 +57,34 @@ const Max = 20
 type Failure struct {
 	Title string `json:"title"`
 	Error string `json:"error"`
+	// Doc is the doc section that explains this kind of error, see Report.WithDocs.
+	Doc string `json:"doc"`
 }
+
+// FailureOf returns the failure with title and its error, and the doc section of its kind.
+func FailureOf(title, err string) *Failure {
+	doc := docBuild
+	switch title {
+	case "The app did not load the content":
+		doc = docContent
+	case "Build failed", "The app did not start", "The app stopped", "The app did not load the new server render":
+	default:
+		doc = ""
+	}
+	return &Failure{Title: title, Error: err, Doc: doc}
+}
+
+// The doc sections that explain each kind of error, in the docs of the Tifa version the app uses:
+// the paths are relative to the folder of the module, which `go tool tifa docs` prints. Only kinds
+// with a section of their own have one. TestEveryDocLinkPointsToASectionThatExists checks each.
+const (
+	docBuild   = "docs/build-and-deploy/dev-errors.md#when-a-build-fails"
+	docContent = "docs/pages-and-data/content.md#tifa-dev"
+	docRequest = "docs/pages-and-data/errors.md#what-an-error-you-return-becomes"
+	docBrowser = "docs/build-and-deploy/dev-errors.md#errors-in-the-browser"
+	docCSP     = "docs/build-and-deploy/headers-and-origins.md#content-security-policy"
+	docRenders = "docs/build-and-deploy/dev-errors.md#log"
+)
 
 // Request is an unexpected error of a request, which went to OnError: the request, the status
 // and the public message it got, and the error with its stack trace in the source files.
@@ -68,6 +95,7 @@ type Request struct {
 	Message string `json:"message"`
 	Error   string `json:"error"`
 	Count   int    `json:"count"`
+	Doc     string `json:"doc"`
 }
 
 // Render is a page whose two renders of the same data differed.
@@ -76,6 +104,7 @@ type Render struct {
 	URL    string `json:"url"`
 	Text   string `json:"text"`
 	Count  int    `json:"count"`
+	Doc    string `json:"doc"`
 }
 
 // Visit is a path tifa dev asked for before it read the errors, as `tifa errors --visit` wants:
@@ -100,6 +129,7 @@ type Browser struct {
 	URL   string `json:"url"`
 	Text  string `json:"text"`
 	Count int    `json:"count"`
+	Doc   string `json:"doc"`
 }
 
 // BrowserReport is what a page sends for each error it shows. Message and Stack make the key, as
@@ -142,6 +172,24 @@ type Report struct {
 func (r Report) Empty() bool {
 	return r.Failure == nil && len(r.Requests) == 0 && len(r.Browser) == 0 && len(r.Renders) == 0 &&
 		!slices.ContainsFunc(r.Visits, Visit.Failed)
+}
+
+// WithDocs returns r with the doc section of each request error, browser error and render that
+// differed. The lists of r are changed in place.
+func (r Report) WithDocs() Report {
+	for i := range r.Requests {
+		r.Requests[i].Doc = docRequest
+	}
+	for i := range r.Browser {
+		r.Browser[i].Doc = docBrowser
+		if r.Browser[i].Kind == "csp" {
+			r.Browser[i].Doc = docCSP
+		}
+	}
+	for i := range r.Renders {
+		r.Renders[i].Doc = docRenders
+	}
+	return r
 }
 
 // Normal returns r with empty lists in place of nil ones, so that its JSON has [] for them.
