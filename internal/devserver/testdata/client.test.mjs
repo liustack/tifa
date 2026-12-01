@@ -56,7 +56,7 @@ class El {
   }
 }
 
-function boot(doc = {}) {
+function boot(doc = {}, page = {}) {
   const listeners = {}
   const sources = []
   const html = new El('html')
@@ -85,6 +85,7 @@ function boot(doc = {}) {
     setTimeout,
     clearTimeout,
     console,
+    ...page,
   }
   win.window = win
   vm.createContext(win)
@@ -248,6 +249,13 @@ const report = (fire, message, stack = '', kind = 'uncaught') => fire('tifa:brow
   const [loaded] = sent
   check(loaded.url === '/__tifa/dev/pages' && loaded.init.method === 'POST' && loaded.init.headers['Content-Type'] === 'application/json', `request ${JSON.stringify(loaded)}`)
   check(loaded.init.body === JSON.stringify({ url: 'http://127.0.0.1:9527/orders?page=2' }), `body ${loaded.init.body}`)
+}
+
+{
+  // The page tifa dev answers while its first build runs is no page of the app: it tells nothing.
+  const { fire, sent } = boot({}, { __tifaDevServed: "" })
+  fire("load", {})
+  check(sent.length === 0, `${sent.length} reports from the page of the first build`)
 }
 
 {

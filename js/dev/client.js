@@ -273,6 +273,9 @@
   // tifa dev keeps the pages that loaded since its last build, so that `tifa errors` can tell a
   // browser that saw no error from one that never ran the page.
   function sendPageLoad() {
+    // The page tifa dev answers while its first build runs, which has no version yet, is no page
+    // of the app.
+    if (first === "") return;
     fetch(base + "pages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
