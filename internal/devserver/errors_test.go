@@ -214,6 +214,20 @@ func TestErrorsWaitsForTheBuild(t *testing.T) {
 	}
 }
 
+// A report asked for right after a save, before the files went quiet and the build started, waits
+// for that build: an agent that saves and runs `tifa errors` at once must not read the errors from
+// before its save.
+func TestErrorsWaitsForASaveNotBuiltYet(t *testing.T) {
+	d := startDevWith(t, "", func(o *Options) { o.Debounce = 300 * time.Millisecond })
+	d.waitVersionAfter(t, "")
+	d.p.setFail("GoBuild")
+	writeFile(t, d.dir, "app/store.go", "package app // broken")
+	r := report(t, d.url)
+	if r.Failure == nil || r.Failure.Title != "Build failed" {
+		t.Fatalf("report right after a save = %+v, want the failure of the build the save starts", r.Failure)
+	}
+}
+
 // A build that starts while the report is put together drops what the report read, so the report
 // waits for that build and reads again: it never answers with the errors of a build that a newer
 // one already dropped.

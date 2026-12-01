@@ -29,8 +29,10 @@ var testHookCollectErrors func()
 
 // serveErrors answers `tifa errors` with the errors since the last build started: the failure the
 // overlay shows, the request errors and render warnings of the app and the errors pages reported.
-// During a build it waits for the build to end. A build that starts while the report is read
-// drops what it read, so the report waits for that build too and is read again.
+// A file saved just before is not in a build yet, as the files must go quiet first, so it waits
+// until every change made before the request is in a build that began, as page requests do. During
+// a build it waits for the build to end. A build that starts while the report is read drops what
+// it read, so the report waits for that build too and is read again.
 func (d *dev) serveErrors(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(deverrors.PIDHeader, strconv.Itoa(os.Getpid()))
 	if !plainHost(r.Host) {
@@ -40,6 +42,12 @@ func (d *dev) serveErrors(w http.ResponseWriter, r *http.Request) {
 	select {
 	case <-d.first:
 	case <-r.Context().Done():
+		return
+	}
+	if !d.waitChanges(r.Context()) {
+		if r.Context().Err() == nil {
+			http.Error(w, errStopping.Error(), http.StatusServiceUnavailable)
+		}
 		return
 	}
 	for {
@@ -68,6 +76,26 @@ func (d *dev) serveErrors(w http.ResponseWriter, r *http.Request) {
 		data, _ := json.Marshal(report.Normal())
 		_, _ = w.Write(append(data, '\n'))
 		return
+	}
+}
+
+// waitChanges returns true once every change made before it was called is in a rebuild that
+// began, false when ctx is done or tifa dev stops first, as no rebuild comes then.
+func (d *dev) waitChanges(ctx context.Context) bool {
+	d.sync(ctx)
+	mark := d.changes.mark()
+	for {
+		ch := d.changes.outstanding(mark)
+		if ch == nil {
+			return true
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return false
+		case <-d.done:
+			return false
+		}
 	}
 }
 

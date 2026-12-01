@@ -129,6 +129,8 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 	// Done once Run stops, for whatever reason: page requests stop waiting for rebuilds then.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	d.done = ctx.Done()
+	d.sync, d.changes = w.sync, w.changes
 	d.end = func(s *Stop) {
 		d.stopped = s
 		cancel()
@@ -408,6 +410,12 @@ type dev struct {
 	// are used on the goroutine of the rebuilds only.
 	end     func(*Stop)
 	stopped *Stop
+	// done is closed once Run stops: no rebuild comes after that.
+	done <-chan struct{}
+	// sync returns once the watcher handled the changes made before it was called, and changes
+	// holds those not yet in a rebuild, see watcher.sync and changes.outstanding.
+	sync    func(context.Context)
+	changes *changes
 }
 
 // publicDir returns the public folder, empty before the first analysis or when there is none.
