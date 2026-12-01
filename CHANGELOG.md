@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-01
+
 ### Added
 
 - `tifa errors --visit /path` (repeat it for more paths) asks `tifa dev` for each page first, as a browser's first request does, and waits for the answer, so errors of the request and of the server render and pages whose two renders differ are in the list without a browser. A path that answers 500 or more, or does not answer, is an error. It says that hydration and the other errors of the browser were not checked for those paths. See [Visiting pages without a browser](docs/build-and-deploy/dev-scripts.md#visiting-pages-without-a-browser).
