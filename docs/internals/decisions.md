@@ -836,6 +836,16 @@ What a page shows is its HTML before the last `</div><script`, where the scripts
 
 **Reopen when** the module runner renders a page differently from the build in a way the dev environment cannot be made to match, upgrades of Vite keep breaking the parts Tifa uses (the dependency optimizer of the ssr environment, `perEnvironmentStartEndDuringDev`, `vite/module-runner`), or the memory of the dev program becomes a complaint on small machines.
 
+### Running go build beside the analysis in tifa dev
+
+**Turned down (2026-12-01).** Starting `go build` at the same time as the static analysis after a save of Go code, and building again when the analysis changes the route manifest.
+
+**Why not.** It was built and measured on the example shop (Apple M4, 48 saves each, taken in turns with `main`): "ready in" went from 1.37 s to 1.27 s at the median, less than the 0.2 s of the analysis, since the two compete for the same cores. It took about 360 lines in the dev build: a lock on the generated code, a fingerprint of the code each build used, and stopping and waiting for a build whose code went stale. That much concurrency in the path every save takes is not worth 0.1 s.
+
+**Instead.** The steps run one after another. A Go save also runs the bundle when Tailwind CSS scans `.go` files for class names, which is needed.
+
+**Reopen when** the analysis or `go build` of a common app takes much longer, so the overlap would save far more than 0.1 s.
+
 ### A looser check of the TanStack Router version
 
 **Turned down (2026-11-16).** Accepting the version before the pinned one too, and asking TanStack for public API in place of the internal parts Tifa uses.
