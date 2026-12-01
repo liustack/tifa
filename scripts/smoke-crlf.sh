@@ -21,6 +21,9 @@ exe=$(go env GOEXE)
 port=19531
 pid=
 
+# say prints a step with the time, so a log cut short shows where the script was.
+say() { echo "$(date +%T) $*"; }
+
 stop() {
 	[ -n "$pid" ] || return 0
 	kill "$pid" 2>/dev/null || true
@@ -37,11 +40,15 @@ build() {
 	mkdir -p "$out"
 	(
 		cd "$work/app"
+		say "$1: pnpm install"
 		pnpm install --frozen-lockfile >/dev/null
+		say "$1: tifa check"
 		go tool tifa check >"$out/check.log" 2>&1 || { cat "$out/check.log" >&2; exit 1; }
+		say "$1: tifa build"
 		go tool tifa build -o "$out/program$exe" >"$out/build.log" 2>&1 || { cat "$out/build.log" >&2; exit 1; }
 		cp -R .tifa "$out/tifa"
 	)
+	say "$1: start the program and ask for a page"
 	"$out/program$exe" --server-addr "127.0.0.1:$port" >"$out/program.log" 2>&1 &
 	pid=$!
 	local code=000
@@ -50,6 +57,7 @@ build() {
 		[ "$code" = 200 ] && break
 		sleep 1
 	done
+	say "$1: stop the program"
 	stop
 	if [ "$code" != 200 ]; then
 		echo "$1: GET / answered $code, the program says:" >&2
@@ -59,19 +67,22 @@ build() {
 	echo "$1: tifa check, tifa build and GET / passed"
 }
 
-echo "== tifa"
+say "build tifa"
 go build -o "$work/bin/tifa$exe" ./cmd/tifa
 export PATH="$(cygpath -u "$work" 2>/dev/null || echo "$work")/bin:$PATH"
 autocrlf=$(git config core.autocrlf || true)
 [ "$autocrlf" = true ] || { echo "core.autocrlf is \"$autocrlf\": set it to true first, as git on Windows has it" >&2; exit 1; }
 
+say "tifa new"
 cd "$work"
 tifa new crlfapp >/dev/null
 mv crlfapp app
 (
 	cd app
 	go mod edit -replace "github.com/liustack/tifa=$repo"
+	say "go mod tidy"
 	go mod tidy
+	say "pnpm install"
 	pnpm install >/dev/null
 	git init -q
 	git add -A
@@ -79,6 +90,7 @@ mv crlfapp app
 )
 build lf
 
+say "clone"
 mv app lf-app
 git clone -q lf-app app
 # git ls-files --eol shows the line ends of each file in the index (i/) and in the work tree (w/).
