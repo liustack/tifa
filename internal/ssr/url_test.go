@@ -1,11 +1,9 @@
 package ssr
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
-	"github.com/liustack/beastjs"
 )
 
 // URL and URLSearchParams of a server render come from the engine's package url, which Load
@@ -30,18 +28,6 @@ func TestURLComesFromTheEngine(t *testing.T) {
 	want = []string{"undefined", "0", "0", "1"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("with the host script: got %q, want %q", got, want)
-	}
-}
-
-// A VM whose URL cannot be registered is an error of the pool, not a VM that falls back to the
-// polyfill of the host script.
-func TestURLRegisterFailureStopsThePool(t *testing.T) {
-	broken := errors.New("url: broken")
-	defer func(r func(*beastjs.VM, ...urlOption) error) { registerURL = r }(registerURL)
-	registerURL = func(*beastjs.VM, ...urlOption) error { return broken }
-	_, err := NewPool(exprBundle, nil, testConfig(1), false)
-	if !errors.Is(err, broken) {
-		t.Fatalf("NewPool: got %v, want %v", err, broken)
 	}
 }
 

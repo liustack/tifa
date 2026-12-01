@@ -31,8 +31,6 @@ import (
 	"time"
 
 	"github.com/liustack/beastjs"
-	"github.com/liustack/beastjs/intl"
-	beastjsurl "github.com/liustack/beastjs/url"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -257,24 +255,15 @@ func TestShopVMMemory(t *testing.T) {
 	defer bare.Close()
 	builtins := ssr.VMMemory(bare, true)
 
-	withIntl, err := beastjs.NewVM()
+	withHost, err := beastjs.NewVM()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer withIntl.Close()
-	if err := intl.Register(withIntl); err != nil {
+	defer withHost.Close()
+	if _, err := withHost.Eval(string(host), beastjs.EvalGlobal); err != nil {
 		t.Fatal(err)
 	}
-	intlAdded := ssr.VMMemory(withIntl, true)
-	// Load registers the engine's URL before the bundle, and the host script takes its prototype.
-	if err := beastjsurl.Register(withIntl); err != nil {
-		t.Fatal(err)
-	}
-	urlAdded := ssr.VMMemory(withIntl, true)
-	if _, err := withIntl.Eval(string(host), beastjs.EvalGlobal); err != nil {
-		t.Fatal(err)
-	}
-	hosted := ssr.VMMemory(withIntl, true)
+	hosted := ssr.VMMemory(withHost, true)
 
 	vm, err := ssr.Load(bytecode, uintptr(cfg.VMMemory), uintptr(cfg.VMStackDepth), cfg.Timeout, false)
 	if err != nil {
@@ -298,7 +287,7 @@ func TestShopVMMemory(t *testing.T) {
 	columns := []struct {
 		name string
 		m    beastjs.MemoryUsage
-	}{{"bare VM", builtins}, {"+ Intl", intlAdded}, {"+ URL", urlAdded}, {"+ host.js", hosted}, {"loaded bundle", loaded}, {"64 renders", used}, {"after GC", collected}}
+	}{{"bare VM", builtins}, {"+ host.js", hosted}, {"loaded bundle", loaded}, {"64 renders", used}, {"after GC", collected}}
 	var out strings.Builder
 	fmt.Fprintf(&out, "%-22s", "")
 	for _, c := range columns {

@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/liustack/beastjs"
-	beastjsurl "github.com/liustack/beastjs/url"
 )
 
 // testModules is the npm packages these tests use, Vite among them, installed from
@@ -132,11 +131,6 @@ func evalResultWith(t *testing.T, code string, setup func(*beastjs.VM)) string {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	// Every VM of the server has the engine's URL before the bundle runs, and the host script
-	// takes its prototype.
-	if err := beastjsurl.Register(vm); err != nil {
-		t.Fatal(err)
-	}
 	if setup != nil {
 		setup(vm)
 	}

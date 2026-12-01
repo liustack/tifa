@@ -12,9 +12,6 @@ import (
 	"time"
 
 	"github.com/liustack/beastjs"
-	"github.com/liustack/beastjs/intl"
-	"github.com/liustack/beastjs/temporal"
-	beastjsurl "github.com/liustack/beastjs/url"
 )
 
 // fromVM reads JSON the VM wrote with JSON.stringify. A JavaScript string may hold a lone
@@ -82,14 +79,14 @@ var startTimeout = time.Minute
 // Intl formats in en-US and UTC when a page passes no locale or timeZone, never in the host's
 // language or zone. The local time of Date (getHours, toString, new Date(2026, 0, 1)) is UTC
 // too: the engine's offset from UTC is always 0, and the zone of the process, which the app's
-// Go code uses, is left alone. intl.Register only puts stand-ins on the VM: the first use of Intl or a
-// toLocale* method installs the rest, so a VM whose pages never format costs a few KB more.
+// Go code uses, is left alone. Every VM of the engine has Intl, but builds it on the first use of
+// Intl or a toLocale* method, so a VM whose pages never format costs a few KB more.
 // dev runs intlcheck.js too, which installs Intl at once to watch it, and readcheck.js.
 // Temporal is lazy too. Date, Temporal and Intl share the VM clock, live during
 // prewarming. Pool.Render may set a request clock after loading. Values already
 // captured by module initialization stay unchanged. The default zone follows Intl.
-// URL and URLSearchParams are the engine's (package url), parsed in Go, registered before the
-// bundle runs: the core-js in the host script finds them good and installs nothing of its own.
+// URL and URLSearchParams are the engine's, parsed in Go and on every VM before the bundle runs:
+// the core-js in the host script finds them good and installs nothing of its own.
 //
 // stack is how deep calls may nest, in the engine's stack slots (ssr.vm_stack_depth). Deeper
 // calls throw RangeError: Maximum call stack size exceeded. The slots live on the goroutine
@@ -158,16 +155,6 @@ func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration,
 	vm.SetMemoryLimit(memory)
 	vm.SetMaxStackSize(stack)
 	if err = vm.SetEvalTimeout(limit); err == nil {
-		// The engine asks for url.Register after the eval timeout and before intl.Register.
-		err = registerURL(vm.VM)
-	}
-	if err == nil {
-		err = intl.Register(vm.VM)
-	}
-	if err == nil {
-		err = temporal.Register(vm.VM)
-	}
-	if err == nil {
 		err = registerRandom(vm.VM)
 	}
 	if err == nil {
@@ -469,8 +456,3 @@ func timedOut(timeout time.Duration, cause error) error {
 	}
 	return fmt.Errorf("ssr: render timed out after %s: %w (%w)", timeout, context.DeadlineExceeded, cause)
 }
-
-// registerURL is url.Register of the engine, a variable so that a test can make it fail.
-var registerURL = beastjsurl.Register
-
-type urlOption = beastjsurl.Option

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/liustack/beastjs"
-	beasturl "github.com/liustack/beastjs/url"
 	"github.com/liustack/tifa/internal/config"
 )
 
@@ -167,9 +166,6 @@ func TestSoakVMMemory(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer vm.Close()
-		if err := beasturl.Register(vm); err != nil {
-			t.Fatal(err)
-		}
 		return VMMemory(vm, true)
 	}()
 	empty := loaded(t, "")
