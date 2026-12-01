@@ -629,22 +629,38 @@ func (v sharedAgeValue) Set(s string) error {
 func (v sharedAgeValue) String() string { return v.p.String() }
 func (v sharedAgeValue) kind() string   { return "duration" }
 
-// connectValue is deploy.connect: how deploys reach the server over ssh. Empty means direct.
+// connectValue is deploy.connect: how this machine reaches the server over ssh. Empty means direct.
 type connectValue struct{ p *string }
 
 func (v connectValue) Set(s string) error {
 	switch m := strings.ToLower(s); m {
 	case "":
 		*v.p = "direct"
-	case "direct", "cloudflare", "tailscale":
+	case "direct", "cloudflare":
+		*v.p = m
+	default:
+		return fmt.Errorf("%q: use direct or cloudflare", s)
+	}
+	return nil
+}
+func (v connectValue) String() string { return *v.p }
+func (v connectValue) kind() string   { return "string" }
+
+// autoConnectValue is deploy.auto.connect: how the runner of GitHub Actions reaches the server.
+// Empty is not written, which takes deploy.connect.
+type autoConnectValue struct{ p *string }
+
+func (v autoConnectValue) Set(s string) error {
+	switch m := strings.ToLower(s); m {
+	case "", "direct", "cloudflare", "tailscale":
 		*v.p = m
 	default:
 		return fmt.Errorf("%q: use direct, cloudflare or tailscale", s)
 	}
 	return nil
 }
-func (v connectValue) String() string { return *v.p }
-func (v connectValue) kind() string   { return "string" }
+func (v autoConnectValue) String() string { return *v.p }
+func (v autoConnectValue) kind() string   { return "string" }
 
 // frontValue is deploy.front: what sits between visitors and the app. It has no default: empty
 // stays empty, and tifa deploy says to write one.

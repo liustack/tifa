@@ -671,8 +671,9 @@ func TestNewTifaYAMLListsEverySetting(t *testing.T) {
 	want.SSR.VMs = c.SSR.VMs
 	// deploy.release_command runs nothing by default, so the file shows the migrate command of the app.
 	want.Deploy.ReleaseCommand = []string{"migrate"}
-	// The block deploy.auto turns deploys on by being there, with the branch the file shows.
-	want.Deploy.Auto = config.Auto{On: true, Branch: "main", Needs: "ci.yml"}
+	// The block deploy.auto turns deploys on by being there, with the branch the file shows, and
+	// its connect shows direct, which deploy.connect gives when it is left out.
+	want.Deploy.Auto = config.Auto{On: true, Branch: "main", Needs: "ci.yml", Connect: "direct"}
 	if !reflect.DeepEqual(c, want) {
 		t.Fatalf("tifa.yaml with the settings turned on: %+v, want the defaults %+v", c, want)
 	}

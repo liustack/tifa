@@ -17,7 +17,7 @@ type tsApp struct {
 
 func newTSApp(t *testing.T, ci bool) *tsApp {
 	t.Helper()
-	a := &tsApp{root: setupApp(t, "deploy:\n  connect: tailscale\n  auto: {}\n", nil)}
+	a := &tsApp{root: setupApp(t, "deploy:\n  auto:\n    connect: tailscale\n", nil)}
 	a.srv = newSetupServer(t, "hostname vps.tail1234.ts.net\nport 2222\n", factsOf("shop", 80, "ghkey acme/shop\n"))
 	a.gh = newFakeGH()
 	a.gh.install(t)
@@ -117,7 +117,7 @@ func TestSetupTailscaleClientIDChecks(t *testing.T) {
 		t.Errorf("spaces: %v", err)
 	}
 	writeFile(t, filepath.Join(a.root, "tifa.yaml"), withFront("deploy:\n  auto: {}\n"))
-	if _, err := runSetup(t, a.root, false, "", "--yes", "--tailscale-client-id", "k1"); err == nil || !strings.Contains(err.Error(), "deploy.connect") {
+	if _, err := runSetup(t, a.root, false, "", "--yes", "--tailscale-client-id", "k1"); err == nil || !strings.Contains(err.Error(), "connect: tailscale in the block deploy.auto") {
 		t.Errorf("ssh direct: %v", err)
 	}
 	if len(a.gh.vars) != 0 {
@@ -127,7 +127,7 @@ func TestSetupTailscaleClientIDChecks(t *testing.T) {
 
 // Remove takes the identity variables away with the secrets setup set.
 func TestRemoveTailscaleIdentity(t *testing.T) {
-	root := setupApp(t, "deploy:\n  connect: tailscale\n  auto: {}\n", nil)
+	root := setupApp(t, "deploy:\n  auto:\n    connect: tailscale\n", nil)
 	newSetupServer(t, "", factsOf("shop", 80, "ghkey acme/shop\nappdir yes\n"))
 	gh := newFakeGH()
 	for _, n := range []string{secretSSHKey, secretKnownHosts, secretHost} {

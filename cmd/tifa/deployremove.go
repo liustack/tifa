@@ -250,17 +250,16 @@ func buildRemovePlan(ctx context.Context, t deployTarget, stdout, stderr io.Writ
 	// a run that stopped halfway is run again through it. When the developer reaches the server
 	// by the ssh host name and cf cannot take that name away, the block stays.
 	if path, err := sshConfigPath(); err == nil && t.domain != "" {
-		hosts, err := sshBlocksFor(path, app, t.domain)
+		hosts, files, err := localSSHFor(path, app, t.domain)
 		switch {
 		case err != nil:
 			p.cannot("this machine: the block of tifa "+app+" in "+path, err.Error())
-		case len(hosts) > 0 && !cf && looksLikeSSHHost(t.dest.name, t.domain):
-			p.notes = append(p.notes, planNote{what: "this machine: the block of tifa " + app + " in " + path + " stays",
-				why: "You reach the server by " + t.dest.name + ", which setup cannot take away without cf, and ssh needs the block for it. Log in to cf and run remove again, which then removes the block"})
-		case len(hosts) > 0:
-			p.add(opRemove, "this machine: the block of tifa "+app+" in "+path+", which tifa wrote", afterAll(func(context.Context) (string, error) {
-				_, err := removeSSHBlocks(path, app, t.domain)
-				return "", err
+		case len(hosts)+len(files) > 0 && !cf && looksLikeSSHHost(t.dest.name, t.domain):
+			p.notes = append(p.notes, planNote{what: "this machine: the block of tifa " + app + " in " + path + " and the file it includes stay",
+				why: "You reach the server by " + t.dest.name + ", which setup cannot take away without cf, and ssh needs them for it. Log in to cf and run remove again, which then removes them"})
+		case len(hosts)+len(files) > 0:
+			p.add(opRemove, localSSHText(path, app, hosts, files), afterAll(func(context.Context) (string, error) {
+				return "", removeLocalSSH(path, app, t.domain)
 			}))
 		}
 	}

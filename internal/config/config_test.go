@@ -251,7 +251,7 @@ func TestFileMustHoldOneDocument(t *testing.T) {
 }
 
 func TestKeysListEverySetting(t *testing.T) {
-	want := "build.public build.public_dotfiles build.debug_info build.i18next_cache dev.ssr i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.request_log server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths server.debug_socket ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs"
+	want := "build.public build.public_dotfiles build.debug_info build.i18next_cache dev.ssr i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.request_log server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths server.debug_socket ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs deploy.auto.connect"
 	if got := strings.Join(Keys(), " "); got != want {
 		t.Fatalf("Keys: %s, want %s", got, want)
 	}
@@ -924,15 +924,40 @@ func TestDeployIsAProjectFileSetting(t *testing.T) {
 	}
 }
 
-// deploy.connect is the one path ssh takes to the server, one of three words.
+// deploy.connect is how this machine reaches the server: direct or cloudflare. A Tailscale name
+// is direct for this machine, so tailscale is no value of it.
 func TestDeployConnect(t *testing.T) {
-	for in, want := range map[string]string{"Cloudflare": "cloudflare", "direct": "direct", "tailscale": "tailscale", "": "direct"} {
+	for in, want := range map[string]string{"Cloudflare": "cloudflare", "direct": "direct", "": "direct"} {
 		c, _, err := Project([]byte("deploy:\n  connect: \"" + in + "\"\n"))
 		if err != nil || c.Deploy.Connect != want {
 			t.Errorf("connect %q: %q, %v", in, c.Deploy.Connect, err)
 		}
 	}
-	if _, _, err := Project([]byte("deploy:\n  connect: proxy\n")); err == nil || !strings.Contains(err.Error(), "deploy.connect") {
+	for _, bad := range []string{"proxy", "tailscale"} {
+		if _, _, err := Project([]byte("deploy:\n  connect: " + bad + "\n")); err == nil || !strings.Contains(err.Error(), "deploy.connect") || !strings.Contains(err.Error(), "use direct or cloudflare") {
+			t.Errorf("%s: got %v", bad, err)
+		}
+	}
+}
+
+// deploy.auto.connect is how the GitHub Actions runner reaches the server: direct, cloudflare or
+// tailscale. Left out, it is the value of deploy.connect.
+func TestDeployAutoConnect(t *testing.T) {
+	for name, tc := range map[string]struct{ yaml, connect, ci string }{
+		"defaults":          {"deploy:\n  auto: {}\n", "direct", "direct"},
+		"from connect":      {"deploy:\n  connect: cloudflare\n  auto: {}\n", "cloudflare", "cloudflare"},
+		"tailscale":         {"deploy:\n  auto:\n    connect: Tailscale\n", "direct", "tailscale"},
+		"its own":           {"deploy:\n  connect: cloudflare\n  auto:\n    connect: direct\n", "cloudflare", "direct"},
+		"dotted":            {"deploy.auto.connect: cloudflare\n", "direct", "cloudflare"},
+		"empty is inherit":  {"deploy:\n  connect: cloudflare\n  auto:\n    connect: \"\"\n", "cloudflare", "cloudflare"},
+		"no block, no auto": {"deploy:\n  connect: cloudflare\n", "cloudflare", "cloudflare"},
+	} {
+		c, _, err := Project([]byte(tc.yaml))
+		if err != nil || c.Deploy.Connect != tc.connect || c.Deploy.CIConnect() != tc.ci {
+			t.Errorf("%s: connect %q, CI %q, %v", name, c.Deploy.Connect, c.Deploy.CIConnect(), err)
+		}
+	}
+	if _, _, err := Project([]byte("deploy:\n  auto:\n    connect: proxy\n")); err == nil || !strings.Contains(err.Error(), "deploy.auto.connect") || !strings.Contains(err.Error(), "use direct, cloudflare or tailscale") {
 		t.Errorf("got %v", err)
 	}
 }
@@ -1030,11 +1055,11 @@ func TestDeployAuto(t *testing.T) {
 		}
 	}
 	for name, tc := range map[string]struct{ yaml, want string }{
-		"null":            {"deploy:\n  auto:\n", "tifa.yaml line 2: deploy.auto: write auto: {} to turn it on with the defaults, or give it the keys branch and needs"},
+		"null":            {"deploy:\n  auto:\n", "tifa.yaml line 2: deploy.auto: write auto: {} to turn it on with the defaults, or give it the keys branch, needs and connect"},
 		"null with keys":  {"deploy:\n  auto: ~\n", "write auto: {}"},
 		"a word":          {"deploy:\n  auto: github\n", "deploy.auto is a block"},
 		"a list":          {"deploy:\n  auto: [main]\n", "deploy.auto is a block"},
-		"unknown key":     {"deploy:\n  auto:\n    branch: main\n    from: github\n", "tifa.yaml line 4: deploy.auto.from is not a key of deploy.auto: use branch or needs"},
+		"unknown key":     {"deploy:\n  auto:\n    branch: main\n    from: github\n", "tifa.yaml line 4: deploy.auto.from is not a key of deploy.auto: use branch, needs or connect"},
 		"unknown dotted":  {"deploy.auto.from: github\n", "deploy.auto.from is not a key of deploy.auto"},
 		"unknown nested":  {"deploy:\n  auto:\n    x:\n      y: 1\n", "deploy.auto.x is not a key"},
 		"branch list":     {"deploy:\n  auto:\n    branch: [main, dev]\n", "deploy.auto.branch"},

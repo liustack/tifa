@@ -4,23 +4,20 @@ package main
 // server through the Cloudflare Tunnel (deploy.connect cloudflare):
 //
 //	# tifa shop <ssh host>: through the Cloudflare tunnel (written by tifa deploy setup)
-//	Host <ssh host>
-//	  ProxyCommand <cloudflared> access ssh --hostname %h
-//	  StrictHostKeyChecking accept-new
-//	Match all
+//	Include /home/me/.tifa/ssh/<ssh host>.conf
 //	# end tifa shop <ssh host>
+//
+// The included file, which deploymachine.go writes, holds the Host block with the ProxyCommand
+// and the secret of the service token of this machine. The secret stays out of ~/.ssh/config,
+// which people share, paste and keep in dotfiles repositories.
 //
 // Tifa owns the lines from the first marker to the last and nothing else in the file. The markers
 // name the app and the ssh host, and are matched whole: another comment that starts with "# tifa"
-// is the person's. Every other
-// byte stays as it was, the line endings of the file included. The block goes to the top of the
-// file, because ssh takes the first value it sees for an option: a Host * further down cannot
-// replace the ProxyCommand. Match all closes the block, so the lines of the person that were
-// outside any Host before (an Include, a global option) are outside again.
-//
-// StrictHostKeyChecking accept-new is there because the first connection through the tunnel
-// has no known host key yet, and ssh cannot ask the question without a terminal. A key that
-// changes later is still refused.
+// is the person's. Every other byte stays as it was, the line endings of the file included. The
+// block goes to the top of the file, because ssh takes the first value it sees for an option: a
+// Host * further down cannot replace the ProxyCommand. ssh reads an Include at the top level in
+// the state it was in before, so the Host block in the included file ends with the file, and the
+// lines of the person after the block are global again.
 
 import (
 	"errors"
@@ -85,17 +82,35 @@ func proxyProgram(path, goos string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(path) + `"`
 }
 
-// sshBlock is the text of the block, with eol after each line.
-func sshBlock(app, host, cloudflared, goos, eol string) string {
+// sshBlock is the text of the block that includes the file at fragment, with eol after each line.
+func sshBlock(app, host, fragment, goos, eol string) (string, error) {
+	include, err := includeArg(fragment, goos)
+	if err != nil {
+		return "", err
+	}
 	lines := []string{
 		sshBlockBegin(app, host),
-		"Host " + host,
-		"  ProxyCommand " + proxyProgram(cloudflared, goos) + " access ssh --hostname %h",
-		"  StrictHostKeyChecking accept-new",
-		"Match all",
+		"Include " + include,
 		sshBlockEnd(app, host),
 	}
-	return strings.Join(lines, eol) + eol
+	return strings.Join(lines, eol) + eol, nil
+}
+
+// includeArg writes the path of an Include line: with forward slashes, which ssh reads on every
+// system, and in double quotes when it has a space or another character ssh would split or read
+// as a comment. A double quote or a backslash in a quoted argument is read as an escape by some
+// versions of ssh and not by others, so such a path is refused.
+func includeArg(path, goos string) (string, error) {
+	if goos == "windows" {
+		path = strings.ReplaceAll(path, `\`, "/")
+	}
+	if strings.ContainsAny(path, "\"\\\r\n") {
+		return "", fmt.Errorf("ssh cannot include %s: its path has a double quote, a backslash or a line break. Set %s to a folder without one", path, tifaHomeEnv)
+	}
+	if strings.ContainsAny(path, " \t#'=") {
+		return `"` + path + `"`, nil
+	}
+	return path, nil
 }
 
 // fileEOL is the line ending the file uses: CRLF when its first line ends so, else LF. An empty
@@ -115,7 +130,7 @@ func fileEOL(content, goos string) string {
 
 // cutSSHBlocks takes the blocks of tifa that match out of content, and returns the rest and the
 // hosts of the blocks it cut. Every block of tifa is checked, also the ones that stay: a block
-// whose first line is not followed by its Host line, that starts inside another block or that
+// whose first line is not followed by an Include line, that starts inside another block or that
 // never ends is an error that names the line, and nothing is cut. The file is the person's and
 // tifa does not guess what to delete.
 func cutSSHBlocks(content string, match func(app, host string) bool) (rest string, hosts []string, err error) {
@@ -124,7 +139,7 @@ func cutSSHBlocks(content string, match func(app, host string) bool) (rest strin
 		app, host string
 		start     int
 		cut       bool
-		hostLine  bool
+		included  bool
 	}
 	inBlock := false
 	for n := 1; len(content) > 0; n++ {
@@ -140,16 +155,16 @@ func cutSSHBlocks(content string, match func(app, host string) bool) (rest strin
 			return "", nil, fmt.Errorf("ssh config line %d starts a block of tifa inside the block that starts at line %d: delete one of them, and run setup again", n, cur.start)
 		case begins:
 			inBlock = true
-			cur.app, cur.host, cur.start, cur.hostLine = app, host, n, false
+			cur.app, cur.host, cur.start, cur.included = app, host, n, false
 			cur.cut = match(app, host)
 			if cur.cut {
 				hosts = append(hosts, host)
 			}
-		case inBlock && !cur.hostLine:
-			if trimmed != "Host "+cur.host {
-				return "", nil, fmt.Errorf("ssh config line %d: the block of tifa %s that starts at line %d must go on with %q, and has %q: delete the block, and run setup again", n, cur.app, cur.start, "Host "+cur.host, trimmed)
+		case inBlock && !cur.included:
+			if !strings.HasPrefix(trimmed, "Include ") {
+				return "", nil, fmt.Errorf("ssh config line %d: the block of tifa %s that starts at line %d must go on with an Include line, and has %q: delete the block, and run setup again", n, cur.app, cur.start, trimmed)
 			}
-			cur.hostLine = true
+			cur.included = true
 		case inBlock && trimmed == sshBlockEnd(cur.app, cur.host):
 			inBlock = false
 			if !cur.cut {
@@ -180,12 +195,16 @@ func domainBlocks(app, domain string) func(string, string) bool {
 }
 
 // withSSHBlock returns content with the block of app and host first and nothing else changed.
-func withSSHBlock(content, app, host, cloudflared, goos string) (string, error) {
+func withSSHBlock(content, app, host, fragment, goos string) (string, error) {
 	rest, _, err := cutSSHBlocks(content, exactBlock(app, host))
 	if err != nil {
 		return "", err
 	}
-	return sshBlock(app, host, cloudflared, goos, fileEOL(content, goos)) + rest, nil
+	block, err := sshBlock(app, host, fragment, goos, fileEOL(content, goos))
+	if err != nil {
+		return "", err
+	}
+	return block + rest, nil
 }
 
 // readSSHConfig reads the file, or "" when there is none.
@@ -199,7 +218,7 @@ func readSSHConfig(path string) (string, error) {
 
 // sshBlockState says what the file has of the block of app and host: whether the file holds
 // exactly the text withSSHBlock would give, and whether it holds the block at all.
-func sshBlockState(path, app, host, cloudflared string) (same, present bool, err error) {
+func sshBlockState(path, app, host, fragment string) (same, present bool, err error) {
 	content, err := readSSHConfig(path)
 	if err != nil {
 		return false, false, err
@@ -208,19 +227,19 @@ func sshBlockState(path, app, host, cloudflared string) (same, present bool, err
 	if err != nil {
 		return false, false, err
 	}
-	want, err := withSSHBlock(content, app, host, cloudflared, toolOS)
+	want, err := withSSHBlock(content, app, host, fragment, toolOS)
 	return want == content, len(hosts) > 0, err
 }
 
 // writeSSHBlock puts the block of app and host at the top of the file at path. A file that is
 // not there is made with mode 0600, and the folder with 0700. A file that is there keeps its
 // mode, and is written in place, so a link to a file of a dotfiles folder stays a link.
-func writeSSHBlock(path, app, host, cloudflared string) error {
+func writeSSHBlock(path, app, host, fragment string) error {
 	content, err := readSSHConfig(path)
 	if err != nil {
 		return err
 	}
-	text, err := withSSHBlock(content, app, host, cloudflared, toolOS)
+	text, err := withSSHBlock(content, app, host, fragment, toolOS)
 	if err != nil {
 		return err
 	}

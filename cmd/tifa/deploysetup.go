@@ -463,16 +463,16 @@ func buildSetupPlan(ctx context.Context, t deployTarget, f setupFlags, tools boo
 	if err := r.githubSteps(ctx, &p); err != nil {
 		return p, r, err
 	}
-	// With CI, the GitHub part plans the ssh host name too: it needs the repository for the
-	// token. Without CI the ssh host name is for the machines of the people alone.
+	// When CI goes through the tunnel, the GitHub part plans the ssh host name: it needs the
+	// repository for the token. Otherwise the ssh host name is for the machines alone.
 	switch {
-	case t.connectMode == connCloudflare && !t.github:
+	case t.machineTunnel() && !t.ciTunnel():
 		if !r.useCF(ctx) {
 			p.cannot(sshAccessWhat, cfNeed())
 		} else if err := r.accessSteps(ctx, &p); err != nil {
 			return p, r, err
 		}
-	case t.connectMode != connCloudflare && t.domain != "":
+	case !t.machineTunnel() && !t.ciTunnel() && t.domain != "":
 		// A domain that no zone of the account holds is already a step setup cannot do: there is no
 		// Access application of it to take away.
 		if !r.accessRemovalPlanned && r.zone.Name != "" && r.useCF(ctx) {
@@ -483,12 +483,11 @@ func buildSetupPlan(ctx context.Context, t deployTarget, f setupFlags, tools boo
 		// What this machine holds for the ssh host name goes with it, unless the developer still
 		// reaches the server by that name: removeAccess said what to do then.
 		if path, err := sshConfigPath(); err == nil && !looksLikeSSHHost(t.dest.name, t.domain) {
-			if hosts, err := sshBlocksFor(path, t.app, t.domain); err != nil {
+			if hosts, files, err := localSSHFor(path, t.app, t.domain); err != nil {
 				p.cannot("this machine: the block of tifa "+t.app+" in "+path, err.Error())
-			} else if len(hosts) > 0 {
-				p.add(opRemove, "this machine: the block of tifa "+t.app+" in "+path+", which tifa wrote, since deploy.connect is not cloudflare any more", func(context.Context) (string, error) {
-					_, err := removeSSHBlocks(path, t.app, t.domain)
-					return "", err
+			} else if len(hosts)+len(files) > 0 {
+				p.add(opRemove, localSSHText(path, t.app, hosts, files)+", since neither deploy.connect nor deploy.auto.connect is cloudflare", func(context.Context) (string, error) {
+					return "", removeLocalSSH(path, t.app, t.domain)
 				})
 			}
 		}
@@ -1012,7 +1011,7 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 	// connect is the text of the secret TIFA_DEPLOY_HOST: with a direct login the whole target, port
 	// included, so the workflow needs no Port line and shows no address. port goes with the host
 	// name into the host keys. With tailscale the host is the one the runner reaches on the tailnet.
-	if t.connectMode != connCloudflare {
+	if t.ciConnect != connCloudflare {
 		for i := range servers {
 			resolved, err := resolveSSH(ctx, servers[i].t.host)
 			if err != nil {
@@ -1085,7 +1084,7 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 		}
 		fingerprint := func() string {
 			servers[0].st = r.st
-			parts := []string{t.connectMode}
+			parts := []string{t.ciConnect}
 			for _, s := range servers {
 				parts = append(append(parts, s.connect, strconv.Itoa(s.port)), s.st.HostKeys...)
 			}
@@ -1097,7 +1096,7 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 			current = current && r.ghNames[n]
 		}
 		what := strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
-		text := fmt.Sprintf("github: where CI logs in (%s) and the host keys it trusts, the secrets %s", t.connectMode, what)
+		text := fmt.Sprintf("github: where CI logs in (%s) and the host keys it trusts, the secrets %s", t.ciConnect, what)
 		if current {
 			p.ok(text)
 		} else {
@@ -1119,12 +1118,12 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 			})
 		}
 	}
-	if t.connectMode == connTailscale {
+	if t.ciConnect == connTailscale {
 		r.tailscaleIdentitySteps(p)
 	}
 
 	// The workflow.
-	spec, err := workflowSpec(t, r.branch, ciName, t.connectMode)
+	spec, err := workflowSpec(t, r.branch, ciName, t.ciConnect)
 	if err != nil {
 		return err
 	}
@@ -1205,7 +1204,9 @@ func (r *setupRun) accessSteps(ctx context.Context, p *setupPlan) error {
 				for i := range later {
 					text := later[i].text
 					later[i].text = strings.ReplaceAll(text, host, shown)
-					later[i].done = func() string { return text }
+					if later[i].done == nil {
+						later[i].done = func() string { return text }
+					}
 				}
 			}
 		}()
@@ -1214,18 +1215,20 @@ func (r *setupRun) accessSteps(ctx context.Context, p *setupPlan) error {
 	// that lets someone in are made, so the ssh host name is never open to everyone. The steps
 	// run in the order of the plan, and a failed one stops the rest.
 	admits := false
-	if t.github && r.repo.Name != "" {
+	if t.ciTunnel() && r.repo.Name != "" {
 		ok, err := r.tokenSteps(ctx, p, host)
 		if err != nil {
 			return err
 		}
 		admits = ok
 	}
-	people, err := r.peopleSteps(ctx, p, host)
-	if err != nil {
-		return err
+	machine := false
+	if r.machineGetsToken(host) {
+		if machine, err = r.machineSteps(ctx, p, host); err != nil {
+			return err
+		}
 	}
-	if !admits && !people {
+	if !admits && !machine {
 		p.cannot("cloudflare: the route and DNS record of "+host+", which the ssh of the server goes through",
 			"Nothing admits anyone to the Access application yet, so setup does not publish them: a route without Access would be open to everyone. Fix what the item above says, and run setup again")
 		return nil
@@ -1233,7 +1236,9 @@ func (r *setupRun) accessSteps(ctx context.Context, p *setupPlan) error {
 	r.hostSteps(ctx, p, zone, host, found.host == "", fmt.Sprintf("cloudflare: route %s -> %s", host, sshService),
 		"DNS "+host+" CNAME the tunnel, proxied", func() string { return sshService })
 	// The ssh of this machine goes through the tunnel too.
-	r.localSSHSteps(p, host, true)
+	if machine {
+		r.localSSHSteps(p, host, true)
+	}
 	return nil
 }
 
@@ -1252,7 +1257,7 @@ func (r *setupRun) tokenSteps(ctx context.Context, p *setupPlan, host string) (b
 			if pol, _ := policyByName(ctx, name); pol != nil {
 				policyID = pol.ID
 			}
-			if how, err := ensureSSHApp(ctx, host, policyID, false, false); err == nil && how == "already there" {
+			if how, err := ensureSSHApp(ctx, host, policyID, false); err == nil && how == "already there" {
 				p.ok(text)
 				return true, nil
 			}
@@ -1271,68 +1276,13 @@ func (r *setupRun) tokenSteps(ctx context.Context, p *setupPlan, host string) (b
 		if err != nil {
 			return "", err
 		}
-		if _, err := ensureSSHApp(ctx, host, policyID, false, true); err != nil {
+		if _, err := ensureSSHApp(ctx, host, policyID, true); err != nil {
 			return "", err
 		}
 		if err := r.ghSecret(ctx, secretCFID, clientID); err != nil {
 			return "", err
 		}
 		return how, r.ghSecret(ctx, secretCFSecret, clientSecret)
-	})
-	return true, nil
-}
-
-// peopleSteps lets the person of the cf login in: their email goes into the policy of the people
-// of the ssh host name, on the Access application tifa made for it. The emails that are there stay,
-// so a second person who runs setup with their own login is added next to the first. Nothing
-// outside that application and its policy changes.
-func (r *setupRun) peopleSteps(ctx context.Context, p *setupPlan, host string) (bool, error) {
-	email, err := cfEmail(ctx)
-	if err != nil {
-		return false, err
-	}
-	if email == "" {
-		const why = "cf does not tell your email, so setup cannot let you in: it is logged in with an API token. Log in with cf auth login"
-		what := "cloudflare: the Access application of " + host + " admits you"
-		if r.t.github {
-			// CI has its token: only this machine goes without.
-			p.notes = append(p.notes, planNote{what: what, why: why + ", then run setup again to reach the server from this machine"})
-		} else {
-			p.cannot(what, why)
-		}
-		return false, nil
-	}
-	name := peopleName(host)
-	id, emails, found, err := peopleOf(ctx, name)
-	if err != nil {
-		return false, err
-	}
-	attached := false
-	if found {
-		how, err := ensureSSHApp(ctx, host, id, true, false)
-		attached = err == nil && how == "already there"
-	}
-	text := fmt.Sprintf("cloudflare: the Access application of %s admits %s", host, email)
-	if found && hasEmail(emails, email) && attached {
-		p.ok(text)
-		return true, nil
-	}
-	op := opAdd
-	if found {
-		op = opChange
-		if kept := slices.DeleteFunc(slices.Clone(emails), func(e string) bool { return strings.EqualFold(e, email) }); len(kept) > 0 {
-			text += ", and keeps " + strings.Join(kept, ", ")
-		}
-	}
-	p.add(op, text, func(ctx context.Context) (string, error) {
-		id, how, err := ensurePeoplePolicy(ctx, name, email, true)
-		if err != nil {
-			return "", err
-		}
-		if _, err := ensureSSHApp(ctx, host, id, true, true); err != nil {
-			return "", err
-		}
-		return how, nil
 	})
 	return true, nil
 }
@@ -1502,10 +1452,10 @@ func (r *setupRun) pastePurgeToken(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// removeAccessIfUnwanted takes away the Cloudflare Access of the repository when deploy.connect is
-// not cloudflare any more.
+// removeAccessIfUnwanted takes away the Cloudflare Access of the repository when CI does not go
+// through the tunnel.
 func (r *setupRun) removeAccessIfUnwanted(ctx context.Context, p *setupPlan) error {
-	if r.t.connectMode == connCloudflare || r.ghVars[varMarker] == "" {
+	if r.t.ciTunnel() || r.ghVars[varMarker] == "" {
 		return nil
 	}
 	return r.removeAccess(ctx, p)
@@ -1519,7 +1469,7 @@ func (r *setupRun) removeAccess(ctx context.Context, p *setupPlan) error {
 	keepApp := r.t.connectMode == connCloudflare && !r.removing
 	if !r.removing && r.t.connectMode != connCloudflare && looksLikeSSHHost(r.t.dest.name, r.t.domain) {
 		// The developer reaches the server by the ssh host name that this would take away.
-		p.cannot("cloudflare: the ssh host name "+r.t.dest.name+", its route, DNS record and Access application, which tifa made and deploy.connect no longer asks for",
+		p.cannot("cloudflare: the ssh host name "+r.t.dest.name+", its route, DNS record and Access application, which tifa made and neither deploy.connect nor deploy.auto.connect asks for",
 			"TIFA_DEPLOY_HOST is that host name, and removing it would cut the way setup reaches the server. Set TIFA_DEPLOY_HOST to the address of the server (its ssh port must be open to you), and run setup again: it then removes them, and the block of your ssh config")
 	} else if r.useCF(ctx) {
 		found, err := removeSSHAccess(ctx, repo, r.t.domain, r.st.TunnelID, keepApp, false, nil)
@@ -1527,7 +1477,7 @@ func (r *setupRun) removeAccess(ctx context.Context, p *setupPlan) error {
 			return err
 		}
 		if found {
-			text := "cloudflare: the Access application of the ssh host name of " + r.t.domain + ", its policies, route and DNS record, which tifa made"
+			text := "cloudflare: the Access application of the ssh host name of " + r.t.domain + ", its policies, the service tokens of the machines, its route and DNS record, which tifa made"
 			switch {
 			case repo != "" && keepApp:
 				text = "cloudflare: the Access service token and policy of " + repo + ", which tifa made. The Access application stays for the people who deploy from their machines"
@@ -1748,8 +1698,8 @@ func checkSetupFlags(t deployTarget, f setupFlags) error {
 	switch {
 	case f.purgeToken && t.domain == "":
 		return errors.New("--cache-purge-token is for the token that clears the CDN cache at each deploy, which needs deploy.front: cloudflare in tifa.yaml")
-	case f.tailscaleClientID != "" && (t.connectMode != connTailscale || !t.github):
-		return errors.New("--tailscale-client-id is for the identity CI joins your tailnet with, which needs deploy.connect: tailscale and the block deploy.auto in tifa.yaml")
+	case f.tailscaleClientID != "" && (t.ciConnect != connTailscale || !t.github):
+		return errors.New("--tailscale-client-id is for the identity CI joins your tailnet with, which needs connect: tailscale in the block deploy.auto of tifa.yaml")
 	case f.tailscaleClientID != "":
 		if err := checkTailscaleClientID(strings.TrimSpace(f.tailscaleClientID)); err != nil {
 			return fmt.Errorf("--tailscale-client-id: %w", err)

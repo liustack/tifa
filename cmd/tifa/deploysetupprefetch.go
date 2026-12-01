@@ -107,7 +107,7 @@ func (r *setupRun) prefetch(ctx context.Context, wg *sync.WaitGroup) {
 		for _, rs := range hostRules(t.domain) {
 			spawn(func() { ensureRules(ctx, zone.Name, rs, false) })
 		}
-		if t.connectMode != connCloudflare {
+		if !t.machineTunnel() && !t.ciTunnel() {
 			return
 		}
 		spawn(func() {
@@ -116,10 +116,14 @@ func (r *setupRun) prefetch(ctx context.Context, wg *sync.WaitGroup) {
 				return
 			}
 			spawn(func() { ensureDNS(ctx, zone.Name, found.host, target, t.app, false) })
-			spawn(func() { ensureSSHApp(ctx, found.host, "", true, false) })
-			spawn(func() { peopleOf(ctx, peopleName(found.host)) })
+			spawn(func() { ensureSSHApp(ctx, found.host, "", false) })
+			if path, err := fragmentPath(found.host); err == nil {
+				if c, _, ok, _ := readFragment(path); ok {
+					spawn(func() { serviceTokensNamed(ctx, c.name) })
+				}
+			}
 		})
-		if !t.github {
+		if !t.ciTunnel() {
 			return
 		}
 		<-repoDone

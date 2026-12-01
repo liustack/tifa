@@ -267,8 +267,11 @@ func TestDeploySettingsChecks(t *testing.T) {
 		"front with a port":          {"site:\n  url: https://shop.example.com:8443\ndeploy:\n  front: cloudflare\n", "port"},
 		"port without front":         {"site:\n  url: http://localhost:8080\n", ""},
 		"ssh cloudflare needs front": {site + "deploy:\n  connect: cloudflare\n  auto: {}\n", "deploy.front"},
-		"ssh tailscale needs ci":     {site + "deploy:\n  connect: tailscale\n", "deploy.auto"},
+		"ci cloudflare needs front":  {site + "deploy:\n  auto:\n    connect: cloudflare\n", "deploy.auto.connect is cloudflare"},
+		"ci tailscale":               {site + "deploy:\n  auto:\n    connect: tailscale\n", ""},
 		"ssh cloudflare without ci":  {site + "deploy:\n  front: cloudflare\n  connect: cloudflare\n", ""},
+		"machine tunnel, ci direct":  {site + "deploy:\n  front: cloudflare\n  connect: cloudflare\n  auto:\n    connect: direct\n", "write auto.connect: cloudflare or connect: direct"},
+		"machine direct, ci tunnel":  {site + "deploy:\n  front: cloudflare\n  auto:\n    connect: cloudflare\n", ""},
 		"all set":                    {site + "deploy:\n  front: cloudflare\n  connect: cloudflare\n  auto: {}\n", ""},
 	} {
 		root := t.TempDir()
@@ -284,6 +287,32 @@ func TestDeploySettingsChecks(t *testing.T) {
 		}
 		if tc.want == "" && d.domain != map[bool]string{true: "shop.example.com"}[strings.Contains(tc.yaml, "front: cloudflare")] {
 			t.Errorf("%s: domain %q", name, d.domain)
+		}
+	}
+}
+
+// GitHub Actions cannot reach a Tailscale address directly: a server named by one, with CI on
+// direct, is refused with what to write. This machine reaches it directly, and so does CI on
+// tailscale.
+func TestDeployTailscaleHostNeedsCITailscale(t *testing.T) {
+	for name, tc := range map[string]struct{ yaml, host, want string }{
+		"magic dns":       {"deploy:\n  auto: {}\n", "vps.tail1234.ts.net", "write connect: tailscale under deploy.auto"},
+		"tailnet address": {"deploy:\n  auto: {}\n", "ubuntu@100.101.102.103", "100.101.102.103"},
+		"ci on tailscale": {"deploy:\n  auto:\n    connect: tailscale\n", "vps.tail1234.ts.net", ""},
+		"no ci":           {"deploy:\n  front: none\n", "100.64.0.1", ""},
+		"public address":  {"deploy:\n  auto: {}\n", "100.128.0.1", ""},
+		"other ts.net":    {"deploy:\n  auto: {}\n", "vps.example.net", ""},
+	} {
+		root := t.TempDir()
+		writeShopApp(t, root)
+		writeFile(t, filepath.Join(root, "tifa.yaml"), withFront(tc.yaml))
+		t.Setenv(deployHostEnv, tc.host)
+		_, err := loadTarget(root, "")
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "GitHub Actions cannot reach")):
+			t.Errorf("%s: got %v, want %q", name, err, tc.want)
 		}
 	}
 }
@@ -682,7 +711,7 @@ func TestCheckRunsTheDeployChecks(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"tailscale without auto":        {"deploy:\n  connect: tailscale\n", nil, "deploy.connect is tailscale, which is how GitHub Actions reaches the server"},
+		"ci cloudflare without front":   {"deploy:\n  auto:\n    connect: cloudflare\n", nil, "deploy.auto.connect is cloudflare, and the ssh host name is made from the domain of site.url"},
 		"cloudflare without front":      {"deploy:\n  connect: cloudflare\n", nil, "deploy.connect is cloudflare, and the ssh host name is made from the domain of site.url"},
 		"needs missing":                 {"deploy:\n  auto: {}\n", nil, ".github/workflows/ci.yml does not exist"},
 		"needs without name":            {"deploy:\n  auto: {}\n", map[string]string{testCIPath: "on: push\n"}, "has no name: line"},
@@ -727,7 +756,7 @@ func TestEmptyAutoKeysSayWhatToWrite(t *testing.T) {
 // checks would stop.
 func TestRoutesIgnoresDeploySettings(t *testing.T) {
 	dir := apiApp(t)
-	writeFile(t, filepath.Join(dir, "tifa.yaml"), "deploy:\n  connect: tailscale\n")
+	writeFile(t, filepath.Join(dir, "tifa.yaml"), "deploy:\n  connect: cloudflare\n")
 	if out, stderr, err := run(t, "routes", "--dir", dir); err != nil {
 		t.Fatalf("%v\n%s%s", err, out, stderr)
 	}
@@ -741,16 +770,16 @@ func TestDevWarnsOfDeploySettings(t *testing.T) {
 	var out strings.Builder
 	p := &devPipeline{root: dir, warn: &out}
 	tifaYAML := filepath.Join(dir, "tifa.yaml")
-	writeFile(t, tifaYAML, "deploy:\n  connect: tailscale\n")
+	writeFile(t, tifaYAML, "deploy:\n  connect: cloudflare\n")
 	for range 2 {
 		if err := p.checkDeploy(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := strings.Count(out.String(), "deploy.connect is tailscale"); got != 1 || !strings.Contains(out.String(), "(warning)") {
+	if got := strings.Count(out.String(), "deploy.connect is cloudflare"); got != 1 || !strings.Contains(out.String(), "(warning)") {
 		t.Fatalf("printed %d times:\n%s", got, out.String())
 	}
-	if w := strings.Join(p.Warnings(), "\n"); !strings.Contains(w, "deploy.connect is tailscale") {
+	if w := strings.Join(p.Warnings(), "\n"); !strings.Contains(w, "deploy.connect is cloudflare") {
 		t.Errorf("Warnings: %q", w)
 	}
 	writeFile(t, tifaYAML, "deploy:\n  auto: {}\n")

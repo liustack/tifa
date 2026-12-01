@@ -262,7 +262,7 @@ func TestDeployRemoveCFNotLoggedIn(t *testing.T) {
 // The Tailscale identity variables setup set go with the secrets.
 func TestDeployRemoveTailscaleSecrets(t *testing.T) {
 	eachBackend(t, func(t *testing.T, rest bool) {
-		root := setupApp(t, "deploy:\n  connect: tailscale\n  auto: {}\n", nil)
+		root := setupApp(t, "deploy:\n  auto:\n    connect: tailscale\n", nil)
 		newSetupServer(t, "", factsOf("shop", 80, "ghkey acme/shop\nappdir yes\n"))
 		gh := newFakeGH()
 		for _, n := range []string{secretSSHKey, secretKnownHosts, secretHost} {
@@ -365,10 +365,11 @@ func TestDeployRemoveThePurgeFile(t *testing.T) {
 	}
 }
 
-// Without CI, remove still takes the Access application of the ssh host name with its people
-// policy, route and record. They go after the steps on the server, which may reach it through
-// that very host name.
+// Without CI, remove still takes the Access application of the ssh host name with the token and
+// policy of the machine, route and record, and the file of the token on this machine. They go
+// after the steps on the server, which may reach it through that very host name.
 func TestDeployRemoveSSHWithoutCI(t *testing.T) {
+	homeOf(t)
 	root := setupApp(t, sshCloudflareNoCI, nil)
 	srv := newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
 	cf := cfSetup(t, "example.com")
@@ -376,14 +377,15 @@ func TestDeployRemoveSSHWithoutCI(t *testing.T) {
 	if out, err := runSetup(t, root, false, "", "--yes"); err != nil && !strings.Contains(err.Error(), "needs you") {
 		t.Fatalf("setup: %v\n%s", err, out)
 	}
-	if len(cf.apps) != 1 || len(cf.policies) != 1 {
-		t.Fatalf("setup made apps %v policies %v", cf.apps, cf.policies)
+	if len(cf.apps) != 1 || len(cf.policies) != 1 || len(cf.tokens) != 1 {
+		t.Fatalf("setup made apps %v policies %v tokens %v", cf.apps, cf.policies, cf.tokens)
 	}
 	host := cf.apps[0]["domain"].(string)
+	frag, _ := fragmentPath(host)
 	// The developer has the block of setup next to lines of their own.
 	cfg, _ := sshConfigPath()
 	writeFile(t, cfg, "Host mine\n  User me\n")
-	if err := writeSSHBlock(cfg, "shop", host, fakeCloudflared); err != nil {
+	if err := writeSSHBlock(cfg, "shop", host, frag); err != nil {
 		t.Fatal(err)
 	}
 	setFacts(t, srv, removeFacts(""))
@@ -391,7 +393,7 @@ func TestDeployRemoveSSHWithoutCI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if data, _ := os.ReadFile(cfg); string(data) != "Host mine\n  User me\n" || !strings.Contains(out, "remove  this machine: the block of tifa shop in "+cfg) {
+	if data, _ := os.ReadFile(cfg); string(data) != "Host mine\n  User me\n" || exists(frag) || !strings.Contains(out, "remove  this machine: the block of tifa shop in "+cfg+", and "+frag+" with the secret of the service token of this machine") {
 		t.Errorf("the block of the ssh config is not gone:\n%s\n%s", data, out)
 	}
 	access := strings.Index(out, "remove  cloudflare: the Access application of the ssh host name of deploy-a.example.com")
@@ -400,8 +402,8 @@ func TestDeployRemoveSSHWithoutCI(t *testing.T) {
 		t.Errorf("the Access application must go after the app (%d, %d):\n%s", access, server, out)
 	}
 	ingress, _ := json.Marshal(cf.configs["tunnel-1"])
-	if len(cf.apps) != 0 || len(cf.policies) != 0 || strings.Contains(string(ingress), host) {
-		t.Errorf("left: apps %v policies %v config %s", cf.apps, cf.policies, ingress)
+	if len(cf.apps) != 0 || len(cf.policies) != 0 || len(cf.tokens) != 0 || strings.Contains(string(ingress), host) {
+		t.Errorf("left: apps %v policies %v tokens %v config %s", cf.apps, cf.policies, cf.tokens, ingress)
 	}
 	for _, r := range cf.records["example.com"] {
 		t.Errorf("a record is left: %v", r)

@@ -1505,6 +1505,24 @@ tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.S
 
 **Reopen when** someone needs a profile of a live program.
 
+### How this machine and CI reach the server over ssh
+
+**Settled (2026-12-02).** Two keys. `deploy.connect` is how the machine that runs `tifa deploy` reaches the server: `direct` (the default, `TIFA_DEPLOY_HOST` as ssh reaches it, so a Tailscale name, an alias or a `ProxyJump` of `~/.ssh/config` counts) or `cloudflare` (through the Cloudflare Tunnel, with a service token of the machine). `deploy.auto.connect`, only valid inside the block `auto`, is how the GitHub Actions runner reaches it: `direct`, `cloudflare` or `tailscale`, and `deploy.connect` when left out. Everything CI needs (the secrets, the token of the repository, the Tailscale identity, the steps of the workflow) follows `auto.connect`. `cloudflare` on either side needs `front: cloudflare`. With `auto.connect` `direct`, a `TIFA_DEPLOY_HOST` that is a Tailscale address (`*.ts.net`, or in `100.64.0.0/10`) is an error that says to write `auto.connect: tailscale`, because the runner is not on the tailnet. `deploy.connect: cloudflare` with `auto.connect` `direct` is an error too: setup moves `TIFA_DEPLOY_HOST` to the ssh host name, which only the tunnel reaches, so CI would have no address of the server to log in to. It says to write `auto.connect: cloudflare` or `connect: direct`.
+
+**Why.** The two callers are in different places. The developer machine already has a way to the server, and ssh config can say any way there is. The runner is a new machine on the internet each time, so Tifa must choose its way and set it up. One key for both made a machine that reached the server well over Tailscale or a jump host go through the tunnel the moment CI needed it.
+
+**Turned down.** Working out the way of the machine from `auto.connect`, and testing whether the server answers on its ssh port to choose: a server whose public ssh is closed and that has no block `auto` needs the tunnel too, and nothing about CI says so.
+
+### A service token for each machine, not a login by email
+
+**Settled (2026-12-02).** With `deploy.connect: cloudflare`, setup makes an Access service token for the machine, `tifa-machine-<ssh host>-<machine>-<random>`, with a policy of its own on the Access application of the ssh host, as the token of the repository has. It does not expire. Its secret goes into `~/.tifa/ssh/<ssh host>.conf` (mode 600, folder 700), a Host block with the `ProxyCommand` of cloudflared and the token flags, and `~/.ssh/config` gets a marked block that only `Include`s that file. A run again makes it again when the file or Cloudflare lost it, and puts its policy back. `tifa deploy remove` deletes the tokens, their policies and the file.
+
+**Why.** A policy that admits an email makes cloudflared open the Access login in a browser and wait for a person, which a coding agent cannot do, and it happens again each time the login runs out. A service token needs nobody, works the same on the machine and in CI, and each machine can be taken away alone. The secret stays out of `~/.ssh/config`, a file people paste and keep in dotfiles repositories. cloudflared reads a token only from flags or environment variables, so the included file holds it in the `ProxyCommand`, and `ssh <ssh host>` still works by hand.
+
+**Turned down.** A one-time PIN by email in the browser: still a person at each login. The secret in `~/.ssh/config` itself: it would travel with the file. An environment variable set by `tifa deploy` only: `ssh` by hand, `scp` and editors that open the server over ssh would stop working. Tokens that run out after a year: deploys would stop on a day nobody remembers, with only a later setup to fix it.
+
+**Reopen when** cloudflared reads a service token from a file, or Cloudflare Access gets a way for a machine to prove itself without a shared secret.
+
 ## Coding agents
 
 ### Changing behavior when an agent is detected

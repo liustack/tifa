@@ -396,17 +396,16 @@ func page(list []map[string]any, args []string) []map[string]any {
 
 func (a *fakeAccess) answer2(args []string) (any, error) {
 	cmd := strings.Join(args[:min(5, len(args))], " ")
-	switch cmd {
-	case "zero-trust access service-tokens list --name":
+	switch {
+	case strings.HasPrefix(cmd, "zero-trust access service-tokens list"):
+		// The list has no secret. --name, when given, matches part of the name.
 		var out []map[string]any
 		for _, t := range a.tokens {
 			if strings.Contains(t["name"].(string), flag(args, "--name")) {
-				out = append(out, map[string]any{"id": t["id"], "name": t["name"]})
+				out = append(out, map[string]any{"id": t["id"], "name": t["name"], "client_id": "client-id-" + t["id"].(string) + ".access"})
 			}
 		}
 		return page(out, args), nil
-	}
-	switch {
 	case strings.HasPrefix(cmd, "zero-trust access service-tokens delete"):
 		// The real cf asks "Continue?" before a delete and fails without a terminal, and Cloudflare
 		// refuses to delete a token a policy names.

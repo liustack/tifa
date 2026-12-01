@@ -117,12 +117,12 @@ func TestSetupAutoNeedsProblems(t *testing.T) {
 // with the default branch, and a push job with the branch that was pushed.
 func TestSetupAutoTailscaleSubject(t *testing.T) {
 	for name, tc := range map[string]struct{ auto, want string }{
-		"default":                 {"  auto: {}\n", "repo:acme/shop:ref:refs/heads/main (GitHub gives the run that starts after ci.yml passed (workflow_run) the default branch"},
-		"workflow_run of release": {"  auto:\n    branch: release\n", "repo:acme/shop:ref:refs/heads/main (GitHub gives the run that starts after ci.yml passed"},
-		"push of release":         {"  auto:\n    branch: release\n    needs: none\n", "repo:acme/shop:ref:refs/heads/release (GitHub gives a run started by a push to release that ref"},
+		"default":                 {"  auto:\n    connect: tailscale\n", "repo:acme/shop:ref:refs/heads/main (GitHub gives the run that starts after ci.yml passed (workflow_run) the default branch"},
+		"workflow_run of release": {"  auto:\n    connect: tailscale\n    branch: release\n", "repo:acme/shop:ref:refs/heads/main (GitHub gives the run that starts after ci.yml passed"},
+		"push of release":         {"  auto:\n    connect: tailscale\n    branch: release\n    needs: none\n", "repo:acme/shop:ref:refs/heads/release (GitHub gives a run started by a push to release that ref"},
 	} {
 		files := map[string]string{testCIPath: "name: CI\non: push\n"}
-		out, _, _, _ := autoSetup(t, "  connect: tailscale\n"+tc.auto, files)
+		out, _, _, _ := autoSetup(t, tc.auto, files)
 		if !strings.Contains(out, tc.want) {
 			t.Errorf("%s: lacks %q:\n%s", name, tc.want, out)
 		}
