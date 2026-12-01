@@ -56,7 +56,7 @@ class El {
   }
 }
 
-function boot() {
+function boot(doc = {}, page = {}) {
   const listeners = {}
   const sources = []
   const html = new El('html')
@@ -64,7 +64,7 @@ function boot() {
   const win = {
     __tifaDevServed: 'v1',
     __tifaDevRendered: 1,
-    document: { createElement: (tag) => new El(tag), documentElement: html },
+    document: { createElement: (tag) => new El(tag), documentElement: html, ...doc },
     performance: { getEntriesByType: () => [] },
     location: { href: 'http://127.0.0.1:9527/orders?page=2', reload() {} },
     fetch: (url, init) => {
@@ -85,6 +85,7 @@ function boot() {
     setTimeout,
     clearTimeout,
     console,
+    ...page,
   }
   win.window = win
   vm.createContext(win)
@@ -236,6 +237,31 @@ const report = (fire, message, stack = '', kind = 'uncaught') => fire('tifa:brow
   check(a.kind === 'csp' && a.title === 'Blocked by Content-Security-Policy' && a.message.includes('https://evil.example/x.js') && a.message.includes('script-src-elem') && a.message.includes('/orders:4:9'), `enforced ${JSON.stringify(a)}`)
   check(b.kind === 'csp' && b.title === 'Content-Security-Policy would block' && b.message.includes('alert(1)'), `report-only ${JSON.stringify(b)}`)
   check(entries(html).length === 2, `${entries(html).length} entries`)
+}
+
+{
+  // Once the page loaded it tells tifa dev, once, with its address, so that `tifa errors` knows a
+  // browser ran it. Errors are reported apart from it.
+  const { fire, sent } = boot()
+  check(sent.length === 0, `${sent.length} reports before the page loaded`)
+  fire('load', {})
+  check(sent.length === 1, `${sent.length} reports after the page loaded`)
+  const [loaded] = sent
+  check(loaded.url === '/__tifa/dev/pages' && loaded.init.method === 'POST' && loaded.init.headers['Content-Type'] === 'application/json', `request ${JSON.stringify(loaded)}`)
+  check(loaded.init.body === JSON.stringify({ url: 'http://127.0.0.1:9527/orders?page=2' }), `body ${loaded.init.body}`)
+}
+
+{
+  // The page tifa dev answers while its first build runs is no page of the app: it tells nothing.
+  const { fire, sent } = boot({}, { __tifaDevServed: "" })
+  fire("load", {})
+  check(sent.length === 0, `${sent.length} reports from the page of the first build`)
+}
+
+{
+  // A client that runs after the page loaded, such as one a plugin injects late, tells at once.
+  const { sent } = boot({ readyState: 'complete' })
+  check(sent.length === 1 && sent[0].url === '/__tifa/dev/pages', `${sent.length} reports from a loaded page`)
 }
 
 if (failures.length > 0) {

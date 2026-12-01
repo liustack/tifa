@@ -4,6 +4,16 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Added
+
+- `tifa errors --visit /path` (repeat it for more paths) asks `tifa dev` for each page first, as a browser's first request does, and waits for the answer, so errors of the request and of the server render and pages whose two renders differ are in the list without a browser. A path that answers 500 or more, or does not answer, is an error. It says that hydration and the other errors of the browser were not checked for those paths. See [Visiting pages without a browser](docs/build-and-deploy/dev-scripts.md#visiting-pages-without-a-browser).
+- `tifa errors` says whether a browser ran the pages: its last line names the pages that loaded in a browser since the last build, or says `Browser not checked` when none did, so `No errors` no longer passes for a browser that never ran. The dev client tells `tifa dev` once a page loaded. `--json` has `browserPages`, `hasPages` and `visits`. The exit status is the same.
+- Each error `tifa errors` lists ends with the doc section that explains its kind, such as `See docs/build-and-deploy/dev-errors.md#when-a-build-fails`, in the folder `go tool tifa docs` prints. `--json` has it as `doc`.
+
+### Fixed
+
+- `tifa errors` run right after a save, before the files went quiet for 100 ms and the build started, answered with the errors from before the save. It now waits for the saved files to go into a build first, as page requests do.
+
 ## [0.10.1] - 2026-12-01
 
 ### Changed

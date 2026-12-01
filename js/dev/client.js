@@ -270,6 +270,26 @@
     );
   });
 
+  // tifa dev keeps the pages that loaded since its last build, so that `tifa errors` can tell a
+  // browser that saw no error from one that never ran the page.
+  function sendPageLoad() {
+    // The page tifa dev answers while its first build runs, which has no version yet, is no page
+    // of the app.
+    if (first === "") return;
+    fetch(base + "pages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: location.href.slice(0, 2000) }),
+    }).then(
+      (resp) => {
+        if (!resp.ok) console.warn("tifa dev: tifa dev did not take the page report: " + resp.status);
+      },
+      (err) => console.warn("tifa dev: could not tell tifa dev that the page loaded", err),
+    );
+  }
+  if (document.readyState === "complete") sendPageLoad();
+  else addEventListener("load", sendPageLoad, { once: true });
+
   if (window.__tifaDevPageError) showPageError();
 
   // A page restored from the back-forward cache may be from an older build.
