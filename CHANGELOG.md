@@ -4,6 +4,15 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Added
+
+- `tifa.AddStats(name, f)` in `OnStart` adds a section to `tifa.Stats()`, such as `tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.Stats(), nil })`. Tifa calls the function only when the stats are read, with a deadline of about a second, and an error, a panic or a missed deadline shows in that section only. `AddStats` panics for a name added twice, saying where both calls are, a name of Tifa's (`ssr`, `memo`, `runtime`, `process`), a name outside lowercase letters, digits, `-`, `_` and `.`, and a call once the server listens. See [Adding the stats of a library or of your app](docs/build-and-deploy/monitoring.md#adding-the-stats-of-a-library-or-of-your-app).
+- `tifa.Stats()` has two more sections: `Runtime`, the Go runtime read from `runtime/metrics` without stopping the program (goroutines, `GOMAXPROCS`, live heap and heap goal, total memory, GC cycles and pauses, `GOGC`, `GOMEMLIMIT`, CPU time), and `Process` (PID, start and uptime, module, version, commit, Tifa and Go versions). Both are filled with or without a running server.
+
+### Changed
+
+- The JSON of `tifa.Stats()` has one key per section: `ssr`, `memo` (with `MemoBytes` and `MemoSize`), `runtime`, `process` and the names of `tifa.AddStats`. It used to have the Go field names at the top (`SSR`, `Memo`, `MemoBytes`, `MemoSize`). Upgrading: if your app writes `tifa.Stats()` as JSON and something reads it, read `ssr.VMs` where it read `SSR.VMs`, `memo.Hits` where it read `Memo.Hits`, and `memo.MemoBytes` and `memo.MemoSize` where it read them at the top.
+
 ## [0.10.2] - 2026-12-01
 
 ### Added

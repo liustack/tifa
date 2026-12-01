@@ -2,7 +2,7 @@
 summary: '怎样在 app/hooks.go 和 app/setup.ts 里设置整个应用：OnStart、OnShutdown、OnRequest、OnError、OnCommand、中间件'
 audience: app
 order: 11
-translatedFrom: 3b87a3ee4c74
+translatedFrom: c7a4bdbf3bb1
 read_when:
   - '在程序启动时打开数据库、开始工作或设置日志，或者让程序干净地停下'
   - '编写 `OnRequest` 或 `OnError`，或者用 `tifa.SetHTTPHandler` 给应用包一层 `net/http` 中间件'
@@ -42,7 +42,7 @@ Tifa 用 `log/slog` 记日志，每条消息都会去查 `slog.Default()`，所�
 
 ### 在 OnStart 里设置 {#setting-up-in-onstart}
 
-`OnStart` 是应用接上整个进程共享内容的地方：日志 handler、普通的 `net/http` 中间件、[会话存储](sessions.zh-CN.md#where-to-store-sessions)，以及用 `tifa.SetSitemap` 设置的 [站点地图](../guides/seo.zh-CN.md) 页面。
+`OnStart` 是应用接上整个进程共享内容的地方：日志 handler、普通的 `net/http` 中间件、[会话存储](sessions.zh-CN.md#where-to-store-sessions)，用 `tifa.SetSitemap` 设置的 [站点地图](../guides/seo.zh-CN.md) 页面，以及用 [`tifa.AddStats`](../build-and-deploy/monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app) 加上的各个库的统计。
 
 ```go
 import (

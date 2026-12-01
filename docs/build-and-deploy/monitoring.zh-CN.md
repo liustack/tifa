@@ -1,21 +1,22 @@
 ---
-summary: '用 `tifa.Stats()` 观察运行中的应用：VM 池和渲染记忆 memo 的每个计数是什么意思，哪个不对劲时该做什么，每个路由的计数，给 Prometheus 的指标路由，多久读一次合适'
+summary: '用 `tifa.Stats()` 观察运行中的应用：VM 池、渲染记忆 memo、Go 运行时和进程的每个数是什么意思，哪个不对劲时该做什么，每个路由的计数，用 `tifa.AddStats` 加上某个库或应用自己的统计，给 Prometheus 的指标路由，多久读一次合适'
 audience: app
 order: 25
-translatedFrom: 0a8a25aed610
+translatedFrom: 2007731f2ec6
 read_when:
   - '用 Prometheus 或其他监控系统观察上线应用的 VM 池和渲染记忆 memo'
   - '根据这些数判断机器是否需要更多 CPU、更大的 `ssr.memo_size` 或更多 `ssr.vm_memory`'
   - '某个页面命中渲染记忆 memo 的次数比你预想的少，或者 `SamePage` 在增长'
+  - '把某个库（比如 SQLite）或你自己代码的统计加进 `tifa.Stats()`'
 ---
 
 # 观察运行中的应用 {#watching-a-running-app}
 
-`tifa.Stats()` 告诉你程序有多忙，以及[渲染记忆 memo](../reference/memo.zh-CN.md) 省下了多少渲染。在你自己的一个路由里读它，按你的监控系统要的格式写出来，在应用变慢、机器显得太小或太大时看一看。Tifa 自己没有指标路由，`/healthz` 健康检查见[手动部署](deploy-by-hand.zh-CN.md#health-check)。
+`tifa.Stats()` 告诉你程序有多忙，[渲染记忆 memo](../reference/memo.zh-CN.md) 省下了多少渲染，Go 运行时用了多少内存和 CPU，还有你的应用为它用的库和自己的代码加上的统计。在你自己的一个路由里读它，按你的监控系统要的格式写出来，在应用变慢、机器显得太小或太大时看一看。Tifa 自己没有指标路由，`/healthz` 健康检查见[手动部署](deploy-by-hand.zh-CN.md#health-check)。
 
 ## 它返回什么 {#what-it-returns}
 
-计数从程序启动开始累计。其他字段是你调用那一刻的状态。服务器启动之前和停止之后，`tifa.Stats()` 返回零。没有页面的应用没有 VM。在 `tifa dev` 下，每次重新构建前端，VM 池的计数都会从零重新开始。
+计数从程序启动开始累计。其他字段是你调用那一刻的状态。服务器启动之前和停止之后，`SSR` 和 `Memo` 是零，`App` 是空的，`Runtime` 和 `Process` 照常有值。没有页面的应用没有 VM。在 `tifa dev` 下，每次重新构建前端，VM 池的计数都会从零重新开始。
 
 `SSR`，渲染页面的 VM 池：
 
@@ -46,6 +47,39 @@ read_when:
 | `MemoSize` | 它最多能占用多少，即 `ssr.memo_size`（也和 `Memo` 并列） |
 
 304 在询问 memo 之前就回答了，不计入任何一项。导航数据（点击链接发出的请求）、`Memo = false` 的页面和带渲染时钟的请求不经过 memo，所以也不计入。`/sitemap.xml`、`/llms.txt`、`/llms-full.txt` 和页面的 `.md` 版本和页面一起计数：它们的一次未命中就是生成了一次文件。
+
+`Runtime`，Go 运行时，从 `runtime/metrics` 读取，不会让程序停下来：
+
+| 字段 | 是什么 |
+| --- | --- |
+| `Goroutines` | 现在的 goroutine 数 |
+| `GOMAXPROCS` | 能同时运行 Go 代码的线程数 |
+| `LiveHeapBytes` | 上一次回收之后留下的堆 |
+| `HeapGoalBytes` | 堆长到多大时开始下一次回收 |
+| `TotalMemoryBytes` | Go 运行时映射的全部内存：堆、栈和运行时自己用的。VM 也是 Go 内存 |
+| `GCCycles` | 运行过的回收次数 |
+| `GCPauses` | 回收让程序停下来的次数 |
+| `GCPauseP50Time`、`GCPauseP99Time`、`GCPauseMaxTime` | 从启动以来这些停顿的中位数、第 99 百分位和最长的一次，向上取到运行时直方图所在的那一格 |
+| `GOGC` | `GOGC`，关掉时是 `-1` |
+| `GOMEMLIMITBytes` | `GOMEMLIMIT`，没有设置时是 `int64` 的最大值 |
+| `CPUTime` | Go 代码和运行时用掉的 CPU 时间，截至上一次回收结束 |
+| `GCCPUTime` | `CPUTime` 里回收用掉的部分 |
+
+`CPUTime` 和 `GCCPUTime` 是运行时的估算，在每次回收结束时更新：拿它们互相比较，不要和 `top` 显示的 CPU 时间比。
+
+`Process`，程序本身：
+
+| 字段 | 是什么 |
+| --- | --- |
+| `PID` | 进程号 |
+| `Started` | 什么时候启动的 |
+| `UpTime` | 已经运行了多久 |
+| `Module`、`Version` | 应用的模块和它的版本，和 `go version -m` 显示的一样 |
+| `Revision`、`Modified` | 构建时的提交，以及当时有没有改动过的文件 |
+| `Tifa` | 构建时用的 Tifa 版本 |
+| `GoVersion` | 构建时用的 Go 版本 |
+
+`App` 按名字保存你的应用加上的统计，见[加上某个库或应用自己的统计](#adding-the-stats-of-a-library-or-of-your-app)。
 
 ## 每个路由的计数 {#the-counts-of-each-route}
 
@@ -86,6 +120,40 @@ read_when:
 | `Evictions` 在增长，`MemoBytes` 接近 `MemoSize` | memo 在页面被再次请求之前就把它们丢掉了 | 调大 `ssr.memo_size` |
 
 有些未命中是正常的。每个 URL 的第一次请求要渲染，一次写入会改变显示它的那些页面的数据，一个之前没人搜过的搜索词或没人翻到过的页码就是一个新页面。
+
+## 加上某个库或应用自己的统计 {#adding-the-stats-of-a-library-or-of-your-app}
+
+在 `OnStart` 里调用一次就加上一组统计。库提供一个返回它的统计的函数，你用库的名字给这组统计命名：
+
+```go
+// app/hooks.go
+func OnStart(ctx context.Context) error {
+	// ...打开数据库...
+	tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.Stats(), nil })
+	return nil
+}
+```
+
+- **Tifa 只在读统计时调用这个函数，** 从不为某个请求调用，给它的 context 大约一秒后结束。出错、panic 或没在时限内返回，只会显示在这一组里，写成 `tifa.StatsError{Error: "..."}`，其他组照常返回。要快速返回：不要做可能等锁的查询。
+- **一个库一组，** 用库的名字，里面是整个进程的数。你自己代码的统计用你自己起的名字，比如 `cache-users` 和 `cache-orders`。名字只能有小写字母、数字、`-`、`_` 和 `.`，并以字母开头。
+- **返回普通的 struct。** 这一组用 `encoding/json` 写出，字段保留 Go 的名字：不要加 json tag。单位写在类型和名字里：`time.Duration` 的字段叫 `...Time` 或 `...Duration`（写成纳秒），字节数叫 `...Bytes`，时刻用 `time.Time`。计数从进程启动起只增不减，其他数都是现在的值。
+- **`OnStart` 加的只管到服务器停止。** Tifa 在 `OnStart` 运行之前和服务器停止时清掉所有组，所以一个启动两次应用的测试可以再加一次同样的名字。
+
+下面这些情况 `AddStats` 会在程序启动时 panic：同一个名字加了两次（会说出两次调用的位置），用了 Tifa 自己的名字（`ssr`、`memo`、`runtime`、`process`），名字里有别的字符，函数是 nil，以及服务器开始监听之后才调用。
+
+在 Go 里，这一组就是 `tifa.Stats().App["sqlite"]`，即你的函数返回的值。写成 JSON 时，`tifa.Stats()` 每组一个键：`ssr`、`memo`（带 `MemoBytes` 和 `MemoSize`）、`runtime`、`process`，然后按名字排你加的组：
+
+```text
+{
+  "ssr": {"VMs": 4, "Busy": 1, ...},
+  "memo": {"Entries": 120, "Hits": 5130, ..., "MemoBytes": 9437184, "MemoSize": 67108864},
+  "runtime": {"Goroutines": 31, "GOMAXPROCS": 4, ...},
+  "process": {"PID": 812, "Started": "2026-12-01T09:12:03Z", ...},
+  "sqlite": {...}
+}
+```
+
+某一组的值写不成 JSON 时，这一组显示它的错误 `{"Error": "..."}`，其他组照常返回。
 
 ## 给 Prometheus 的指标路由 {#a-metrics-route-for-prometheus}
 
@@ -153,4 +221,4 @@ func GET(c *tifa.Ctx) error {
 
 ## 多久读一次 {#how-often-to-read-it}
 
-计数是原子的，读取条目数和 VM 数需要一把很短的锁，所以像 Prometheus 那样每隔几秒读一次，花销小到测不出来。每次调用都重新建一份路由的 map，一个有几十个路由的应用是几百字节，所以从很多请求里同时调用也安全，但不该放在每个页面都要走的路径上。
+计数是原子的，读取条目数和 VM 数需要一把很短的锁，`runtime/metrics` 几微秒就能读完而且不会让程序停下来，所以像 Prometheus 那样每隔几秒读一次，花销小到测不出来。每次调用都重新建一份路由的 map，一个有几十个路由的应用是几百字节，还会同时调用 `tifa.AddStats` 加上的函数，所以耗时取决于其中最慢的那个，最多一秒。从很多请求里同时调用也安全，但不该放在每个页面都要走的路径上。

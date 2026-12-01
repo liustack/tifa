@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 
@@ -41,7 +42,53 @@ func TestStatsReachTheRunningServer(t *testing.T) {
 	if during.MemoSize != 1<<20 {
 		t.Errorf("during OnStart: %+v", during)
 	}
-	if after := tifa.Stats(); !reflect.DeepEqual(after, tifa.ServerStats{}) {
+	if after := tifa.Stats(); !reflect.DeepEqual(after.SSR, tifa.SSRStats{}) || !reflect.DeepEqual(after.Memo, tifa.MemoStats{}) || after.MemoSize != 0 || after.App != nil {
 		t.Errorf("after the stop: %+v", after)
+	}
+}
+
+// What OnStart adds with tifa.AddStats is in tifa.Stats while the server runs, and gone once it
+// stopped, so the next start adds the same name again.
+func TestAddStatsLastsOneStart(t *testing.T) {
+	var during tifa.ServerStats
+	app := App{Hooks: Hooks{OnStart: func(context.Context) error {
+		tifa.AddStats("cache-users", func(context.Context) (any, error) { return struct{ Entries int }{3}, nil })
+		during = tifa.Stats()
+		return errStop
+	}}}
+	for range 2 {
+		if _, _, err := runApp(t, context.Background(), app, nil, "--server-addr", "127.0.0.1:0"); !errors.Is(err, errStop) {
+			t.Fatalf("serve: %v", err)
+		}
+		if got := during.App["cache-users"]; got != (struct{ Entries int }{3}) {
+			t.Errorf("during OnStart: %+v", during.App)
+		}
+		if after := tifa.Stats().App; after != nil {
+			t.Errorf("after the stop: %+v", after)
+		}
+	}
+}
+
+// A server of a test starts with no section and removes those of its OnStart when it stops.
+func TestAddStatsLastsOneTestServer(t *testing.T) {
+	tifa.AddStats("left-over", func(context.Context) (any, error) { return 1, nil })
+	app := App{Hooks: Hooks{OnStart: func(context.Context) error {
+		tifa.AddStats("cache-users", func(context.Context) (any, error) { return 3, nil })
+		return nil
+	}}}
+	srv := httptest.NewUnstartedServer(nil)
+	stop, err := StartTest(context.Background(), app, srv.Config, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Start()
+	if got := tifa.Stats().App; !reflect.DeepEqual(got, map[string]any{"cache-users": 3}) {
+		t.Errorf("while it runs: %v", got)
+	}
+	if err := stop(srv.Close); err != nil {
+		t.Fatal(err)
+	}
+	if got := tifa.Stats().App; got != nil {
+		t.Errorf("after the stop: %v", got)
 	}
 }

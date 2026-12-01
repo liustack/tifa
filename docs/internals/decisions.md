@@ -1468,7 +1468,7 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 
 ### Stats an app adds, and the default sections
 
-**Settled (2026-12-01), not built yet.** An app adds a section to `tifa.Stats()` with one call in OnStart:
+**Settled (2026-12-01).** An app adds a section to `tifa.Stats()` with one call in OnStart:
 
 ```go
 tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.Stats(), nil })
