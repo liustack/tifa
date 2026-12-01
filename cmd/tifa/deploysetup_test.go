@@ -1640,9 +1640,8 @@ func TestSetupCloudflareSSHWithoutCI(t *testing.T) {
 }
 
 // The token of this machine is put right by the next run, and only what is wrong changes: a token
-// deleted in Cloudflare is made again, a file with another client ID gets a new secret, a token
-// that expires within 30 days is renewed and keeps its secret, a policy taken off the application
-// goes back. --plan changes nothing and makes no token.
+// deleted in Cloudflare is made again, a file with another client ID gets a new secret, a policy
+// taken off the application goes back. --plan changes nothing and makes no token.
 func TestSetupMachineTokenRepaired(t *testing.T) {
 	homeOf(t)
 	root := setupApp(t, sshCloudflareNoCI, nil)
@@ -1670,22 +1669,6 @@ func TestSetupMachineTokenRepaired(t *testing.T) {
 			t.Fatalf("%s: %v\n%s", name, err, out)
 		}
 		return out
-	}
-
-	// Expires in a week: renewed, same secret.
-	cf.tokens[0]["expires_at"] = time.Now().Add(7 * 24 * time.Hour).UTC().Format(time.RFC3339)
-	out = rerun("expiring")
-	if !strings.Contains(out, "change  cloudflare: the Access application of "+host+" admits this machine, with its service token "+c.name+": it expires on") ||
-		!slices.Contains(cf.writes(), "zero-trust access service-tokens refresh "+c.tokenID) || slices.ContainsFunc(cf.writes(), func(w string) bool { return strings.Contains(w, "rotate") }) {
-		t.Errorf("expiring: %v\n%s", cf.writes(), out)
-	}
-	if now, _ := fragmentOf(t, host); now != c {
-		t.Errorf("the secret changed on a renewal: %+v", now)
-	}
-	// Far ahead is right.
-	cf.tokens[0]["expires_at"] = time.Now().Add(400 * 24 * time.Hour).UTC().Format(time.RFC3339)
-	if out = rerun("far ahead"); len(cf.writes()) != 0 {
-		t.Errorf("far ahead: %v\n%s", cf.writes(), out)
 	}
 
 	// The file has another client ID: the token keeps its ID and gets a new secret.

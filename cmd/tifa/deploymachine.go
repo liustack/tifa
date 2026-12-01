@@ -27,7 +27,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 )
 
 // machinePrefix starts the names of the service tokens and policies of the machines that reach the
@@ -163,10 +162,9 @@ var credChars = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // cfToken is a service token as cf lists it. The list never has the secret.
 type cfToken struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	ClientID  string `json:"client_id"`
-	ExpiresAt string `json:"expires_at"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	ClientID string `json:"client_id"`
 }
 
 // serviceTokensNamed lists the service tokens called name.
@@ -176,22 +174,6 @@ func serviceTokensNamed(ctx context.Context, name string) ([]cfToken, error) {
 		return nil, err
 	}
 	return slices.DeleteFunc(listed, func(t cfToken) bool { return t.Name != name }), nil
-}
-
-// machineRenewBefore is how long before it expires a token is renewed.
-const machineRenewBefore = 30 * 24 * time.Hour
-
-// expiresSoon says the token ends within machineRenewBefore. A token that does not expire has no
-// date, or one far ahead.
-func (t cfToken) expiresSoon(now time.Time) (bool, error) {
-	if t.ExpiresAt == "" {
-		return false, nil
-	}
-	at, err := time.Parse(time.RFC3339, t.ExpiresAt)
-	if err != nil {
-		return false, fmt.Errorf("cf gave the service token %s an end date tifa cannot read, %q", t.Name, t.ExpiresAt)
-	}
-	return at.Before(now.Add(machineRenewBefore)), nil
 }
 
 // machineGetsToken decides whether setup gives this machine a service token of its own for the ssh
@@ -210,8 +192,6 @@ type machineState struct {
 	// token is the token of the file in Cloudflare, with the same client ID. Nil when there is
 	// none, and then the token is made or gets a new secret.
 	token *cfToken
-	// soon says the token expires within machineRenewBefore.
-	soon bool
 	// attached says the policy of the token lets in that token and is on the application.
 	attached bool
 }
@@ -235,9 +215,6 @@ func readMachineState(ctx context.Context, host, path string) (machineState, err
 	if s.token == nil {
 		return s, nil
 	}
-	if s.soon, err = s.token.expiresSoon(time.Now()); err != nil {
-		return s, err
-	}
 	if _, how, err := ensureTokenPolicy(ctx, s.creds.name, s.token.ID, false); err != nil || how != "already there" {
 		return s, err
 	}
@@ -251,9 +228,10 @@ func readMachineState(ctx context.Context, host, path string) (machineState, err
 }
 
 // machineSteps plans the service token of this machine for host: right when the file of this
-// machine names a token Cloudflare has, with the same client ID, that does not expire within 30
-// days and whose policy is on the Access application of host. Otherwise the step makes the token,
-// or gives it a new secret, renews it, and attaches its policy, and writes the file. It reports
+// machine names a token Cloudflare has, with the same client ID, whose policy is on the Access
+// application of host. Otherwise the step makes the token, or gives it a new secret, and attaches
+// its policy, and writes the file. The token does not expire, like the token of CI: one that
+// someone shortened in the dashboard shows as a failed check of ssh. It reports
 // whether the step lets this machine in, so the route may be published.
 func (r *setupRun) machineSteps(ctx context.Context, p *setupPlan, host string) (bool, error) {
 	path, err := fragmentPath(host)
@@ -266,7 +244,7 @@ func (r *setupRun) machineSteps(ctx context.Context, p *setupPlan, host string) 
 		return false, err
 	}
 	shown := shownPath(path)
-	if s.have && s.token != nil && !s.soon && s.attached {
+	if s.have && s.token != nil && s.attached {
 		p.ok(fmt.Sprintf("cloudflare: the Access application of %s admits this machine, with its service token %s", host, s.creds.name))
 		return true, nil
 	}
@@ -285,8 +263,6 @@ func (r *setupRun) machineSteps(ctx context.Context, p *setupPlan, host string) 
 	switch {
 	case s.token == nil:
 		why = "Cloudflare has no token with the ID and client ID of " + shown + ", so it gets a new secret, or is made again"
-	case s.soon:
-		why = "it expires on " + s.token.ExpiresAt + ", so it is renewed"
 	default:
 		why = "its policy is attached"
 	}
@@ -306,18 +282,15 @@ func (r *setupRun) applyMachineToken(ctx context.Context, host, path, name strin
 	if err != nil {
 		return "", err
 	}
-	var token *cfToken
-	for i, t := range tokens {
-		if have && c.name == name && t.ID == c.tokenID && t.ClientID == c.clientID {
-			token = &tokens[i]
-		}
-	}
+	found := slices.ContainsFunc(tokens, func(t cfToken) bool {
+		return have && c.name == name && t.ID == c.tokenID && t.ClientID == c.clientID
+	})
 	var did []string
 	cloudflared, ok := r.cloudflaredNow()
 	if !ok {
 		cloudflared = "cloudflared" // the step that installs it writes the file again with its path
 	}
-	if token == nil {
+	if !found {
 		clientID, secret, tokenID, how, err := renewServiceToken(ctx, name)
 		if err != nil {
 			return "", err
@@ -330,21 +303,6 @@ func (r *setupRun) applyMachineToken(ctx context.Context, host, path, name strin
 			return "", err
 		}
 		did = append(did, how+" "+name)
-		if i := slices.IndexFunc(tokens, func(t cfToken) bool { return t.ID == tokenID }); i >= 0 {
-			token = &tokens[i] // a token that got a new secret keeps its end date
-		}
-	}
-	if token != nil {
-		soon, err := token.expiresSoon(time.Now())
-		if err != nil {
-			return "", err
-		}
-		if soon {
-			if _, err := runCF(ctx, "zero-trust", "access", "service-tokens", "refresh", token.ID); err != nil {
-				return "", err
-			}
-			did = append(did, "renewed")
-		}
 	}
 	policyID, _, err := ensureTokenPolicy(ctx, name, c.tokenID, true)
 	if err != nil {

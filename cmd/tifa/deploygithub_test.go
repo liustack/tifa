@@ -402,24 +402,10 @@ func (a *fakeAccess) answer2(args []string) (any, error) {
 		var out []map[string]any
 		for _, t := range a.tokens {
 			if strings.Contains(t["name"].(string), flag(args, "--name")) {
-				listed := map[string]any{"id": t["id"], "name": t["name"], "client_id": "client-id-" + t["id"].(string) + ".access"}
-				if e, ok := t["expires_at"]; ok {
-					listed["expires_at"] = e
-				}
-				out = append(out, listed)
+				out = append(out, map[string]any{"id": t["id"], "name": t["name"], "client_id": "client-id-" + t["id"].(string) + ".access"})
 			}
 		}
 		return page(out, args), nil
-	case strings.HasPrefix(cmd, "zero-trust access service-tokens refresh"):
-		for _, t := range a.tokens {
-			if t["id"] == args[4] {
-				t["expires_at"] = "2126-01-01T00:00:00Z"
-				return map[string]any{"id": t["id"], "name": t["name"], "expires_at": t["expires_at"]}, nil
-			}
-		}
-		return nil, errors.New("404 Not Found")
-	}
-	switch {
 	case strings.HasPrefix(cmd, "zero-trust access service-tokens delete"):
 		// The real cf asks "Continue?" before a delete and fails without a terminal, and Cloudflare
 		// refuses to delete a token a policy names.
