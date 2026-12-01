@@ -21,6 +21,7 @@ const myConfig = "Host box\r\n  HostName 192.0.2.1\r\n"
 
 func newLocalSSH(t *testing.T, dotenv string) *localSSH {
 	t.Helper()
+	homeOf(t) // ~/.tifa of this machine, where the file with the token goes
 	root := setupApp(t, sshCloudflareNoCI, map[string]string{".env": dotenv})
 	t.Setenv(deployHostEnv, "") // the host comes from .env
 	l := &localSSH{root: root}
@@ -56,9 +57,10 @@ func (l *localSSH) env(t *testing.T) string {
 	return string(data)
 }
 
-// The first setup of a server reaches it by the address of the developer, makes the ssh host name,
-// puts the block at the top of the ssh config, checks that ssh gets through the tunnel, and only
-// then moves TIFA_DEPLOY_HOST in .env to the ssh host. A second run has nothing to do.
+// The first setup of a server reaches it by the address of the developer, makes the ssh host name
+// and the token of this machine, puts the block that includes the file of the token at the top of
+// the ssh config, checks that ssh gets through the tunnel, and only then moves TIFA_DEPLOY_HOST in
+// .env to the ssh host. A second run has nothing to do.
 func TestSetupSSHLocalFirstRun(t *testing.T) {
 	l := newLocalSSH(t, "# the server\nTIFA_DEPLOY_HOST=vps\nOTHER=1\n")
 	l.writeConfig(t, myConfig)
@@ -68,11 +70,13 @@ func TestSetupSSHLocalFirstRun(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	host := l.cf.apps[0]["domain"].(string)
+	frag, _ := fragmentPath(host)
+	shownFrag := strings.ReplaceAll(frag, host, "deploy-a-ssh-<random>.example.com")
 	for _, want := range []string{
-		"add     this machine: a block for deploy-a-ssh-<random>.example.com in " + l.cfgPath,
-		"add     this machine: check that ssh reaches tifa@deploy-a-ssh-<random>.example.com through the tunnel (the first time, cloudflared opens the Cloudflare Access login in your browser and waits for you)",
+		"add     this machine: a block for deploy-a-ssh-<random>.example.com in " + l.cfgPath + " that includes " + shownFrag + ", so ssh goes through the tunnel",
+		"add     this machine: check that ssh reaches tifa@deploy-a-ssh-<random>.example.com through the tunnel\n",
 		"change  this machine: TIFA_DEPLOY_HOST in .env, vps -> deploy-a-ssh-<random>.example.com",
-		"Checking ssh to tifa@" + host + " through the tunnel. The first time, cloudflared opens the Cloudflare Access login in your browser and waits for you to finish it, for up to 4m0s.",
+		"Checking ssh to tifa@" + host + " through the tunnel, for up to 1s.",
 		"done    this machine: TIFA_DEPLOY_HOST in .env, vps -> " + host,
 	} {
 		if !strings.Contains(out, want) {
@@ -89,9 +93,14 @@ func TestSetupSSHLocalFirstRun(t *testing.T) {
 	if !strings.HasPrefix(cfg, "# tifa shop "+host+": through the Cloudflare tunnel") || !strings.HasSuffix(cfg, "# end tifa shop "+host+"\r\n"+myConfig) {
 		t.Errorf("ssh config:\n%q", cfg)
 	}
-	// The file the developer had ends its lines with CRLF, so the block does too.
-	if !strings.Contains(cfg, "Host "+host+"\r\n") || strings.Contains(strings.ReplaceAll(cfg, "\r\n", ""), "\n") || !strings.Contains(cfg, "ProxyCommand "+fakeCloudflared+" access ssh --hostname %h") {
+	// The file the developer had ends its lines with CRLF, so the block does too. The secret is in
+	// the included file only.
+	c, text := fragmentOf(t, host)
+	if !strings.Contains(cfg, "Include "+frag+"\r\n") || strings.Contains(strings.ReplaceAll(cfg, "\r\n", ""), "\n") || strings.Contains(cfg, c.secret) || strings.Contains(cfg, "ProxyCommand") {
 		t.Errorf("ssh config:\n%s", cfg)
+	}
+	if !strings.Contains(text, "ProxyCommand "+fakeCloudflared+" access ssh --hostname %h --service-token-id ") {
+		t.Errorf("file:\n%s", text)
 	}
 
 	// A second run, now that .env names the ssh host: nothing to do, and nothing is checked again.
@@ -145,8 +154,16 @@ func TestSetupSSHLocalCheckFailsBeforeAuth(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "needs you") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(out, "through the tunnel failed (exit status 255), see above. Run go tool tifa deploy setup again once it works") {
-		t.Errorf("message:\n%s", out)
+	// cloudflared says little more than "websocket: bad handshake", so setup says where to look.
+	for _, want := range []string{"through the tunnel failed (exit status 255), see above. Look at the service token " + machinePrefix(l.cf.apps[0]["domain"].(string)) + "dev-mac-",
+		"Service credentials", "systemctl status tifa-tunnel", "cloudflared --version", "Run go tool tifa deploy setup again once it works"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("message lacks %q:\n%s", want, out)
+		}
+	}
+	// It tried again before it gave up, and showed what the last try printed once.
+	if n := strings.Count(l.srv.calls(), "check tifa"); n < 2 || strings.Count(errOut, "Connection closed by UNKNOWN") != 1 {
+		t.Errorf("%d tries, stderr:\n%s", n, errOut)
 	}
 	if strings.Contains(out, "authorized_keys") || strings.Contains(out, "ssh key") {
 		t.Errorf("blames the key:\n%s", out)
@@ -194,9 +211,9 @@ func TestSetupSSHLocalHostFromEnvironment(t *testing.T) {
 	}
 }
 
-// A second person, with their own cf login, names the server by its ssh host name. Their machine
-// has no cloudflared block yet, so setup plans that first and reads the server after it: the ssh
-// config is there at every ssh call. Their email joins the first one in the same policy.
+// A second machine names the server by its ssh host name. It has no block and no token yet, so
+// setup plans them first and reads the server after it: the ssh config is there at every ssh
+// call. It gets a token of its own, next to the first machine's.
 func TestSetupSSHLocalSecondPerson(t *testing.T) {
 	l := newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
 	if out, err := runSetup(t, l.root, false, "", "--yes"); err != nil && !strings.Contains(err.Error(), "needs you") {
@@ -204,12 +221,12 @@ func TestSetupSSHLocalSecondPerson(t *testing.T) {
 	}
 	host := l.cf.apps[0]["domain"].(string)
 
-	// The other machine: no block, another login, and the ssh host name in .env.
+	// The other machine: no block, no file, and the ssh host name in .env.
 	if err := os.Remove(l.cfgPath); err != nil {
 		t.Fatal(err)
 	}
+	homeOf(t)
 	os.Remove(filepath.Join(l.srv.dir, "cfgseen"))
-	l.cf.email = "ana@example.com"
 	writeFile(t, filepath.Join(l.root, ".env"), "TIFA_DEPLOY_HOST="+host+"\n")
 	setFacts(t, l.srv, factsOf("shop", 9531, tunnelFacts))
 	out, err := runSetup(t, l.root, false, "", "--yes")
@@ -220,7 +237,7 @@ func TestSetupSSHLocalSecondPerson(t *testing.T) {
 	if first == out {
 		t.Fatalf("no first plan for the machine:\n%s", out)
 	}
-	for _, want := range []string{"add     this machine: a block for " + host, "change  cloudflare: the Access application of " + host + " admits ana@example.com, and keeps dev@example.com"} {
+	for _, want := range []string{"add     this machine: a block for " + host, "add     cloudflare: a service token for this machine, " + machinePrefix(host) + "dev-mac-<random>"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("the first plan lacks %q:\n%s", want, first)
 		}
@@ -231,17 +248,16 @@ func TestSetupSSHLocalSecondPerson(t *testing.T) {
 	if seen := l.srv.configSeen(); len(seen) == 0 || strings.Contains(strings.Join(seen, " "), "missing") {
 		t.Errorf("ssh ran before the block was there: %v", seen)
 	}
-	people := policyByNameIn(l.cf.fakeAccess, peopleName(host))
-	if got := emailsOf(people); len(got) != 2 || got[0] != "dev@example.com" || got[1] != "ana@example.com" {
-		t.Errorf("emails %v", got)
+	if len(l.cf.tokens) != 2 || len(machinePolicies(l.cf.fakeAccess, host)) != 2 {
+		t.Errorf("tokens %v", l.cf.tokens)
 	}
-	if !strings.Contains(l.config(t), "Host "+host) {
+	if !strings.Contains(l.config(t), "Include ") {
 		t.Errorf("no block:\n%s", l.config(t))
 	}
 }
 
 // cloudflared that is not there is installed with brew on macOS, as an item of the plan that --yes
-// applies too, and the block then names the program where brew put it.
+// applies too, and the file of the token then names the program where brew put it.
 func TestSetupSSHLocalInstallsCloudflared(t *testing.T) {
 	l := newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
 	m := newFakeMachine("darwin", "brew", "cf")
@@ -253,12 +269,12 @@ func TestSetupSSHLocalInstallsCloudflared(t *testing.T) {
 	if !strings.Contains(out, "add     this machine: install cloudflared with brew install cloudflared") || !strings.Contains(strings.Join(m.ran, "\n"), "brew install cloudflared") {
 		t.Errorf("ran %v\n%s", m.ran, out)
 	}
-	if !strings.Contains(l.config(t), "ProxyCommand /opt/homebrew/bin/cloudflared access ssh --hostname %h") {
-		t.Errorf("ssh config:\n%s", l.config(t))
+	if _, text := fragmentOf(t, l.cf.apps[0]["domain"].(string)); !strings.Contains(text, "ProxyCommand /opt/homebrew/bin/cloudflared access ssh --hostname %h") {
+		t.Errorf("file:\n%s", text)
 	}
 }
 
-// Windows gets winget, and a path with spaces is quoted in the block.
+// Windows gets winget, and a path with spaces is quoted in the file of the token.
 func TestSetupSSHLocalInstallsCloudflaredOnWindows(t *testing.T) {
 	l := newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
 	m := newFakeMachine("windows", "winget", "cf")
@@ -271,8 +287,8 @@ func TestSetupSSHLocalInstallsCloudflaredOnWindows(t *testing.T) {
 		t.Errorf("ran %v\n%s", m.ran, out)
 	}
 	want := `ProxyCommand "C:/Program Files (x86)/cloudflared/cloudflared.exe" access ssh --hostname %h`
-	if !strings.Contains(l.config(t), want) {
-		t.Errorf("want %s in\n%s", want, l.config(t))
+	if _, text := fragmentOf(t, l.cf.apps[0]["domain"].(string)); !strings.Contains(text, want) {
+		t.Errorf("want %s in\n%s", want, text)
 	}
 }
 
@@ -357,24 +373,12 @@ func (l *localSSH) sshRoutePublished() bool {
 }
 
 // The route and the record of the ssh host name are made only after the Access application and a
-// policy are: with no email to admit and no CI, or when the policy cannot be made, nothing is
-// published, and setup says why.
+// policy are: when the policy cannot be made, nothing is published.
 func TestSetupSSHAccessBeforeRoute(t *testing.T) {
-	// No email, no CI.
-	l := newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
-	l.cf.email = ""
-	out, err := runSetup(t, l.root, false, "", "--yes")
-	if err == nil || !strings.Contains(out, "Nothing admits anyone to the Access application yet") || l.sshRoutePublished() || len(l.cf.apps) != 0 {
-		t.Errorf("no email: %v, published %v\n%s", err, l.sshRoutePublished(), out)
-	}
-	if strings.Contains(out, "add     cloudflare: route deploy-a-ssh") {
-		t.Errorf("the plan has the route:\n%s", out)
-	}
-
 	// The policy cannot be made.
-	l = newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
+	l := newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
 	l.cf.failPolicyCreate = true
-	out, err = runSetup(t, l.root, false, "", "--yes")
+	out, err := runSetup(t, l.root, false, "", "--yes")
 	if err == nil || l.sshRoutePublished() || len(l.cf.apps) != 0 {
 		t.Errorf("a failed policy: %v, published %v\n%s", err, l.sshRoutePublished(), out)
 	}
@@ -382,7 +386,7 @@ func TestSetupSSHAccessBeforeRoute(t *testing.T) {
 	// In the plan, Access comes before the route.
 	l = newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
 	out, _ = runSetup(t, l.root, false, "")
-	if a, r := strings.Index(out, "the Access application of deploy-a-ssh"), strings.Index(out, "route deploy-a-ssh"); a < 0 || r < 0 || a > r {
+	if a, r := strings.Index(out, "which the Access application of deploy-a-ssh"), strings.Index(out, "route deploy-a-ssh"); a < 0 || r < 0 || a > r {
 		t.Errorf("Access at %d, route at %d:\n%s", a, r, out)
 	}
 }
@@ -479,7 +483,7 @@ func TestDeployRemoveKeepsTheBlockWithoutCF(t *testing.T) {
 	l.cf.loggedOut = true
 	setFacts(t, l.srv, removeFacts(""))
 	out, _, err := runRemove(t, l.root, false, "", "--yes")
-	if err == nil || !strings.Contains(l.config(t), "# end tifa shop") || !strings.Contains(out, "stays") {
+	if err == nil || !strings.Contains(l.config(t), "# end tifa shop") || !strings.Contains(out, " stay (optional)") {
 		t.Errorf("the block went with cf logged out: %v\n%s", err, out)
 	}
 	// With another way to the server, the block is only the developer's: it goes.
@@ -527,9 +531,9 @@ func TestSetupSSHSecondPersonWithoutCFLogin(t *testing.T) {
 	}
 	host := first.cf.apps[0]["domain"].(string)
 	os.Remove(first.cfgPath)
+	homeOf(t)
 	os.Remove(filepath.Join(first.srv.dir, "cfgseen"))
 	writeFile(t, filepath.Join(first.root, ".env"), "TIFA_DEPLOY_HOST="+host+"\n")
-	first.cf.email = "ana@example.com"
 	first.cf.loggedOut = true
 	setFacts(t, first.srv, factsOf("shop", 9531, tunnelFacts))
 
@@ -547,14 +551,14 @@ func TestSetupSSHSecondPersonWithoutCFLogin(t *testing.T) {
 	if err != nil && !strings.Contains(err.Error(), "needs you") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(strings.Join(m.ran, "\n"), "cf auth login") || !strings.Contains(first.config(t), "Host "+host) {
+	if !strings.Contains(strings.Join(m.ran, "\n"), "cf auth login") || !strings.Contains(first.config(t), "Include ") {
 		t.Errorf("ran %v\n%s", m.ran, out)
 	}
 	if seen := first.srv.configSeen(); len(seen) == 0 || strings.Contains(strings.Join(seen, " "), "missing") {
 		t.Errorf("ssh ran before the block was there: %v", seen)
 	}
-	if got := emailsOf(policyByNameIn(first.cf.fakeAccess, peopleName(host))); len(got) != 2 {
-		t.Errorf("emails %v", got)
+	if len(first.cf.tokens) != 2 {
+		t.Errorf("tokens %v", first.cf.tokens)
 	}
 }
 

@@ -5,10 +5,9 @@ package main
 // for anyone. The steps are items of the plan, applied with the answer to the plan:
 //
 //   - install cloudflared, when it is not on the PATH, with brew or winget. Setup never removes it.
-//   - write the block of the ssh config that makes ssh run cloudflared for the ssh host name.
-//   - check that ssh reaches tifa@<ssh host> through the tunnel. The first time cloudflared opens
-//     the Cloudflare Access login in the browser and waits for it, which is the one thing a person
-//     does by hand.
+//   - write the file of the ssh host name, which makes ssh run cloudflared with the service token
+//     of this machine (deploymachine.go), and the block of the ssh config that includes it.
+//   - check that ssh reaches tifa@<ssh host> through the tunnel. Nobody has to do anything for it.
 //   - once that works, point TIFA_DEPLOY_HOST at the ssh host, so deploys from this machine go
 //     through the tunnel. It changes the .env of the app when the host came from there. When it
 //     came from the environment or a flag, setup says what to set and leaves it.
@@ -31,9 +30,13 @@ import (
 // cloudflaredPage is where Cloudflare lists the installers of cloudflared for every system.
 const cloudflaredPage = "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
 
-// tunnelCheckTimeout is how long the check of the tunnel waits for the Access login in the
-// browser. Tests set it.
-var tunnelCheckTimeout = 4 * time.Minute
+// tunnelCheckTimeout is how long the check of the tunnel tries, and tunnelCheckWait how long it
+// waits between tries. A route, a DNS record and an Access application that setup just made can
+// take some seconds to reach every place of Cloudflare. Tests set them.
+var (
+	tunnelCheckTimeout = time.Minute
+	tunnelCheckWait    = 5 * time.Second
+)
 
 // cloudflaredManager is the command that installs cloudflared with a package manager of this
 // machine: brew on macOS, winget on Windows. It is nil elsewhere, Linux included, where the way
@@ -116,25 +119,29 @@ func (r *setupRun) localSSHSteps(p *setupPlan, host string, switching bool) {
 		p.cannot("this machine: the ssh config for the tunnel", err.Error())
 		return
 	}
-	text := fmt.Sprintf("this machine: a block for %s in %s, so ssh goes through the tunnel (the other lines of the file stay)", host, cfgPath)
+	frag, err := fragmentPath(host)
+	if err != nil {
+		p.cannot("this machine: the ssh config for the tunnel", err.Error())
+		return
+	}
+	text := fmt.Sprintf("this machine: a block for %s in %s that includes %s, so ssh goes through the tunnel (the other lines of the file stay)", host, cfgPath, shownPath(frag))
 	op := opAdd
+	same, present, err := sshBlockState(cfgPath, t.app, host, frag)
+	if err != nil {
+		p.cannot("this machine: the ssh config for the tunnel", err.Error())
+		return
+	}
+	c, fragText, haveToken, err := readFragment(frag)
+	if err != nil {
+		p.cannot("this machine: the ssh config for the tunnel", err.Error())
+		return
+	}
 	switch {
-	case have:
-		same, present, err := sshBlockState(cfgPath, t.app, host, path)
-		switch {
-		case err != nil:
-			p.cannot("this machine: the ssh config for the tunnel", err.Error())
-			return
-		case same:
-			p.ok(text)
-			op = opOK
-		case present:
-			op = opChange
-		}
-	default:
-		if _, present, err := sshBlockState(cfgPath, t.app, host, ""); err == nil && present {
-			op = opChange
-		}
+	case same && have && haveToken && fragText == sshFragment(host, c, path, toolOS):
+		p.ok(text)
+		op = opOK
+	case present || haveToken:
+		op = opChange
 	}
 	if op != opOK {
 		p.steps = append(p.steps, planStep{op: op, text: text, soft: true, do: func(context.Context) (string, error) {
@@ -142,7 +149,19 @@ func (r *setupRun) localSSHSteps(p *setupPlan, host string, switching bool) {
 			if !ok {
 				return "", skipped{"cloudflared is not installed"}
 			}
-			return "", writeSSHBlock(cfgPath, t.app, host, path)
+			c, fragText, haveToken, err := readFragment(frag)
+			if err != nil {
+				return "", err
+			}
+			if !haveToken {
+				return "", skipped{"this machine has no service token yet, see the step of Cloudflare above"}
+			}
+			if want := sshFragment(host, c, path, toolOS); want != fragText {
+				if err := writeFragment(frag, want); err != nil {
+					return "", err
+				}
+			}
+			return "", writeSSHBlock(cfgPath, t.app, host, frag)
 		}})
 	}
 	if !switching {
@@ -163,7 +182,7 @@ func (r *setupRun) hostSwitchSteps(p *setupPlan, host string) {
 	// The check runs whatever the source of TIFA_DEPLOY_HOST is: it says whether the tunnel works.
 	checked := false
 	p.steps = append(p.steps, planStep{op: opAdd, soft: true,
-		text: fmt.Sprintf("this machine: check that ssh reaches %s@%s through the tunnel (the first time, cloudflared opens the Cloudflare Access login in your browser and waits for you)", deployUser, host),
+		text: fmt.Sprintf("this machine: check that ssh reaches %s@%s through the tunnel", deployUser, host),
 		do: func(ctx context.Context) (string, error) {
 			if err := r.checkTunnel(ctx, host); err != nil {
 				return "", err
@@ -191,29 +210,56 @@ func (r *setupRun) hostSwitchSteps(p *setupPlan, host string) {
 }
 
 // checkTunnel runs ssh to the ssh host through the block of the ssh config, as setup will use it
-// from now on. It has no terminal to ask on (BatchMode), and the login of Cloudflare Access opens
-// in the browser: cloudflared prints its address on stderr too, which goes to the developer, so a
-// person who reads it for a coding agent can open it.
+// from now on, with no terminal to ask on (BatchMode). A failure before ssh got to the server is
+// tried again until tunnelCheckTimeout, since what setup just made in Cloudflare may not be
+// everywhere yet. What ssh and cloudflared printed in the last try goes to the developer.
 func (r *setupRun) checkTunnel(ctx context.Context, host string) error {
-	fmt.Fprintf(r.stdout, "          Checking ssh to %s@%s through the tunnel. The first time, cloudflared opens the Cloudflare Access login in your browser and waits for you to finish it, for up to %s.\n",
-		deployUser, host, tunnelCheckTimeout)
-	ctx, cancel := context.WithTimeout(ctx, tunnelCheckTimeout)
-	defer cancel()
-	var seen strings.Builder
-	c := exec.CommandContext(ctx, sshProgram, "-l", deployUser, "-o", "BatchMode=yes", "--", host, "true")
-	c.Stdout, c.Stderr = io.Discard, io.MultiWriter(r.errOut, &seen)
-	c.WaitDelay = sshWaitDelay
-	err := c.Run()
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return fmt.Errorf("no answer from %s in %s: finish the Cloudflare Access login in your browser, then run go tool tifa deploy setup again", host, tunnelCheckTimeout)
-	case strings.Contains(seen.String(), "Permission denied"):
-		// ssh got to authentication, so the tunnel works and sshd refused the key.
-		return fmt.Errorf("ssh %s@%s through the tunnel was refused (%v), see above. The Access login does not put your ssh key on the server: it must be in /srv/tifa/.ssh/authorized_keys. Run go tool tifa deploy setup again once it works", deployUser, host, err)
+	fmt.Fprintf(r.stdout, "          Checking ssh to %s@%s through the tunnel, for up to %s.\n", deployUser, host, tunnelCheckTimeout)
+	deadline := time.Now().Add(tunnelCheckTimeout)
+	for {
+		var seen strings.Builder
+		try, cancel := context.WithDeadline(ctx, deadline)
+		c := exec.CommandContext(try, sshProgram, "-l", deployUser, "-o", "BatchMode=yes", "--", host, "true")
+		c.Stdout, c.Stderr = io.Discard, &seen
+		c.WaitDelay = sshWaitDelay
+		err := c.Run()
+		timedOut := errors.Is(try.Err(), context.DeadlineExceeded)
+		cancel()
+		said := seen.String()
+		switch {
+		case err == nil:
+			return nil
+		case strings.Contains(said, "Permission denied"):
+			// ssh got to authentication, so the tunnel and the token work and sshd refused the key.
+			io.WriteString(r.errOut, said)
+			return fmt.Errorf("ssh %s@%s through the tunnel was refused (%v), see above. The service token gets ssh through Cloudflare, and sshd still checks your ssh key: it must be in /srv/tifa/.ssh/authorized_keys. Run go tool tifa deploy setup again once it works", deployUser, host, err)
+		case !timedOut && ctx.Err() == nil && time.Now().Add(tunnelCheckWait).Before(deadline):
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(tunnelCheckWait):
+			}
+			continue
+		}
+		io.WriteString(r.errOut, said)
+		return r.tunnelFailed(host, err, timedOut)
 	}
-	return fmt.Errorf("ssh %s@%s through the tunnel failed (%v), see above. Run go tool tifa deploy setup again once it works", deployUser, host, err)
+}
+
+// tunnelFailed says what to look at when ssh did not get through the tunnel: cloudflared then
+// prints little more than "websocket: bad handshake", which names none of it.
+func (r *setupRun) tunnelFailed(host string, err error, timedOut bool) error {
+	what := fmt.Sprintf("failed (%v), see above", err)
+	if timedOut {
+		what = "had no answer in " + tunnelCheckTimeout.String()
+	}
+	token := "the service token of this machine"
+	frag, _ := fragmentPath(host)
+	if c, _, ok, _ := readFragment(frag); ok {
+		token = "the service token " + c.name
+	}
+	return fmt.Errorf("ssh %s@%s through the tunnel %s. Look at %s in Cloudflare Zero Trust, Access, Service credentials: it must be there, not expired, with its policy on the Access application %s. Look at the tunnel on the server: systemctl status tifa-tunnel. And look at cloudflared --version on this machine: a cloudflared release once stopped sending service tokens, and CI uses %s. Deleting %s makes setup start the token of this machine over. Run go tool tifa deploy setup again once it works",
+		deployUser, host, what, token, host, cloudflaredVersion, shownPath(frag))
 }
 
 // setEnvHost sets TIFA_DEPLOY_HOST in the .env at path, keeping everything else of the file.
@@ -303,8 +349,8 @@ func looksLikeSSHHost(host, domain string) bool {
 	return domain != "" && (isSSHHost(host, domain, domain) || isSSHHost(host, domain, ""))
 }
 
-// tunnelReady says the machine has what a connection to host through the tunnel needs: cloudflared
-// and the block of the ssh config.
+// tunnelReady says the machine has what a connection to the ssh host through the tunnel needs:
+// cloudflared, the block of the ssh config, and the file it includes with a service token.
 func (r *setupRun) tunnelReady() bool {
 	if _, ok := r.cloudflaredNow(); !ok {
 		return false
@@ -314,7 +360,15 @@ func (r *setupRun) tunnelReady() bool {
 		return false
 	}
 	hosts, err := sshBlocksFor(path, r.t.app, r.t.domain)
-	return err == nil && len(hosts) > 0
+	if err != nil || len(hosts) == 0 {
+		return false
+	}
+	frag, err := fragmentPath(r.t.dest.name)
+	if err != nil {
+		return false
+	}
+	_, _, ok, err := readFragment(frag)
+	return err == nil && ok
 }
 
 // machineFirst plans, ahead of everything else, what this machine needs to reach a server that
@@ -332,7 +386,7 @@ func (r *setupRun) machineFirst(ctx context.Context, p *setupPlan) (stop bool, e
 			return false, nil
 		}
 		p.cannot("this machine: a way to reach "+t.dest.name+" through the tunnel",
-			cfNeed()+". Setup then adds your email to the Access policy, installs cloudflared, writes the block of your ssh config, and reads the server")
+			cfNeed()+". Setup then makes a service token for this machine, installs cloudflared, writes the block of your ssh config, and reads the server")
 		return true, nil
 	}
 	zone, err := findZone(ctx, t.domain)
@@ -344,7 +398,10 @@ func (r *setupRun) machineFirst(ctx context.Context, p *setupPlan) (stop bool, e
 		return false, nil
 	}
 	r.sshName = found.host
-	if _, err := r.peopleSteps(ctx, p, found.host); err != nil {
+	if !r.machineGetsToken(found.host) {
+		return false, nil
+	}
+	if _, err := r.machineSteps(ctx, p, found.host); err != nil {
 		return false, err
 	}
 	r.localSSHSteps(p, found.host, false)

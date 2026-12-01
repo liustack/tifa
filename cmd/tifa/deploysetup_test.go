@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -298,9 +297,14 @@ func setupApp(t *testing.T, tifaYAML string, files map[string]string) string {
 	// cloudflared is there, and the home of the developer is a temporary folder: the real ssh
 	// config is never read or written.
 	oldHave, oldLook, oldRun, oldOut, oldHome := haveCF, lookProgram, runAttached, programOutput, sshHome
+	oldName, oldTimeout, oldWait := machineHostname, tunnelCheckTimeout, tunnelCheckWait
 	t.Cleanup(func() {
 		haveCF, lookProgram, runAttached, programOutput, sshHome = oldHave, oldLook, oldRun, oldOut, oldHome
+		machineHostname, tunnelCheckTimeout, tunnelCheckWait = oldName, oldTimeout, oldWait
 	})
+	// The machine is Dev-Mac, and a check of the tunnel that fails tries for a second.
+	machineHostname = func() (string, error) { return "Dev-Mac.local", nil }
+	tunnelCheckTimeout, tunnelCheckWait = time.Second, 300*time.Millisecond
 	haveCF = func() bool { return false }
 	lookProgram = func(name string) (string, error) {
 		if name == "cloudflared" {
@@ -1078,8 +1082,8 @@ func TestSetupCloudflareSSH(t *testing.T) {
 	if len(cf.apps) != 1 || cf.apps[0]["domain"] != host {
 		t.Errorf("apps %v", cf.apps)
 	}
-	// The Access application admits the token first and the person of the cf login after it.
-	if got := policyIDs(cf.apps[0]); len(got) != 2 || got[1] != policyNamed(t, cf.fakeAccess, peopleName(host)) {
+	// The Access application admits the token of the repository and the token of this machine.
+	if got := policyIDs(cf.apps[0]); len(got) != 2 || len(machinePolicies(cf.fakeAccess, host)) != 1 || !slices.Contains(got, policyNamed(t, cf.fakeAccess, accessName("acme/shop"))) {
 		t.Errorf("policies of the application: %v", cf.apps[0]["policies"])
 	}
 	text, _ := os.ReadFile(filepath.Join(root, githubWorkflowPath))
@@ -1480,13 +1484,34 @@ func policyNamed(t *testing.T, cf *fakeAccess, name string) string {
 	return ""
 }
 
-// emailsOf lists the emails of a policy.
-func emailsOf(p map[string]any) []string {
-	var include []map[string]any
-	for _, in := range p["include"].([]any) {
-		include = append(include, in.(map[string]any))
+// machinePolicies lists the policies of the machines of host, in the order they were made.
+func machinePolicies(cf *fakeAccess, host string) []map[string]any {
+	var out []map[string]any
+	for _, p := range cf.policies {
+		if strings.HasPrefix(p["name"].(string), machinePrefix(host)) {
+			out = append(out, p)
+		}
 	}
-	return includeEmails(include)
+	return out
+}
+
+// tokenOfPolicy is the ID of the service token a policy lets in.
+func tokenOfPolicy(p map[string]any) string {
+	return p["include"].([]any)[0].(map[string]any)["service_token"].(map[string]any)["token_id"].(string)
+}
+
+// fragmentOf reads the file of this machine for host, which must hold a token.
+func fragmentOf(t *testing.T, host string) (machineCreds, string) {
+	t.Helper()
+	path, err := fragmentPath(host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, text, ok, err := readFragment(path)
+	if err != nil || !ok {
+		t.Fatalf("no token in %s: %v\n%s", path, err, text)
+	}
+	return c, text
 }
 
 func policyByNameIn(cf *fakeAccess, name string) map[string]any {
@@ -1501,10 +1526,11 @@ func policyByNameIn(cf *fakeAccess, name string) map[string]any {
 const sshCloudflareNoCI = "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n  connect: cloudflare\n"
 
 // deploy.connect cloudflare needs no CI: the ssh host name, its route and record and its Access
-// application are made for the machines of the people, and the application admits the email of
-// the cf login. A second run changes nothing, a second person's email joins the first in the same
-// policy, and the plan says so.
+// application are made for the machines that deploy, and the application admits a service token
+// of this machine, whose secret goes into a file of mode 0600 under ~/.tifa and nowhere else. A
+// second run changes nothing, and another machine gets a token of its own next to the first.
 func TestSetupCloudflareSSHWithoutCI(t *testing.T) {
+	homeOf(t)
 	root := setupApp(t, sshCloudflareNoCI, nil)
 	srv := newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
 	cf := cfSetup(t, "example.com")
@@ -1513,65 +1539,88 @@ func TestSetupCloudflareSSHWithoutCI(t *testing.T) {
 	if err != nil || !strings.Contains(out, "(optional)") {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	if len(cf.apps) != 1 || !sshHostName.MatchString(cf.apps[0]["domain"].(string)) {
+		t.Fatalf("apps %v", cf.apps)
+	}
+	host := cf.apps[0]["domain"].(string)
+	frag, _ := fragmentPath(host)
 	for _, want := range []string{
+		"add     cloudflare: a service token for this machine, tifa-machine-deploy-a-ssh-<random>.example.com-dev-mac-<random>, which the Access application of deploy-a-ssh-<random>.example.com admits. Its secret goes into " + strings.ReplaceAll(frag, host, "deploy-a-ssh-<random>.example.com") + " and nowhere else",
 		"add     cloudflare: route deploy-a-ssh-<random>.example.com -> ssh://localhost:22",
 		"add     cloudflare: DNS deploy-a-ssh-<random>.example.com CNAME the tunnel, proxied",
-		"add     cloudflare: the Access application of deploy-a-ssh-<random>.example.com admits dev@example.com",
+		"done    cloudflare: a service token for this machine, tifa-machine-" + host + "-dev-mac-",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
 	}
-	if len(cf.apps) != 1 || !sshHostName.MatchString(cf.apps[0]["domain"].(string)) {
-		t.Fatalf("apps %v", cf.apps)
+	if a, r := strings.Index(out, "add     cloudflare: a service token"), strings.Index(out, "add     cloudflare: route deploy-a-ssh"); a < 0 || a > r {
+		t.Errorf("the token comes after the route:\n%s", out)
 	}
-	host := cf.apps[0]["domain"].(string)
-	if len(cf.tokens) != 0 || len(cf.secrets) != 0 {
-		t.Errorf("a service token was made without CI: %v", cf.tokens)
+	c, text := fragmentOf(t, host)
+	if len(cf.tokens) != 1 || cf.tokens[0]["id"] != c.tokenID || cf.tokens[0]["name"] != c.name || !strings.HasPrefix(c.name, machinePrefix(host)+"dev-mac-") {
+		t.Fatalf("tokens %v, file %+v", cf.tokens, c)
 	}
-	people := policyByNameIn(cf.fakeAccess, peopleName(host))
-	if people == nil || people["decision"] != "allow" || !reflect.DeepEqual(emailsOf(people), []string{"dev@example.com"}) {
-		t.Fatalf("people policy %v", people)
+	if len(cf.secrets) != 1 || c.secret != cf.secrets[0] || strings.Contains(out, c.secret) {
+		t.Errorf("the secret is not in the file, or is in the output:\n%s", out)
 	}
-	if got := policyIDs(cf.apps[0]); len(got) != 1 || got[0] != people["id"] {
+	if !strings.Contains(text, "ProxyCommand "+fakeCloudflared+" access ssh --hostname %h --service-token-id "+c.clientID+" --service-token-secret "+c.secret) {
+		t.Errorf("file:\n%s", text)
+	}
+	if runtime.GOOS != "windows" {
+		if info, err := os.Stat(frag); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("mode of %s: %v %v", frag, info, err)
+		}
+	}
+	cfg, _ := sshConfigPath()
+	if data, _ := os.ReadFile(cfg); strings.Contains(string(data), c.secret) || !strings.Contains(string(data), "Include "+filepath.ToSlash(frag)) {
+		t.Errorf("ssh config:\n%s", data)
+	}
+	pols := machinePolicies(cf.fakeAccess, host)
+	if len(pols) != 1 || pols[0]["name"] != c.name || pols[0]["decision"] != "non_identity" || tokenOfPolicy(pols[0]) != c.tokenID {
+		t.Fatalf("machine policies %v", pols)
+	}
+	if got := policyIDs(cf.apps[0]); len(got) != 1 || got[0] != pols[0]["id"] {
 		t.Errorf("the application has %v", cf.apps[0]["policies"])
 	}
-	ingress, _ := json.Marshal(cf.configs["tunnel-1"]["ingress"])
-	if !strings.Contains(string(ingress), host) {
-		t.Errorf("ingress %s", ingress)
-	}
 
-	// A second run with the same login changes nothing in Cloudflare.
+	// A second run changes nothing in Cloudflare or in the file, and says the token is right.
 	cf.calls = nil
-	out, err = runSetup(t, root, false, "", "--yes")
+	out, err = runSetup(t, root, false, "", "--yes", "--all")
 	if err != nil && !strings.Contains(err.Error(), "needs you") {
 		t.Fatal(err)
 	}
 	if plain := withoutTunnelCheck(out); len(cf.writes()) != 0 || strings.Contains(plain, "  add     ") || strings.Contains(plain, "  change  ") {
 		t.Errorf("a second run wrote %v:\n%s", cf.writes(), out)
 	}
-
-	// Another person with another login is added to the same policy, and the first stays.
-	cf.email = "ana@example.com"
-	out, _ = runSetup(t, root, false, "", "--yes", "--all")
-	_ = out
-	cf.calls = nil
-	cf.email = "bo@example.com"
-	out, _ = runSetup(t, root, false, "", "--yes")
-	want := "change  cloudflare: the Access application of " + host + " admits bo@example.com, and keeps dev@example.com, ana@example.com"
-	if !strings.Contains(out, want) {
+	if want := "ok      cloudflare: the Access application of " + host + " admits this machine, with its service token " + c.name; !strings.Contains(out, want) {
 		t.Errorf("lacks %q:\n%s", want, out)
 	}
-	people = policyByNameIn(cf.fakeAccess, peopleName(host))
-	if got := emailsOf(people); !reflect.DeepEqual(got, []string{"dev@example.com", "ana@example.com", "bo@example.com"}) {
-		t.Errorf("emails %v", got)
+	if _, again := fragmentOf(t, host); again != text {
+		t.Error("the file changed")
 	}
-	if len(cf.policies) != 1 || len(cf.apps) != 1 {
-		t.Errorf("policies %d, apps %d", len(cf.policies), len(cf.apps))
+
+	// Another machine, with a home of its own: a token and a policy of its own, and the first
+	// machine's stay as they were.
+	homeOf(t)
+	machineHostname = func() (string, error) { return "build-box", nil }
+	out, _ = runSetup(t, root, false, "", "--yes")
+	other, _ := fragmentOf(t, host)
+	if other.name == c.name || !strings.HasPrefix(other.name, machinePrefix(host)+"build-box-") || len(cf.tokens) != 2 {
+		t.Errorf("second machine %+v, tokens %v\n%s", other, cf.tokens, out)
+	}
+	if got := policyIDs(cf.apps[0]); len(got) != 2 || len(machinePolicies(cf.fakeAccess, host)) != 2 {
+		t.Errorf("the application has %v", cf.apps[0]["policies"])
+	}
+	for _, w := range cf.writes() {
+		if strings.Contains(w, "rotate") || strings.Contains(w, c.tokenID) {
+			t.Errorf("the first machine's token was touched: %s", w)
+		}
 	}
 	_ = srv
 
-	// Back to direct: the Access application, its policy, its route and its record go.
+	// Back to direct: the Access application, the policies and tokens of both machines, the route
+	// and the record go, and the file of this machine with the block.
 	writeFile(t, filepath.Join(root, "tifa.yaml"), "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n")
 	newSetupServer(t, "hostname 203.0.113.7\n", factsOf("shop", 9531, tunnelFacts))
 	out, err = runSetup(t, root, false, "", "--yes")
@@ -1581,65 +1630,109 @@ func TestSetupCloudflareSSHWithoutCI(t *testing.T) {
 	if !strings.Contains(out, "remove  cloudflare: the Access application of the ssh host name of deploy-a.example.com") {
 		t.Errorf("no removal in:\n%s", out)
 	}
-	ingress, _ = json.Marshal(cf.configs["tunnel-1"]["ingress"])
-	if len(cf.apps) != 0 || len(cf.policies) != 0 || strings.Contains(string(ingress), "-ssh-") {
-		t.Errorf("left: apps %v policies %v ingress %s", cf.apps, cf.policies, ingress)
+	ingress, _ := json.Marshal(cf.configs["tunnel-1"]["ingress"])
+	if len(cf.apps) != 0 || len(cf.policies) != 0 || len(cf.tokens) != 0 || strings.Contains(string(ingress), "-ssh-") {
+		t.Errorf("left: apps %v policies %v tokens %v ingress %s", cf.apps, cf.policies, cf.tokens, ingress)
+	}
+	if frag, _ := fragmentPath(host); exists(frag) {
+		t.Errorf("%s is still there:\n%s", frag, out)
 	}
 }
 
-// An app set up by v0.2.1 with CI has the application, the token and its policy. Running setup
-// again adds the people policy and nothing else: no new token, and the application stays.
-func TestSetupCloudflareSSHKeepsAV021App(t *testing.T) {
-	root := setupApp(t, "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n  connect: cloudflare\n  auto: {}\n", nil)
+// The token of this machine is put right by the next run, and only what is wrong changes: a token
+// deleted in Cloudflare is made again, a file with another client ID gets a new secret, a token
+// that expires within 30 days is renewed and keeps its secret, a policy taken off the application
+// goes back. --plan changes nothing and makes no token.
+func TestSetupMachineTokenRepaired(t *testing.T) {
+	homeOf(t)
+	root := setupApp(t, sshCloudflareNoCI, nil)
 	srv := newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
 	cf := cfSetup(t, "example.com")
 	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
-	gh := newFakeGH()
-	gh.install(t)
-	if _, err := runSetup(t, root, false, "", "--yes"); err != nil && !strings.Contains(err.Error(), "needs you") {
-		t.Fatal(err)
+
+	// --plan before anything: no token, no file.
+	out, err := runSetup(t, root, false, "", "--plan")
+	if err == nil || len(cf.tokens) != 0 || len(cf.policies) != 0 || !strings.Contains(out, "add     cloudflare: a service token for this machine") {
+		t.Fatalf("--plan: %v, tokens %v\n%s", err, cf.tokens, out)
 	}
-	host := gh.secrets[secretHost]
-	// Take away what v0.2.1 did not make: the people policy and its link.
-	for i, p := range cf.policies {
-		if p["name"] == peopleName(host) {
-			cf.policies = append(cf.policies[:i], cf.policies[i+1:]...)
-			break
+	if out, err := runSetup(t, root, false, "", "--yes"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	host := cf.apps[0]["domain"].(string)
+	frag, _ := fragmentPath(host)
+	c, _ := fragmentOf(t, host)
+	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts))
+	rerun := func(name string) string {
+		t.Helper()
+		cf.calls = nil
+		out, err := runSetup(t, root, false, "", "--yes")
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, out)
 		}
+		return out
 	}
-	cf.apps[0]["policies"] = cf.apps[0]["policies"].([]any)[:1]
-	secret := gh.secrets[secretCFSecret]
-	appID := cf.apps[0]["id"]
-	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts+"ghkey acme/shop\n"))
-	cf.calls = nil
-	out, _ := runSetup(t, root, false, "", "--yes")
-	if !strings.Contains(out, "add     cloudflare: the Access application of "+host+" admits dev@example.com") {
-		t.Errorf("no people line:\n%s", out)
+
+	// Expires in a week: renewed, same secret.
+	cf.tokens[0]["expires_at"] = time.Now().Add(7 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	out = rerun("expiring")
+	if !strings.Contains(out, "change  cloudflare: the Access application of "+host+" admits this machine, with its service token "+c.name+": it expires on") ||
+		!slices.Contains(cf.writes(), "zero-trust access service-tokens refresh "+c.tokenID) || slices.ContainsFunc(cf.writes(), func(w string) bool { return strings.Contains(w, "rotate") }) {
+		t.Errorf("expiring: %v\n%s", cf.writes(), out)
 	}
-	if gh.secrets[secretCFSecret] != secret || cf.apps[0]["id"] != appID || len(cf.apps) != 1 || len(cf.tokens) != 1 {
-		t.Errorf("the token or the application was replaced: %v %v", cf.tokens, cf.apps)
+	if now, _ := fragmentOf(t, host); now != c {
+		t.Errorf("the secret changed on a renewal: %+v", now)
 	}
-	for _, w := range cf.writes() {
-		if strings.Contains(w, "service-tokens") || strings.Contains(w, "applications delete") || strings.Contains(w, "applications create") || strings.Contains(w, "rotate") {
-			t.Errorf("wrote %s", w)
-		}
+	// Far ahead is right.
+	cf.tokens[0]["expires_at"] = time.Now().Add(400 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	if out = rerun("far ahead"); len(cf.writes()) != 0 {
+		t.Errorf("far ahead: %v\n%s", cf.writes(), out)
 	}
-	if got := policyIDs(cf.apps[0]); len(got) != 2 {
-		t.Errorf("policies %v", cf.apps[0]["policies"])
+
+	// The file has another client ID: the token keeps its ID and gets a new secret.
+	_, text, _, _ := readFragment(frag)
+	writeFile(t, frag, strings.Replace(text, c.clientID, "someone-else.access", 1))
+	out = rerun("client ID")
+	now, _ := fragmentOf(t, host)
+	if !slices.Contains(cf.writes(), "zero-trust access service-tokens rotate "+c.tokenID) || now.tokenID != c.tokenID || now.secret == c.secret || now.clientID != c.clientID {
+		t.Errorf("client ID: %v %+v\n%s", cf.writes(), now, out)
+	}
+	c = now
+
+	// The policy was taken off the application: it goes back, without a new secret.
+	cf.apps[0]["policies"] = []any{}
+	out = rerun("detached")
+	if got := policyIDs(cf.apps[0]); len(got) != 1 || strings.Contains(strings.Join(cf.writes(), "\n"), "service-tokens") || !strings.Contains(out, "its policy is attached") {
+		t.Errorf("detached: %v %v\n%s", got, cf.writes(), out)
+	}
+
+	// The token was deleted in Cloudflare: made again with the same name, and the policy names it.
+	cf.tokens = nil
+	out = rerun("deleted")
+	now, _ = fragmentOf(t, host)
+	pols := machinePolicies(cf.fakeAccess, host)
+	if len(cf.tokens) != 1 || now.name != c.name || now.tokenID == c.tokenID || len(pols) != 1 || tokenOfPolicy(pols[0]) != now.tokenID {
+		t.Errorf("deleted: tokens %v, file %+v, policies %v\n%s", cf.tokens, now, pols, out)
+	}
+
+	// The file is gone: a new token with a new name. The old one stays, as setup cannot know it.
+	os.Remove(frag)
+	out = rerun("no file")
+	if now, _ := fragmentOf(t, host); now.name == c.name || len(cf.tokens) != 2 {
+		t.Errorf("no file: %+v %v\n%s", now, cf.tokens, out)
 	}
 }
 
-// cf logged in with an API token has no email: without CI that is something for the person to do,
-// with CI it is only a note, since CI has its token.
-func TestSetupCloudflareSSHNoEmail(t *testing.T) {
+// A cf logged in with an API token gives no email, which the token of the machine does not need.
+func TestSetupCloudflareSSHWithAnAPIToken(t *testing.T) {
+	homeOf(t)
 	root := setupApp(t, sshCloudflareNoCI, nil)
 	newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
 	cf := cfSetup(t, "example.com")
 	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
 	cf.email = ""
 	out, err := runSetup(t, root, false, "", "--yes")
-	if err == nil || !strings.Contains(out, "does not tell your email") || len(cf.policies) != 0 {
-		t.Errorf("%v\n%s", err, out)
+	if err != nil || len(cf.tokens) != 1 || len(cf.apps) != 1 {
+		t.Errorf("%v, tokens %v\n%s", err, cf.tokens, out)
 	}
 }
 

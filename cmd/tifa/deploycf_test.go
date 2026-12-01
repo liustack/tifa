@@ -176,7 +176,7 @@ func (f *fakeCF) answer(args []string) (any, error) {
 func (f *fakeCF) writes() []string {
 	var out []string
 	for _, c := range f.calls {
-		for _, w := range []string{"create", "update", "delete"} {
+		for _, w := range []string{"create", "update", "delete", "rotate", "refresh"} {
 			if strings.Contains(c, " "+w+" ") || strings.HasSuffix(c, " "+w) {
 				w, _, _ := strings.Cut(c, " --body")
 				out = append(out, w)

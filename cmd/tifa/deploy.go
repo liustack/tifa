@@ -412,8 +412,7 @@ const sshConnectTimeout = "15"
 // sshOptions are the options of ssh for host. Without a terminal ssh cannot ask anything, so
 // BatchMode makes it fail at once instead. A host that ssh reaches directly, with no ConnectTimeout
 // in the ssh configuration, gets sshConnectTimeout. A ProxyCommand or ProxyJump gets none, because
-// it may wait for the developer, as the login of Cloudflare Access does in the browser, and the
-// timeout of ssh counts that wait.
+// it may wait for something of its own, such as a login, and the timeout of ssh counts that wait.
 func sshOptions(ctx context.Context, host string) []string {
 	var opts []string
 	if !stdinIsTerminal(os.Stdin) {

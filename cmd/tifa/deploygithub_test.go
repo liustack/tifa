@@ -396,15 +396,28 @@ func page(list []map[string]any, args []string) []map[string]any {
 
 func (a *fakeAccess) answer2(args []string) (any, error) {
 	cmd := strings.Join(args[:min(5, len(args))], " ")
-	switch cmd {
-	case "zero-trust access service-tokens list --name":
+	switch {
+	case strings.HasPrefix(cmd, "zero-trust access service-tokens list"):
+		// The list has no secret. --name, when given, matches part of the name.
 		var out []map[string]any
 		for _, t := range a.tokens {
 			if strings.Contains(t["name"].(string), flag(args, "--name")) {
-				out = append(out, map[string]any{"id": t["id"], "name": t["name"]})
+				listed := map[string]any{"id": t["id"], "name": t["name"], "client_id": "client-id-" + t["id"].(string) + ".access"}
+				if e, ok := t["expires_at"]; ok {
+					listed["expires_at"] = e
+				}
+				out = append(out, listed)
 			}
 		}
 		return page(out, args), nil
+	case strings.HasPrefix(cmd, "zero-trust access service-tokens refresh"):
+		for _, t := range a.tokens {
+			if t["id"] == args[4] {
+				t["expires_at"] = "2126-01-01T00:00:00Z"
+				return map[string]any{"id": t["id"], "name": t["name"], "expires_at": t["expires_at"]}, nil
+			}
+		}
+		return nil, errors.New("404 Not Found")
 	}
 	switch {
 	case strings.HasPrefix(cmd, "zero-trust access service-tokens delete"):
