@@ -1722,34 +1722,21 @@ func TestSetupMachineTokenRepaired(t *testing.T) {
 	}
 }
 
-// This machine through the tunnel, CI direct: this machine gets its token, the file and the block,
-// and CI gets the address of the server and no token of its own.
+// This machine through the tunnel, CI direct: setup refuses before it reads or changes anything,
+// since TIFA_DEPLOY_HOST would become the ssh host name, which CI cannot reach.
 func TestSetupMachineTunnelCIDirect(t *testing.T) {
 	homeOf(t)
 	root := setupApp(t, "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n  connect: cloudflare\n  auto:\n    connect: direct\n", nil)
-	newSetupServer(t, "hostname 203.0.113.7\n", factsOf("shop", 9531, tunnelFacts))
+	srv := newSetupServer(t, "hostname 203.0.113.7\n", factsOf("shop", 9531, tunnelFacts))
 	cf := cfSetup(t, "example.com")
-	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
 	gh := newFakeGH()
 	gh.install(t)
 	out, err := runSetup(t, root, false, "", "--yes")
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	if err == nil || !strings.Contains(err.Error(), "write auto.connect: cloudflare or connect: direct") {
+		t.Fatalf("got %v\n%s", err, out)
 	}
-	if len(cf.apps) != 1 {
-		t.Fatalf("apps %v\n%s", cf.apps, out)
-	}
-	host := cf.apps[0]["domain"].(string)
-	c, _ := fragmentOf(t, host)
-	if len(cf.tokens) != 1 || cf.tokens[0]["name"] != c.name || gh.secrets[secretCFID] != "" || gh.secrets[secretCFSecret] != "" {
-		t.Errorf("tokens %v, secrets %v", cf.tokens, gh.secrets)
-	}
-	if gh.secrets[secretHost] != "ssh://203.0.113.7:22" || !strings.Contains(out, "github: where CI logs in (direct)") {
-		t.Errorf("CI logs in at %q:\n%s", gh.secrets[secretHost], out)
-	}
-	text, _ := os.ReadFile(filepath.Join(root, githubWorkflowPath))
-	if strings.Contains(string(text), "cloudflared") {
-		t.Errorf("the workflow runs cloudflared:\n%s", text)
+	if srv.calls() != "" || len(cf.calls) != 0 || len(gh.secrets) != 0 {
+		t.Errorf("setup went on: ssh %q, cf %v, secrets %v", srv.calls(), cf.calls, gh.secrets)
 	}
 }
 

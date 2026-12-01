@@ -2,7 +2,7 @@
 summary: '把 Tifa 应用放到服务器上：`tifa deploy`、tifa.yaml 的 `deploy` 块、指定服务器、部署、回滚、更多开发者'
 audience: app
 order: 10
-translatedFrom: 0eecc966a8a3
+translatedFrom: fc5dc8baf18e
 read_when:
   - '第一次把 Tifa 应用放到 VPS 或容器里'
   - '运行 tifa deploy、tifa deploy setup 或 tifa deploy rollback，或者某次部署没通过健康检查而回退了'
@@ -57,7 +57,7 @@ deploy:
 - `auto` 只要写上就会开启从 GitHub Actions 的部署。没有这个块，就只能手动部署。`auto: {}` 用默认值，写成后面什么都没有的 `auto:` 是错误。它只有三个键，没有别的：
   - `branch` 是会部署的分支：往它 push，并且 `needs` 里的工作流通过之后就部署。不写时，它是 GitHub 上仓库的默认分支。
   - `needs` 是 `.github/workflows` 里必须先通过的那个文件，写成文件名，比如 `ci.yml`（不带文件夹）。不写时，它是 `tifa new` 写出的 `ci.yml`。写 `none` 就什么也不等：每次往这个分支 push 都会部署。见[从 GitHub Actions 部署](deploy-github-actions.zh-CN.md#deploy-from-github-actions)。
-  - `connect` 是 GitHub Actions 的 runner 通过 ssh 连到服务器的方式：`direct`、`cloudflare` 或 `tailscale`。不写时，它就是你的机器的 `connect`。runner 每次都是互联网上一台新机器，所以它需要一条从哪里都能走通的路：开放的 ssh 端口（`direct`）、Cloudflare Tunnel（`cloudflare`，需要 `front: cloudflare`），或者它加入的你的 tailnet（`tailscale`，见 [`connect: tailscale`](deploy-github-actions.zh-CN.md#connect-tailscale)）。`TIFA_DEPLOY_HOST` 是 Tailscale 地址（`ts.net` 下的名字或 `100.64.0.0/10` 里的地址）而这里是 `direct` 时会被拒绝，因为 runner 连不到它：请在 `auto` 下写 `connect: tailscale`。
+  - `connect` 是 GitHub Actions 的 runner 通过 ssh 连到服务器的方式：`direct`、`cloudflare` 或 `tailscale`。不写时，它就是你的机器的 `connect`。runner 每次都是互联网上一台新机器，所以它需要一条从哪里都能走通的路：开放的 ssh 端口（`direct`）、Cloudflare Tunnel（`cloudflare`，需要 `front: cloudflare`），或者它加入的你的 tailnet（`tailscale`，见 [`connect: tailscale`](deploy-github-actions.zh-CN.md#connect-tailscale)）。`TIFA_DEPLOY_HOST` 是 Tailscale 地址（`ts.net` 下的名字或 `100.64.0.0/10` 里的地址）而这里是 `direct` 时会被拒绝，因为 runner 连不到它：请在 `auto` 下写 `connect: tailscale`。你的机器用 `connect: cloudflare` 而这里是 `direct` 时也会被拒绝，因为 setup 之后会把 `TIFA_DEPLOY_HOST` 改成只有 tunnel 才连得到的 ssh 主机名：请在 `auto` 下写 `connect: cloudflare`，或者让你的机器用 `connect: direct`。
 - 只支持 GitHub。
 
 **输入。** 属于你而不属于仓库的值，每次都用同样的方式读取：输入有参数就先用参数，否则用环境变量，再否则用应用根目录里 `.env` 文件中的那一行。Tifa 会读这个文件。setup 从不往里写令牌，也从不打印令牌。它在那里写的唯一一行是 `TIFA_DEPLOY_HOST`：经由 tunnel 的 ssh 通了之后，`connect: cloudflare` 会把它改成 ssh 主机名（见 [`connect: cloudflare`](deploy-cloudflare.zh-CN.md#connect-cloudflare)），而且只在这个值本来就在 `.env` 里时才改。

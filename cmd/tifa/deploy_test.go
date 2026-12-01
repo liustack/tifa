@@ -270,7 +270,7 @@ func TestDeploySettingsChecks(t *testing.T) {
 		"ci cloudflare needs front":  {site + "deploy:\n  auto:\n    connect: cloudflare\n", "deploy.auto.connect is cloudflare"},
 		"ci tailscale":               {site + "deploy:\n  auto:\n    connect: tailscale\n", ""},
 		"ssh cloudflare without ci":  {site + "deploy:\n  front: cloudflare\n  connect: cloudflare\n", ""},
-		"machine tunnel, ci direct":  {site + "deploy:\n  front: cloudflare\n  connect: cloudflare\n  auto:\n    connect: direct\n", ""},
+		"machine tunnel, ci direct":  {site + "deploy:\n  front: cloudflare\n  connect: cloudflare\n  auto:\n    connect: direct\n", "write auto.connect: cloudflare or connect: direct"},
 		"machine direct, ci tunnel":  {site + "deploy:\n  front: cloudflare\n  auto:\n    connect: cloudflare\n", ""},
 		"all set":                    {site + "deploy:\n  front: cloudflare\n  connect: cloudflare\n  auto: {}\n", ""},
 	} {

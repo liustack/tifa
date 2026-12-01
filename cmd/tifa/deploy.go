@@ -151,6 +151,10 @@ func deployDomain(d config.Deploy, siteURL string) (string, error) {
 		return "", errors.New("deploy.connect is cloudflare, and the ssh host name is made from the domain of site.url: set deploy.front to cloudflare")
 	case d.Auto.On && d.CIConnect() == "cloudflare" && d.Front != "cloudflare":
 		return "", errors.New("deploy.auto.connect is cloudflare, and the ssh host name is made from the domain of site.url: set deploy.front to cloudflare")
+	case d.Auto.On && d.Connect == "cloudflare" && d.CIConnect() == "direct":
+		// Setup moves TIFA_DEPLOY_HOST to the ssh host name, which only the tunnel reaches, so CI
+		// would have no address of the server left to log in to.
+		return "", errors.New("deploy.connect is cloudflare and deploy.auto.connect is direct, and GitHub Actions cannot reach a server that this machine reaches only through the tunnel: write auto.connect: cloudflare or connect: direct")
 	}
 	return domain, nil
 }
