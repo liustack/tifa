@@ -145,7 +145,7 @@ When something goes wrong on the live site, `status` and `stats` say which part 
   checks   2 to look at
            - /store/products/{product}: 180 of its 200 renders showed the same page as the last one of their URL, from other data, and 2 requests hit the memo. The data of its Load or Layout changes on every request, such as a time, a random value, a slice built from a map or rows without ORDER BY, so the memo renders it again.
              Find the value: request the page twice under go tool tifa dev, or test it with tifatest.StartPages, which name the fields that differ. Then round or drop it, sort, or add ORDER BY. See docs/reference/memo.md, section Data that changes on every request.
-           - 12 requests were turned away with 503 since the start 3h0m ago, against 400 renders: the render queue was full, or the wait for a VM passed ssr.wait_timeout.
+           - 12 requests were turned away with 503 since the start 3h0m ago, of 412 that needed a render: the render queue was full, or the wait for a VM passed ssr.wait_timeout.
              The server renders less than it is asked to. Give it more CPUs and raise ssr.vms, or render less, with the memo checks above. For short bursts, a larger ssr.queue_limit or ssr.wait_timeout lets requests wait instead. See docs/reference/performance.md, section Sizing a machine.
 ```
 
@@ -155,7 +155,7 @@ The counts run from the start of the program, so a deploy or a restart starts th
 | --- | --- | --- |
 | `memo-data-changes` | A route has at least 20 misses, at least half of them [`SamePage`](monitoring.md#samepage), and fewer hits than misses | Find the value that changes with `tifa dev` or `tifatest.StartPages`: [Data that changes on every request](../reference/memo.md#data-that-changes-on-every-request) |
 | `memo-full` | The memo holds 90% of `ssr.memo_size` or more, and dropped at least 100 pages, and at least a tenth as many as it rendered | A larger `ssr.memo_size` |
-| `turned-away` | A request was answered 503 because the render queue was full or the wait passed `ssr.wait_timeout` | More CPUs and `ssr.vms`, or fewer renders. For short bursts, a larger `ssr.queue_limit` or `ssr.wait_timeout` |
+| `turned-away` | At least 10 requests were answered 503 because the render queue was full or the wait passed `ssr.wait_timeout`, and at least 0.1% of the requests that needed a render (the renders plus those turned away). Requests answered from the memo do not count, since they never wait for a VM | More CPUs and `ssr.vms`, or fewer renders. For short bursts, a larger `ssr.queue_limit` or `ssr.wait_timeout` |
 | `vms-replaced` | At least 3 VMs were replaced for their memory, one every 30 minutes or more often | A larger `ssr.vm_memory`, or less that the pages keep between renders: [Memory](../reference/performance.md#memory) |
 | `renders-failed` | At least 5 renders failed, and at least 1% of them | `go tool tifa deploy logs` has each failure |
 | `go-memory-limit` | Go holds 90% of `GOMEMLIMIT` or more, which makes the collector run more often | More memory, or a lower `ssr.vms`, `ssr.vm_memory` or `ssr.memo_size` |

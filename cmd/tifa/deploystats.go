@@ -143,6 +143,8 @@ const (
 	memoFullShare      = 0.9 // the memo holds at least this share of ssr.memo_size
 	memoFullEvictions  = 100 // and dropped at least this many pages
 	memoFullOfMisses   = 0.1 // which are at least this share of its misses
+	rejectedMin        = 10  // requests turned away with 503 at least this many times
+	rejectedPerMille   = 1   // and at least this many in a thousand of those that needed a render
 	replacedMin        = 3   // VMs replaced at least this many times
 	replacedEvery      = 30 * time.Minute
 	failedMin          = 5    // renders failed at least this many times
@@ -172,9 +174,13 @@ func checksOf(s liveStats) []finding {
 			Do:   "Raise ssr.memo_size, if the server has the memory for it."})
 	}
 	p := s.SSR
-	if p.Rejected > 0 {
+	// Rejected and Renders count what was asked of the VMs: a render that got a VM or was turned
+	// away before it got one. Memo hits never ask, and with ssr.memo_size 0 the memo counts nothing,
+	// so the share is of the renders asked, Renders plus Rejected, compared in whole numbers so that
+	// one in a thousand exactly speaks.
+	if asked := p.Renders + p.Rejected; p.Rejected >= rejectedMin && p.Rejected*1000 >= rejectedPerMille*asked {
 		out = append(out, finding{Kind: "turned-away",
-			Says: fmt.Sprintf("%d requests were turned away with 503 %s, against %d renders: the render queue was full, or the wait for a VM passed ssr.wait_timeout.", p.Rejected, since, p.Renders),
+			Says: fmt.Sprintf("%d requests were turned away with 503 %s, of %d that needed a render: the render queue was full, or the wait for a VM passed ssr.wait_timeout.", p.Rejected, since, asked),
 			Do:   "The server renders less than it is asked to. Give it more CPUs and raise ssr.vms, or render less, with the memo checks above. For short bursts, a larger ssr.queue_limit or ssr.wait_timeout lets requests wait instead. See docs/reference/performance.md, section Sizing a machine."})
 	}
 	if p.Replaced >= replacedMin && s.Process.UpTime < time.Duration(p.Replaced)*replacedEvery {

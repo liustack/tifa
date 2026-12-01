@@ -2,7 +2,7 @@
 summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status` 和它的检查、`stats`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
 audience: app
 order: 15
-translatedFrom: 786ca4bd7a88
+translatedFrom: 3692b52b88a4
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
@@ -146,7 +146,7 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
   checks   2 to look at
            - /store/products/{product}: 180 of its 200 renders showed the same page as the last one of their URL, from other data, and 2 requests hit the memo. The data of its Load or Layout changes on every request, such as a time, a random value, a slice built from a map or rows without ORDER BY, so the memo renders it again.
              Find the value: request the page twice under go tool tifa dev, or test it with tifatest.StartPages, which name the fields that differ. Then round or drop it, sort, or add ORDER BY. See docs/reference/memo.md, section Data that changes on every request.
-           - 12 requests were turned away with 503 since the start 3h0m ago, against 400 renders: the render queue was full, or the wait for a VM passed ssr.wait_timeout.
+           - 12 requests were turned away with 503 since the start 3h0m ago, of 412 that needed a render: the render queue was full, or the wait for a VM passed ssr.wait_timeout.
              The server renders less than it is asked to. Give it more CPUs and raise ssr.vms, or render less, with the memo checks above. For short bursts, a larger ssr.queue_limit or ssr.wait_timeout lets requests wait instead. See docs/reference/performance.md, section Sizing a machine.
 ```
 
@@ -156,7 +156,7 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 | --- | --- | --- |
 | `memo-data-changes` | 某个路由至少有 20 次未命中，其中至少一半是 [`SamePage`](monitoring.zh-CN.md#samepage)，而且命中比未命中少 | 用 `tifa dev` 或 `tifatest.StartPages` 找出那个每次都变的值：[每次请求都变的数据](../reference/memo.zh-CN.md#data-that-changes-on-every-request) |
 | `memo-full` | memo 占了 `ssr.memo_size` 的 90% 或更多，丢掉了至少 100 个页面，而且至少是它渲染次数的十分之一 | 调大 `ssr.memo_size` |
-| `turned-away` | 有请求因为渲染队列满了，或者等 VM 超过了 `ssr.wait_timeout`，被回答了 503 | 更多 CPU 和 `ssr.vms`，或者少渲染一些。短暂的突发流量可以调大 `ssr.queue_limit` 或 `ssr.wait_timeout` |
+| `turned-away` | 至少 10 个请求因为渲染队列满了，或者等 VM 超过了 `ssr.wait_timeout`，被回答了 503，而且至少占需要渲染的请求（渲染次数加上被拒的）的 0.1%。由 memo 直接回答的请求不算在内，因为它们从不等 VM | 更多 CPU 和 `ssr.vms`，或者少渲染一些。短暂的突发流量可以调大 `ssr.queue_limit` 或 `ssr.wait_timeout` |
 | `vms-replaced` | 至少 3 个 VM 因为内存被替换，平均每 30 分钟或更短就有一个 | 调大 `ssr.vm_memory`，或者让页面在两次渲染之间少留东西：[内存](../reference/performance.zh-CN.md#memory) |
 | `renders-failed` | 至少 5 次渲染失败，而且至少占渲染的 1% | `go tool tifa deploy logs` 里有每一次失败 |
 | `go-memory-limit` | Go 占用了 `GOMEMLIMIT` 的 90% 或更多，这会让回收器更频繁地运行 | 更多内存，或者调小 `ssr.vms`、`ssr.vm_memory` 或 `ssr.memo_size` |
