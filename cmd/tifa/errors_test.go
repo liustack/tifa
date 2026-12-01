@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,16 @@ import (
 // report at deverrors.Path, and returns the app root.
 func fakeDev(t *testing.T, report string) string {
 	t.Helper()
+	root, _ := fakeDevAsked(t, report)
+	return root
+}
+
+// fakeDevAsked is fakeDev that also returns the queries the server got, one per request.
+func fakeDevAsked(t *testing.T, report string) (string, *[]url.Values) {
+	t.Helper()
+	var asked []url.Values
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query())
 		if r.Method != "GET" || r.URL.Path != deverrors.Path {
 			http.NotFound(w, r)
 			return
@@ -39,7 +49,7 @@ func fakeDev(t *testing.T, report string) string {
 	if err := l.SetURL(srv.URL); err != nil {
 		t.Fatal(err)
 	}
-	return root
+	return root, &asked
 }
 
 func exitCodeOf(err error) int {
@@ -119,7 +129,7 @@ func TestErrorsWithoutErrors(t *testing.T) {
 		t.Fatalf("%q, %v", out, err)
 	}
 	out, _, err = run(t, "errors", "--json", "--dir", root)
-	if err != nil || strings.Join(strings.Fields(out), "") != `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":false,"browserPages":[],"warnings":[]}` {
+	if err != nil || strings.Join(strings.Fields(out), "") != `{"failure":null,"requests":[],"browser":[],"renders":[],"visits":[],"hasPages":false,"browserPages":[],"warnings":[]}` {
 		t.Fatalf("--json: %q, %v", out, err)
 	}
 }
@@ -222,7 +232,7 @@ func TestErrorsListsWarnings(t *testing.T) {
 // In an app with pages, a line says which pages a browser loaded since the last build, or that
 // none did and the errors of the browser were not checked, with what to do. It is no error.
 func TestErrorsSaysWhetherABrowserRan(t *testing.T) {
-	const notChecked = "Browser not checked: no page loaded in a browser since the last build. Open the pages you changed.\n"
+	const notChecked = "Browser not checked: no page loaded in a browser since the last build. Open the pages you changed, or check their server render with --visit <path>.\n"
 	for _, tc := range []struct{ name, report, want string }{
 		{"no page loaded", `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":true,"browserPages":[]}`,
 			"No errors since the last build.\n" + notChecked},
@@ -247,5 +257,45 @@ func TestErrorsSaysWhetherABrowserRan(t *testing.T) {
 	out, _, err = run(t, "errors", "--json", "--dir", root)
 	if exitCodeOf(err) != 1 || !strings.Contains(out, `"hasPages": true,`) || !strings.Contains(out, `"browserPages": []`) {
 		t.Fatalf("--json: %s, %v", out, err)
+	}
+}
+
+// --visit asks tifa dev for each path before it reads the errors. The paths and their status are
+// listed, and a line says the browser was not checked for those no browser loaded.
+func TestErrorsVisit(t *testing.T) {
+	const base = `"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":true`
+	root, asked := fakeDevAsked(t, `{`+base+`,"browserPages":["http://127.0.0.1:9527/store?tab=2"],
+		"visits":[{"path":"/orders","status":200,"error":""},{"path":"/store?tab=2","status":200,"error":""},{"path":"/admin","status":302,"error":""}]}`)
+	out, _, err := run(t, "errors", "--dir", root, "--visit", "/orders", "--visit", "/store?tab=2", "--visit", "/admin")
+	want := "No errors since the last build.\n" +
+		"Visited: /orders (200), /store?tab=2 (200), /admin (302).\n" +
+		"Loaded in a browser since the last build: /store?tab=2.\n" +
+		"Browser not checked for /orders, /admin: no browser loaded them since the last build, so hydration mismatches and other browser errors are unknown.\n"
+	if err != nil || out != want {
+		t.Fatalf("%v\n%s\nwant:\n%s", err, out, want)
+	}
+	if got := (*asked)[0]["visit"]; strings.Join(got, " ") != "/orders /store?tab=2 /admin" {
+		t.Fatalf("visit parameters = %q", got)
+	}
+
+	// A path that answers 500 or more, or does not answer, is an error of its own, unless a
+	// request error of the same path already tells why.
+	root = fakeDev(t, `{"failure":null,"browser":[],"renders":[],"hasPages":false,"browserPages":[],
+		"requests":[{"method":"GET","url":"/fail","status":500,"message":"Internal Server Error","error":"the disk is full","count":1}],
+		"visits":[{"path":"/fail","status":500,"error":""},{"path":"/busy","status":503,"error":""},{"path":"/gone","status":0,"error":"EOF"}]}`)
+	out, _, err = run(t, "errors", "--dir", root, "--visit", "/fail", "--visit", "/busy", "--visit", "/gone")
+	want = "Request failed: GET /fail, 500 Internal Server Error\n  the disk is full\n\n" +
+		"Visit failed: GET /busy, 503 Service Unavailable\n\n" +
+		"Visit failed: GET /gone, no answer\n  EOF\n\n" +
+		"Visited: /fail (500), /busy (503), /gone (no answer).\n"
+	if exitCodeOf(err) != 1 || out != want {
+		t.Fatalf("exit %d\n%s\nwant:\n%s", exitCodeOf(err), out, want)
+	}
+
+	// Only paths of the app: nothing is asked.
+	root, asked = fakeDevAsked(t, `{`+base+`}`)
+	_, _, err = run(t, "errors", "--dir", root, "--visit", "orders")
+	if err == nil || !strings.Contains(err.Error(), "--visit takes a path that starts with /") || len(*asked) != 0 {
+		t.Fatalf("--visit orders: %v, %d requests", err, len(*asked))
 	}
 }

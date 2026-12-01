@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +17,13 @@ import (
 // report asks tifa dev for its errors, as `tifa errors` does.
 func report(t *testing.T, url string) deverrors.Report {
 	t.Helper()
-	code, body := get(t, url+deverrors.Path)
+	return reportAt(t, url+deverrors.Path)
+}
+
+// reportAt asks address, the path of the report with a query, for the report.
+func reportAt(t *testing.T, address string) deverrors.Report {
+	t.Helper()
+	code, body := get(t, address)
 	if code != 200 {
 		t.Fatalf("GET %s: %d %s", deverrors.Path, code, body)
 	}
@@ -61,7 +69,7 @@ func TestErrorsReportsTheAppAndTheBrowser(t *testing.T) {
 		t.Fatalf("report of a fresh app: %+v", r)
 	}
 	code, body := get(t, d.url+deverrors.Path)
-	if code != 200 || body != `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":true,"browserPages":[],"warnings":[]}`+"\n" {
+	if code != 200 || body != `{"failure":null,"requests":[],"browser":[],"renders":[],"visits":[],"hasPages":true,"browserPages":[],"warnings":[]}`+"\n" {
 		t.Fatalf("empty report: %d %q", code, body)
 	}
 	get(t, d.url+"/fail")
@@ -314,6 +322,48 @@ func TestErrorsNamesThePagesThatLoaded(t *testing.T) {
 	d.waitVersionAfter(t, v1)
 	if r := report(t, d.url); len(r.BrowserPages) != 0 {
 		t.Fatalf("pages from before the build: %q", r.BrowserPages)
+	}
+}
+
+// reportVisiting asks tifa dev for its errors after it visited paths, as `tifa errors --visit` does.
+func reportVisiting(t *testing.T, base string, paths ...string) deverrors.Report {
+	t.Helper()
+	return reportAt(t, base+deverrors.Path+"?"+url.Values{"visit": paths}.Encode())
+}
+
+// With visit paths, tifa dev asks for each path as a browser's first request does before it reads
+// the errors, so the report has what those requests caused and the status of each.
+func TestErrorsVisitsPaths(t *testing.T) {
+	d := startDev(t, "")
+	d.waitVersionAfter(t, "")
+	r := reportVisiting(t, d.url, "/", "/fail?x=1")
+	want := []deverrors.Visit{{Path: "/", Status: 200}, {Path: "/fail?x=1", Status: 500}}
+	if !slices.Equal(r.Visits, want) {
+		t.Fatalf("visits = %+v, want %+v", r.Visits, want)
+	}
+	if len(r.Requests) != 1 || r.Requests[0].URL != "/fail?x=1" || r.Empty() {
+		t.Fatalf("requests = %+v, empty %v", r.Requests, r.Empty())
+	}
+	if r := report(t, d.url); r.Visits == nil || len(r.Visits) != 0 {
+		t.Fatalf("visits without asking: %#v", r.Visits)
+	}
+	// Only paths of this server: a full address or a path for another host is refused.
+	for _, bad := range []string{"orders", "//evil.test/x", "http://evil.test/", `/\evil.test`} {
+		code, body := get(t, d.url+deverrors.Path+"?"+url.Values{"visit": {bad}}.Encode())
+		if code != http.StatusBadRequest || !strings.Contains(body, "starts with /") {
+			t.Errorf("visit %q: %d %s", bad, code, body)
+		}
+	}
+}
+
+// A visit while no app runs, after a first build that failed, gets the 502 of tifa dev, and the
+// visit counts as an error of its own.
+func TestErrorsVisitWithoutTheApp(t *testing.T) {
+	d := startDev(t, "GoBuild")
+	d.waitStatus(t, func(st status) bool { return st.Error != "" })
+	r := reportVisiting(t, d.url, "/orders")
+	if len(r.Visits) != 1 || r.Visits[0].Status != http.StatusBadGateway || !r.Visits[0].Failed() || r.Failure == nil {
+		t.Fatalf("visits = %+v, failure %+v", r.Visits, r.Failure)
 	}
 }
 

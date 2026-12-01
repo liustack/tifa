@@ -78,6 +78,18 @@ type Render struct {
 	Count  int    `json:"count"`
 }
 
+// Visit is a path tifa dev asked for before it read the errors, as `tifa errors --visit` wants:
+// the path with its query, the status of the answer, and Error when no answer came. Redirects are
+// not followed.
+type Visit struct {
+	Path   string `json:"path"`
+	Status int    `json:"status"`
+	Error  string `json:"error"`
+}
+
+// Failed reports whether the visit got no answer or a status of 500 or more.
+func (v Visit) Failed() bool { return v.Error != "" || v.Status >= 500 }
+
 // Browser is an error of the browser as the panel of the page shows it. Kind is "recoverable"
 // (a hydration mismatch or another error React recovered from, Title says which), "uncaught" or
 // "rejection", or "csp" for something the Content-Security-Policy blocked (Title tells an
@@ -114,6 +126,8 @@ type Report struct {
 	Requests []Request `json:"requests"`
 	Browser  []Browser `json:"browser"`
 	Renders  []Render  `json:"renders"`
+	// Visits are the paths tifa dev asked for before it read the errors, in the order given.
+	Visits []Visit `json:"visits"`
 	// HasPages is false for an app without pages, which no browser loads.
 	HasPages bool `json:"hasPages"`
 	// BrowserPages are the addresses of the pages that loaded in a browser since the last build
@@ -124,9 +138,10 @@ type Report struct {
 	Warnings []string `json:"warnings"`
 }
 
-// Empty reports whether r has no error (warnings are not errors).
+// Empty reports whether r has no error (warnings are not errors). A visit that failed is one.
 func (r Report) Empty() bool {
-	return r.Failure == nil && len(r.Requests) == 0 && len(r.Browser) == 0 && len(r.Renders) == 0
+	return r.Failure == nil && len(r.Requests) == 0 && len(r.Browser) == 0 && len(r.Renders) == 0 &&
+		!slices.ContainsFunc(r.Visits, Visit.Failed)
 }
 
 // Normal returns r with empty lists in place of nil ones, so that its JSON has [] for them.
@@ -134,6 +149,7 @@ func (r Report) Normal() Report {
 	r.Requests = orEmpty(r.Requests)
 	r.Browser = orEmpty(r.Browser)
 	r.Renders = orEmpty(r.Renders)
+	r.Visits = orEmpty(r.Visits)
 	r.BrowserPages = orEmpty(r.BrowserPages)
 	r.Warnings = orEmpty(r.Warnings)
 	return r

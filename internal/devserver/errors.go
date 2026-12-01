@@ -35,13 +35,21 @@ var testHookCollectErrors func()
 // overlay shows, the request errors and render warnings of the app and the errors pages reported.
 // A file saved just before is not in a build yet, as the files must go quiet first, so it waits
 // until every change made before the request is in a build that began, as page requests do. During
-// a build it waits for the build to end. A build that starts while the report is read drops what
-// it read, so the report waits for that build too and is read again.
+// a build it waits for the build to end. Then it asks for each path of the visit parameters, as a
+// browser's first request does, see visit. A build that starts while the report is read drops what
+// it read, so the report waits for that build too and is visited and read again.
 func (d *dev) serveErrors(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(deverrors.PIDHeader, strconv.Itoa(os.Getpid()))
 	if !plainHost(r.Host) {
 		http.Error(w, "tifa dev answers only under localhost or an IP address", http.StatusForbidden)
 		return
+	}
+	paths := r.URL.Query()["visit"]
+	for _, p := range paths {
+		if !localPath(p) {
+			http.Error(w, fmt.Sprintf("a visit takes a path of this server that starts with /, such as /orders, not %q", p), http.StatusBadRequest)
+			return
+		}
 	}
 	select {
 	case <-d.first:
@@ -64,10 +72,15 @@ func (d *dev) serveErrors(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		visits := make([]deverrors.Visit, len(paths))
+		for i, p := range paths {
+			visits[i] = visit(r.Context(), r.Host, p)
+		}
 		if testHookCollectErrors != nil {
 			testHookCollectErrors()
 		}
 		report, err := d.collectErrors(r.Context())
+		report.Visits = visits
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -81,6 +94,48 @@ func (d *dev) serveErrors(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(append(data, '\n'))
 		return
 	}
+}
+
+// localPath reports whether p is a path with an optional query, which names a page of this server
+// whatever the host: it starts with a slash, and not with two or with a backslash, which a browser
+// reads as another host.
+func localPath(p string) bool {
+	return strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") && !strings.HasPrefix(p, "/\\")
+}
+
+// visitClient makes the requests of visit. It follows no redirect, and keeps no connection open
+// to tifa dev, which would hold up its shutdown.
+var visitClient = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport:     &http.Transport{DisableKeepAlives: true},
+}
+
+// visit asks tifa dev at host for path as a browser's first request for a page does, and returns
+// the status. The request goes through tifa dev, so it waits for a build as pages do, and the app
+// keeps what it caused, such as an error of the render, for the report.
+func visit(ctx context.Context, host, path string) deverrors.Visit {
+	v := deverrors.Visit{Path: path}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+path, nil)
+	if err != nil {
+		v.Error = err.Error()
+		return v
+	}
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Sec-Fetch-Dest", "document")
+	req.Header.Set("Sec-Fetch-Mode", "navigate")
+	req.Header.Set("Sec-Fetch-Site", "none")
+	resp, err := visitClient.Do(req)
+	if err != nil {
+		v.Error = err.Error()
+		return v
+	}
+	defer resp.Body.Close()
+	// The whole page is read: the app has kept its errors once the answer ended.
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		v.Error = "reading the answer: " + err.Error()
+	}
+	v.Status = resp.StatusCode
+	return v
 }
 
 // waitChanges returns true once every change made before it was called is in a rebuild that

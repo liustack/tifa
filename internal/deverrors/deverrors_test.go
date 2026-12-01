@@ -95,7 +95,7 @@ func TestReportJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(data); got != `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":false,"browserPages":[],"warnings":[]}` {
+	if got := string(data); got != `{"failure":null,"requests":[],"browser":[],"renders":[],"visits":[],"hasPages":false,"browserPages":[],"warnings":[]}` {
 		t.Fatalf("empty report = %s", got)
 	}
 	if !(Report{}).Empty() {
@@ -121,10 +121,15 @@ func TestReportJSON(t *testing.T) {
 			t.Errorf("no %s in %s", want, data)
 		}
 	}
-	for _, r := range []Report{{Failure: &Failure{}}, {Requests: full.Requests}, {Browser: full.Browser}, {Renders: full.Renders}} {
+	for _, r := range []Report{{Failure: &Failure{}}, {Requests: full.Requests}, {Browser: full.Browser}, {Renders: full.Renders},
+		{Visits: []Visit{{Path: "/", Status: 500}}}, {Visits: []Visit{{Path: "/", Error: "EOF"}}}} {
 		if r.Empty() {
 			t.Errorf("%+v is Empty", r)
 		}
+	}
+	// A visit that got an answer below 500, a redirect or a 404 included, is no error.
+	if r := (Report{Visits: []Visit{{Path: "/", Status: 200}, {Path: "/a", Status: 302}, {Path: "/b", Status: 404}}}); !r.Empty() {
+		t.Errorf("%+v is not Empty", r)
 	}
 }
 

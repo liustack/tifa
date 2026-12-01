@@ -8,10 +8,11 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"net/url"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ const errorsWait = 3 * time.Minute
 func newErrorsCmd() *cobra.Command {
 	var dir string
 	var asJSON bool
+	var visits []string
 	cmd := &cobra.Command{
 		Use:   "errors",
 		Short: "Print the errors tifa dev saw since the last build",
@@ -41,12 +43,22 @@ and during a build it waits for the build to end.
 Errors of the browser come only from pages that loaded in a browser. A last line names the pages
 that did since the last build, or says that none did and the browser was not checked.
 
+--visit /path (repeat it for more) asks tifa dev for the path first, as a browser's first request
+for a page does, and waits for the answer: errors of the request and of the server render, and a
+page whose two renders differ, are then in the list. A path that answers 500 or more, or does not
+answer, is an error. No browser runs, so the errors of the browser stay unchecked for these paths.
+
 The warnings of the last build are listed after the errors. They do not change the exit status.
 
 It exits with status 0 when there is no error, 1 when there are errors, and 2 when no tifa dev
 runs in the application.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			for _, p := range visits {
+				if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+					return fmt.Errorf("--visit takes a path that starts with /, such as --visit /orders, not %q", p)
+				}
+			}
 			root, err := filepath.Abs(dir)
 			if err != nil {
 				return err
@@ -58,7 +70,7 @@ runs in the application.`,
 			if holder.URL == "" || !processAlive(holder.PID) {
 				return &exitError{code: 2, err: errNotRunning}
 			}
-			report, err := askDev(holder)
+			report, err := askDev(holder, visits)
 			if err != nil {
 				return &exitError{code: 2, err: err}
 			}
@@ -83,6 +95,7 @@ runs in the application.`,
 	}
 	cmd.Flags().StringVar(&dir, "dir", ".", "application root, the directory holding go.mod and app/")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the errors as JSON")
+	cmd.Flags().StringArrayVar(&visits, "visit", nil, "ask for this path first, as a browser would, such as /orders (repeat it for more)")
 	return cmd
 }
 
@@ -113,14 +126,19 @@ func devRecord(root string) (lockHolder, error) {
 	return holder, nil
 }
 
-// askDev gets the report of the tifa dev that holder names. An address where nothing answers, or
+// askDev gets the report of the tifa dev that holder names, after it asked for the paths of
+// visits. An address where nothing answers, or
 // an answer that does not name the process of holder, as from a program that took the port of a
 // tifa dev that ended, means no tifa dev runs.
-func askDev(holder lockHolder) (deverrors.Report, error) {
+func askDev(holder lockHolder, visits []string) (deverrors.Report, error) {
 	var report deverrors.Report
 	url := holder.URL
+	ask := url + deverrors.Path
+	if len(visits) > 0 {
+		ask += "?" + neturl.Values{"visit": visits}.Encode()
+	}
 	client := &http.Client{Timeout: errorsWait}
-	resp, err := client.Get(url + deverrors.Path)
+	resp, err := client.Get(ask)
 	if err != nil {
 		return report, fmt.Errorf("%w (nothing answers at %s: %v)", errNotRunning, url, err)
 	}
@@ -177,6 +195,15 @@ func errorsText(r deverrors.Report) string {
 	for _, e := range r.Renders {
 		entry(fmt.Sprintf("Renders differently each time: %s %s", e.Method, e.URL), e.Count, e.Text)
 	}
+	for _, v := range r.Visits {
+		explained := slices.ContainsFunc(r.Requests, func(e deverrors.Request) bool { return e.Method == http.MethodGet && e.URL == v.Path })
+		switch {
+		case v.Error != "":
+			entry(fmt.Sprintf("Visit failed: GET %s, no answer", v.Path), 1, v.Error)
+		case v.Failed() && !explained:
+			entry(fmt.Sprintf("Visit failed: GET %s, %d %s", v.Path, v.Status, http.StatusText(v.Status)), 1)
+		}
+	}
 	text := strings.Join(entries, "\n")
 	if browser := browserText(r); browser != "" {
 		text += "\n" + browser
@@ -184,26 +211,52 @@ func errorsText(r deverrors.Report) string {
 	return text + warningsText(r.Warnings, "\n")
 }
 
-// browserText says which pages loaded in a browser since the last build, or that none did, so the
-// errors of the browser were not checked. An app without pages has no such line.
+// browserText lists the visited paths with their status, and says which pages loaded in a
+// browser since the last build. Without visits, when none did, it says the errors of the browser
+// were not checked and what to do. With visits, it names the paths no browser loaded. An app
+// without pages has no line about the browser.
 func browserText(r deverrors.Report) string {
+	var b strings.Builder
+	if len(r.Visits) > 0 {
+		list := make([]string, len(r.Visits))
+		for i, v := range r.Visits {
+			list[i] = fmt.Sprintf("%s (%d)", v.Path, v.Status)
+			if v.Error != "" {
+				list[i] = v.Path + " (no answer)"
+			}
+		}
+		b.WriteString("Visited: " + strings.Join(list, ", ") + ".\n")
+	}
 	if !r.HasPages {
-		return ""
+		return b.String()
 	}
-	if len(r.BrowserPages) == 0 {
-		return "Browser not checked: no page loaded in a browser since the last build. Open the pages you changed.\n"
-	}
-	paths := make([]string, len(r.BrowserPages))
+	loaded := make([]string, len(r.BrowserPages))
 	for i, page := range r.BrowserPages {
-		paths[i] = pagePath(page)
+		loaded[i] = pagePath(page)
 	}
-	return "Loaded in a browser since the last build: " + strings.Join(paths, ", ") + ".\n"
+	if len(loaded) > 0 {
+		b.WriteString("Loaded in a browser since the last build: " + strings.Join(loaded, ", ") + ".\n")
+	}
+	var unchecked []string
+	for _, v := range r.Visits {
+		if !slices.Contains(loaded, v.Path) && !slices.Contains(unchecked, v.Path) {
+			unchecked = append(unchecked, v.Path)
+		}
+	}
+	switch {
+	case len(unchecked) > 0:
+		b.WriteString("Browser not checked for " + strings.Join(unchecked, ", ") +
+			": no browser loaded them since the last build, so hydration mismatches and other browser errors are unknown.\n")
+	case len(r.Visits) == 0 && len(loaded) == 0:
+		b.WriteString("Browser not checked: no page loaded in a browser since the last build. Open the pages you changed, or check their server render with --visit <path>.\n")
+	}
+	return b.String()
 }
 
 // pagePath returns the path and query of the address of a page, the address as it is when it has
 // none.
 func pagePath(page string) string {
-	u, err := url.Parse(page)
+	u, err := neturl.Parse(page)
 	if err != nil || u.Path == "" {
 		return page
 	}
