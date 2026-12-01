@@ -119,7 +119,7 @@ func TestErrorsWithoutErrors(t *testing.T) {
 		t.Fatalf("%q, %v", out, err)
 	}
 	out, _, err = run(t, "errors", "--json", "--dir", root)
-	if err != nil || strings.Join(strings.Fields(out), "") != `{"failure":null,"requests":[],"browser":[],"renders":[],"warnings":[]}` {
+	if err != nil || strings.Join(strings.Fields(out), "") != `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":false,"browserPages":[],"warnings":[]}` {
 		t.Fatalf("--json: %q, %v", out, err)
 	}
 }
@@ -216,5 +216,36 @@ func TestErrorsListsWarnings(t *testing.T) {
 	out, _, err = run(t, "errors", "--dir", root)
 	if exitCodeOf(err) != 1 || !strings.HasPrefix(out, "Build failed\n  x\n\nWarnings (they do not fail anything):\n") {
 		t.Fatalf("%q, %v", out, err)
+	}
+}
+
+// In an app with pages, a line says which pages a browser loaded since the last build, or that
+// none did and the errors of the browser were not checked, with what to do. It is no error.
+func TestErrorsSaysWhetherABrowserRan(t *testing.T) {
+	const notChecked = "Browser not checked: no page loaded in a browser since the last build. Open the pages you changed.\n"
+	for _, tc := range []struct{ name, report, want string }{
+		{"no page loaded", `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":true,"browserPages":[]}`,
+			"No errors since the last build.\n" + notChecked},
+		{"pages loaded", `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":true,"browserPages":["http://127.0.0.1:9527/orders","http://127.0.0.1:9527/store?tab=2"]}`,
+			"No errors since the last build.\nLoaded in a browser since the last build: /orders, /store?tab=2.\n"},
+		{"an app without pages", `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":false,"browserPages":[]}`,
+			"No errors since the last build.\n"},
+		{"with warnings", `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":true,"browserPages":[],"warnings":["w (warning)"]}`,
+			"No errors since the last build.\n" + notChecked + "\nWarnings (they do not fail anything):\n  w (warning)\n"},
+	} {
+		out, _, err := run(t, "errors", "--dir", fakeDev(t, tc.report))
+		if err != nil || out != tc.want {
+			t.Errorf("%s: %v\n%s\nwant:\n%s", tc.name, err, out, tc.want)
+		}
+	}
+	// After the errors, a blank line apart, and the status stays 1.
+	root := fakeDev(t, `{"failure":{"title":"Build failed","error":"x"},"requests":[],"browser":[],"renders":[],"hasPages":true,"browserPages":[]}`)
+	out, _, err := run(t, "errors", "--dir", root)
+	if exitCodeOf(err) != 1 || out != "Build failed\n  x\n\n"+notChecked {
+		t.Fatalf("%q, %v", out, err)
+	}
+	out, _, err = run(t, "errors", "--json", "--dir", root)
+	if exitCodeOf(err) != 1 || !strings.Contains(out, `"hasPages": true,`) || !strings.Contains(out, `"browserPages": []`) {
+		t.Fatalf("--json: %s, %v", out, err)
 	}
 }

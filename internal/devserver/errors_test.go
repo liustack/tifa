@@ -61,7 +61,7 @@ func TestErrorsReportsTheAppAndTheBrowser(t *testing.T) {
 		t.Fatalf("report of a fresh app: %+v", r)
 	}
 	code, body := get(t, d.url+deverrors.Path)
-	if code != 200 || body != `{"failure":null,"requests":[],"browser":[],"renders":[],"warnings":[]}`+"\n" {
+	if code != 200 || body != `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":true,"browserPages":[],"warnings":[]}`+"\n" {
 		t.Fatalf("empty report: %d %q", code, body)
 	}
 	get(t, d.url+"/fail")
@@ -257,6 +257,63 @@ func TestErrorsReadsAgainAfterABuildStarts(t *testing.T) {
 	r := report(t, d.url)
 	if r.Failure == nil || r.Failure.Title != "The app did not load the new server render" {
 		t.Fatalf("report = %+v, want the failure of the build that started while it was read", r)
+	}
+}
+
+// sendPageLoad posts that a page loaded, the way the dev client does, from origin, and returns the
+// status of the answer.
+func sendPageLoad(t *testing.T, url, origin, body string) int {
+	t.Helper()
+	req, err := http.NewRequest("POST", url+deverrors.PagesPath, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode
+}
+
+// The report names the pages that loaded in a browser since the last build started, so `tifa
+// errors` can tell a browser that saw no error from a browser that never ran. Only the pages of
+// tifa dev can say they loaded, and a build forgets them.
+func TestErrorsNamesThePagesThatLoaded(t *testing.T) {
+	d := startDev(t, "")
+	v1 := d.waitVersionAfter(t, "")
+	if r := report(t, d.url); !r.HasPages || r.BrowserPages == nil || len(r.BrowserPages) != 0 {
+		t.Fatalf("before any page loaded: hasPages %v, browserPages %#v", r.HasPages, r.BrowserPages)
+	}
+	for _, tc := range []struct {
+		name, origin, body string
+		want               int
+	}{
+		{"another site", "http://evil.test", `{"url":"http://evil.test/"}`, http.StatusForbidden},
+		{"no origin", "", `{"url":"/x"}`, http.StatusForbidden},
+		{"not JSON", d.url, "boom", http.StatusBadRequest},
+		{"no address", d.url, `{}`, http.StatusBadRequest},
+		{"too large", d.url, `{"url":"` + strings.Repeat("x", maxPageReport) + `"}`, http.StatusRequestEntityTooLarge},
+		{"the page", d.url, `{"url":"` + d.url + `/orders"}`, http.StatusNoContent},
+		{"again", d.url, `{"url":"` + d.url + `/orders"}`, http.StatusNoContent},
+		{"another page", d.url, `{"url":"` + d.url + `/store?tab=2"}`, http.StatusNoContent},
+	} {
+		if got := sendPageLoad(t, d.url, tc.origin, tc.body); got != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
+		}
+	}
+	if r := report(t, d.url); strings.Join(r.BrowserPages, " ") != d.url+"/orders "+d.url+"/store?tab=2" || !r.Empty() {
+		t.Fatalf("browserPages = %q, empty %v", r.BrowserPages, r.Empty())
+	}
+	writeFile(t, d.dir, "app/store.go", "package app // edited")
+	d.waitVersionAfter(t, v1)
+	if r := report(t, d.url); len(r.BrowserPages) != 0 {
+		t.Fatalf("pages from before the build: %q", r.BrowserPages)
 	}
 }
 

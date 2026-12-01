@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,7 +35,11 @@ func newErrorsCmd() *cobra.Command {
 started: a build that failed or an app that did not start or stopped, the unexpected errors of
 requests, the errors of the browser that its pages reported (hydration mismatches, uncaught
 errors, unhandled rejections, what the Content-Security-Policy blocked) and pages whose two renders differ. Run it after changing code and
-after opening or reloading the pages you changed. During a build it waits for the build to end.
+after opening or reloading the pages you changed. A file saved just before goes into a build first,
+and during a build it waits for the build to end.
+
+Errors of the browser come only from pages that loaded in a browser. A last line names the pages
+that did since the last build, or says that none did and the browser was not checked.
 
 The warnings of the last build are listed after the errors. They do not change the exit status.
 
@@ -140,7 +145,7 @@ func askDev(holder lockHolder) (deverrors.Report, error) {
 // between errors.
 func errorsText(r deverrors.Report) string {
 	if r.Empty() {
-		return "No errors since the last build.\n" + warningsText(r.Warnings, "\n")
+		return "No errors since the last build.\n" + browserText(r) + warningsText(r.Warnings, "\n")
 	}
 	var entries []string
 	entry := func(heading string, count int, lines ...string) {
@@ -172,7 +177,37 @@ func errorsText(r deverrors.Report) string {
 	for _, e := range r.Renders {
 		entry(fmt.Sprintf("Renders differently each time: %s %s", e.Method, e.URL), e.Count, e.Text)
 	}
-	return strings.Join(entries, "\n") + warningsText(r.Warnings, "\n")
+	text := strings.Join(entries, "\n")
+	if browser := browserText(r); browser != "" {
+		text += "\n" + browser
+	}
+	return text + warningsText(r.Warnings, "\n")
+}
+
+// browserText says which pages loaded in a browser since the last build, or that none did, so the
+// errors of the browser were not checked. An app without pages has no such line.
+func browserText(r deverrors.Report) string {
+	if !r.HasPages {
+		return ""
+	}
+	if len(r.BrowserPages) == 0 {
+		return "Browser not checked: no page loaded in a browser since the last build. Open the pages you changed.\n"
+	}
+	paths := make([]string, len(r.BrowserPages))
+	for i, page := range r.BrowserPages {
+		paths[i] = pagePath(page)
+	}
+	return "Loaded in a browser since the last build: " + strings.Join(paths, ", ") + ".\n"
+}
+
+// pagePath returns the path and query of the address of a page, the address as it is when it has
+// none.
+func pagePath(page string) string {
+	u, err := url.Parse(page)
+	if err != nil || u.Path == "" {
+		return page
+	}
+	return u.RequestURI()
 }
 
 // warningsText lists the warnings under a heading, after the lead, nothing when there are none.

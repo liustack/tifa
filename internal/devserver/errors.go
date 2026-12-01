@@ -21,6 +21,10 @@ import (
 // maxBrowserReport bounds the body of an error a page reports. The dev client cuts longer texts.
 const maxBrowserReport = 128 << 10
 
+// maxPageReport bounds the body a page sends once it loaded. The dev client cuts the address at
+// 2,000 characters.
+const maxPageReport = 8 << 10
+
 // askAppWait bounds how long tifa dev waits for the app to answer for its errors or forget them.
 const askAppWait = 5 * time.Second
 
@@ -101,7 +105,12 @@ func (d *dev) waitChanges(ctx context.Context) bool {
 
 // collectErrors reads the errors of the browser, of the app and the failure the overlay shows.
 func (d *dev) collectErrors(ctx context.Context) (deverrors.Report, error) {
-	report := deverrors.Report{Browser: d.browser.List(), Warnings: d.b.p.Warnings()}
+	report := deverrors.Report{
+		Browser:      d.browser.List(),
+		HasPages:     d.o.Pipeline.HasPages(),
+		BrowserPages: d.pages.List(),
+		Warnings:     d.b.p.Warnings(),
+	}
 	if d.running() {
 		app, err := d.askApp(ctx)
 		switch {
@@ -118,30 +127,10 @@ func (d *dev) collectErrors(ctx context.Context) (deverrors.Report, error) {
 	return report, nil
 }
 
-// takeBrowserError keeps an error a page of tifa dev reports, see js/dev/client.js. Only a page
-// of tifa dev itself can send one: the origin must be the one the request went to, under
-// localhost or an IP address, which a site that points its own name at this machine cannot use.
+// takeBrowserError keeps an error a page of tifa dev reports, see js/dev/client.js.
 func (d *dev) takeBrowserError(w http.ResponseWriter, r *http.Request) {
-	if !plainHost(r.Host) || !sameOrigin(r) {
-		http.Error(w, "tifa dev takes errors only from its own pages", http.StatusForbidden)
-		return
-	}
-	// The whole body is read, so that the limit and the check of the JSON cover all of it.
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBrowserReport))
-	var tooLarge *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooLarge):
-		http.Error(w, fmt.Sprintf("an error report takes at most %d bytes", maxBrowserReport), http.StatusRequestEntityTooLarge)
-		return
-	case err != nil:
-		http.Error(w, "reading the error report: "+err.Error(), http.StatusBadRequest)
-		return
-	}
 	var e deverrors.BrowserReport
-	// Unmarshal takes one value and white space around it, nothing after it. The text of the browser
-	// may hold a lone surrogate, which becomes U+FFFD.
-	if err := json.Unmarshal(body, &e, jsontext.AllowInvalidUTF8(true)); err != nil {
-		http.Error(w, "the error report is not one JSON object: "+err.Error(), http.StatusBadRequest)
+	if !readPageReport(w, r, maxBrowserReport, "an error report", &e) {
 		return
 	}
 	switch e.Kind {
@@ -154,10 +143,54 @@ func (d *dev) takeBrowserError(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// takePageLoad keeps the address of a page of tifa dev that loaded, see js/dev/client.js.
+func (d *dev) takePageLoad(w http.ResponseWriter, r *http.Request) {
+	var p deverrors.PageReport
+	if !readPageReport(w, r, maxPageReport, "a page report", &p) {
+		return
+	}
+	if p.URL == "" {
+		http.Error(w, "the page report has no url", http.StatusBadRequest)
+		return
+	}
+	d.pages.Add(p.URL)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// readPageReport reads into v the JSON a page of tifa dev sent, of at most limit bytes, and answers
+// the request and returns false when it cannot. Only a page of tifa dev itself can send one: the
+// origin must be the one the request went to, under localhost or an IP address, which a site that
+// points its own name at this machine cannot use. what names the report in the answers.
+func readPageReport(w http.ResponseWriter, r *http.Request, limit int64, what string, v any) bool {
+	if !plainHost(r.Host) || !sameOrigin(r) {
+		http.Error(w, "tifa dev takes reports only from its own pages", http.StatusForbidden)
+		return false
+	}
+	// The whole body is read, so that the limit and the check of the JSON cover all of it.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		http.Error(w, fmt.Sprintf("%s takes at most %d bytes", what, limit), http.StatusRequestEntityTooLarge)
+		return false
+	case err != nil:
+		http.Error(w, "reading "+what+": "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	// Unmarshal takes one value and white space around it, nothing after it. The text of the browser
+	// may hold a lone surrogate, which becomes U+FFFD.
+	if err := json.Unmarshal(body, v, jsontext.AllowInvalidUTF8(true)); err != nil {
+		http.Error(w, what+" is not one JSON object: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 // forgetErrors drops the errors from before a build: those of the browser, and those of the app,
-// which keeps serving when the build fails.
+// which keeps serving when the build fails. It forgets the pages that loaded too.
 func (d *dev) forgetErrors(ctx context.Context) {
 	d.browser.Clear()
+	d.pages.Clear()
 	if !d.running() {
 		return
 	}

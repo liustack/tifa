@@ -15,6 +15,15 @@ import (
 // tifa dev never forwards a browser request under /__tifa/dev/ to the app.
 const Path = "/__tifa/dev/errors"
 
+// PagesPath is where tifa dev takes the address of each page that loaded in a browser (POST), so
+// that `tifa errors` can say whether a browser ran the pages since the last build.
+const PagesPath = "/__tifa/dev/pages"
+
+// PageReport is what a page sends to PagesPath once it loaded.
+type PageReport struct {
+	URL string `json:"url"`
+}
+
 // StatusPath is where tifa dev answers `tifa dev status` and `tifa dev --background` (GET) with its
 // Status at once, also during a build. Its answers carry PIDHeader.
 const StatusPath = "/__tifa/dev/status"
@@ -105,6 +114,11 @@ type Report struct {
 	Requests []Request `json:"requests"`
 	Browser  []Browser `json:"browser"`
 	Renders  []Render  `json:"renders"`
+	// HasPages is false for an app without pages, which no browser loads.
+	HasPages bool `json:"hasPages"`
+	// BrowserPages are the addresses of the pages that loaded in a browser since the last build
+	// started, oldest first. Errors of the browser come only from them.
+	BrowserPages []string `json:"browserPages"`
 	// Warnings are the warnings of the last build, such as those of the analysis, the idiom checks
 	// and the content. They are not errors: Empty ignores them.
 	Warnings []string `json:"warnings"`
@@ -120,6 +134,7 @@ func (r Report) Normal() Report {
 	r.Requests = orEmpty(r.Requests)
 	r.Browser = orEmpty(r.Browser)
 	r.Renders = orEmpty(r.Renders)
+	r.BrowserPages = orEmpty(r.BrowserPages)
 	r.Warnings = orEmpty(r.Warnings)
 	return r
 }
@@ -150,6 +165,37 @@ type BrowserErrors struct{ recent[Browser] }
 
 func (r *BrowserErrors) Add(e BrowserReport) {
 	r.add(e.Kind+"\n"+e.Message+"\n"+e.Stack, Browser{Kind: e.Kind, Title: e.Title, URL: e.URL, Text: e.Text})
+}
+
+// Pages keeps the addresses of the last Max different pages that loaded in a browser. The zero
+// value is empty and ready to use, and it is safe for concurrent use.
+type Pages struct {
+	mu   sync.Mutex
+	urls []string
+}
+
+// Add records that the page at url loaded. A page that loads again moves to the end.
+func (p *Pages) Add(url string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.urls = append(slices.DeleteFunc(p.urls, func(u string) bool { return u == url }), url)
+	if len(p.urls) > Max {
+		p.urls = slices.Delete(p.urls, 0, len(p.urls)-Max)
+	}
+}
+
+// List returns the addresses, oldest first, never nil.
+func (p *Pages) List() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string{}, p.urls...)
+}
+
+// Clear forgets every page.
+func (p *Pages) Clear() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.urls = nil
 }
 
 type counted[T any] interface{ withCount(int) T }

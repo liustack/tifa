@@ -149,6 +149,7 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 	mux.HandleFunc("GET "+deverrors.Path, d.serveErrors)
 	mux.HandleFunc("GET "+deverrors.StatusPath, d.serveStatus)
 	mux.HandleFunc("POST "+deverrors.Path, d.takeBrowserError)
+	mux.HandleFunc("POST "+deverrors.PagesPath, d.takePageLoad)
 	mux.Handle(devPrefix, http.NotFoundHandler())
 	if o.Vite != "" {
 		mux.Handle(VitePath, viteProxy(o.Vite))
@@ -388,6 +389,8 @@ type dev struct {
 	plain atomic.Pointer[func(string) bool]
 	// browser keeps the errors pages reported since the last build started.
 	browser deverrors.BrowserErrors
+	// pages keeps the pages that loaded in a browser since the last build started.
+	pages deverrors.Pages
 
 	mu       sync.Mutex
 	gen      int    // generation of the newest app started

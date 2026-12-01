@@ -3,6 +3,7 @@ package deverrors
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -94,7 +95,7 @@ func TestReportJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(data); got != `{"failure":null,"requests":[],"browser":[],"renders":[],"warnings":[]}` {
+	if got := string(data); got != `{"failure":null,"requests":[],"browser":[],"renders":[],"hasPages":false,"browserPages":[],"warnings":[]}` {
 		t.Fatalf("empty report = %s", got)
 	}
 	if !(Report{}).Empty() {
@@ -124,5 +125,30 @@ func TestReportJSON(t *testing.T) {
 		if r.Empty() {
 			t.Errorf("%+v is Empty", r)
 		}
+	}
+}
+
+// Pages keeps each address once, the one that loaded last at the end, and at most Max of them.
+func TestPages(t *testing.T) {
+	var p Pages
+	if got := p.List(); got == nil || len(got) != 0 {
+		t.Fatalf("empty list = %#v", got)
+	}
+	p.Add("http://h/a")
+	p.Add("http://h/b")
+	p.Add("http://h/a")
+	if got := strings.Join(p.List(), " "); got != "http://h/b http://h/a" {
+		t.Fatalf("list = %s", got)
+	}
+	for i := range Max + 5 {
+		p.Add("http://h/" + strconv.Itoa(i))
+	}
+	got := p.List()
+	if len(got) != Max || got[0] != "http://h/5" || got[Max-1] != "http://h/"+strconv.Itoa(Max+4) {
+		t.Fatalf("after %d pages: %d kept, %s to %s", Max+7, len(got), got[0], got[len(got)-1])
+	}
+	p.Clear()
+	if len(p.List()) != 0 {
+		t.Fatal("Clear left pages")
 	}
 }
