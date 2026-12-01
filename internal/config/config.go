@@ -149,6 +149,10 @@ type Server struct {
 	// POST /auth/apple/callback, whose requests are not checked at all.
 	TrustedOrigins []string
 	CrossSitePaths []string
+
+	// DebugSocket is the path of a Unix socket, mode 0600, that answers GET /stats with the JSON
+	// of tifa.Stats, for the stats command of the program and tifa deploy. Empty opens none.
+	DebugSocket string
 }
 
 // HTTPS reports whether Addr serves HTTPS.
@@ -353,6 +357,7 @@ func fields(c *Config) []field {
 		{"server.csp_policy", "The Content-Security-Policy of server.csp, to which pages add the hashes of their inline scripts", policyValue{&c.Server.CSPPolicy}},
 		{"server.trusted_origins", "Comma-separated origins whose pages may send cross-site writes, such as https://admin.example.com", originsValue{&c.Server.TrustedOrigins}},
 		{"server.cross_site_paths", "Comma-separated path patterns, such as POST /auth/callback, that accept cross-site writes", patternsValue{&c.Server.CrossSitePaths}},
+		{"server.debug_socket", "Path of a Unix socket, readable by the user of the program only, that answers GET /stats with the stats of the program, for its stats command and tifa deploy. Empty opens none", optionalValue{&c.Server.DebugSocket}},
 		{"ssr.vms", "Most JavaScript VMs, how many pages render at once. The program starts with up to 4 and loads more while renders wait. Defaults to one for each CPU, as many as the memory holds, at most 32", intValue{p: &c.SSR.VMs, min: 1}},
 		{"ssr.vm_memory", "Memory limit of each VM", sizeValue{&c.SSR.VMMemory, 1}},
 		{"ssr.vm_stack_depth", "How deep JavaScript calls may nest in each VM, at most 10000", intValue{p: &c.SSR.VMStackDepth, min: 1, max: MaxVMStackDepth,

@@ -808,6 +808,15 @@ func (s *server) run(ctx context.Context) error {
 	if err := unusedSocket(sockets, plainHTTP); err != nil {
 		return err
 	}
+	// The debug socket answers from before OnStart, which may take long, until the program stops.
+	if path := s.cfg.DebugSocket; path != "" {
+		ln, err := openDebugSocket(path)
+		if err != nil {
+			return err
+		}
+		defer serveDebug(ln)()
+		core.Logger().Info("tifa: debug socket at " + path)
+	}
 	// The sections of tifa.AddStats belong to this start: none before OnStart, none once it stops.
 	defer core.StartStats()()
 	if s.hooks.OnStart != nil {

@@ -162,6 +162,7 @@ func TestAppCommandNameClash(t *testing.T) {
 		{[]*cobra.Command{{Use: "version [what]"}}, `"version"`},
 		{[]*cobra.Command{{Use: "help"}}, `"help"`},
 		{[]*cobra.Command{{Use: "completion"}}, `"completion"`},
+		{[]*cobra.Command{{Use: "stats"}}, `"stats"`},
 		{[]*cobra.Command{{Use: "start", Aliases: []string{"serve"}}}, `command "start" of the app has the alias "serve", the name of a command of the program`},
 		{[]*cobra.Command{{Use: "seed"}, {Use: "seed"}}, `two commands of the app are named "seed"`},
 		{[]*cobra.Command{{Use: "seed"}, {Use: "fill", Aliases: []string{"seed"}}}, `two commands of the app are named "seed"`},
@@ -271,7 +272,7 @@ func TestProgramWithoutOnCommand(t *testing.T) {
 			names = append(names, strings.Fields(line)[0])
 		}
 	}
-	if want := []string{"completion", "config", "help", "serve", "version"}; !slices.Equal(names, want) {
+	if want := []string{"completion", "config", "help", "serve", "stats", "version"}; !slices.Equal(names, want) {
 		t.Errorf("commands %q, want %q", names, want)
 	}
 }

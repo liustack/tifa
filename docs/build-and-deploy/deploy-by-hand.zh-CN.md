@@ -2,7 +2,7 @@
 summary: '不用 `tifa deploy` 部署：为服务器构建、运行程序、不丢请求地重启、健康检查和指标'
 audience: app
 order: 16
-translatedFrom: c4f3e8564672
+translatedFrom: cc297960b3b7
 read_when:
   - '部署之后页面显示旧内容或缺少脚本'
   - '决定 Tifa 应用的 systemd 单元或 Dockerfile 需要什么'
@@ -70,6 +70,9 @@ After=shop.socket
 [Service]
 User=shop
 WorkingDirectory=/var/lib/shop
+RuntimeDirectory=shop
+RuntimeDirectoryMode=0700
+Environment=SERVER_DEBUG_SOCKET=/run/shop/debug.sock
 ExecStart=/srv/shop/shop
 Restart=on-failure
 RestartSec=2s
@@ -88,6 +91,7 @@ sudo systemctl restart shop.service
 - 重启服务，不要重启 socket。重启或停止 `shop.socket` 会关掉端口。
 - `StartLimitIntervalSec=0` 让 systemd 在程序一直失败时也不停地重启它。没有它，systemd 会在 10 秒内启动 5 次之后停手，把服务留在 failed 状态，于是一个能让程序反复崩溃的请求就能把站打停。`tifa deploy` 写的单元就是这样的。
 - `shop.service` 也是启用的，所以程序在开机时就启动并预热，而不是等第一个访客。
+- `RuntimeDirectory=shop` 为服务建 `/run/shop`，权限 `0700`，属于 `shop`，服务停止时删掉它。程序在那里打开它的[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)：`sudo -u shop /srv/shop/shop stats --server-debug-socket /run/shop/debug.sock` 打印它的统计。不想打开就去掉这三行。
 - 程序从 systemd 设置的 `LISTEN_PID`、`LISTEN_FDS` 和 `LISTEN_FDNAMES` 读取 socket，并把它们从自己的环境里去掉，所以它启动的程序看不到它们。这时不会监听 `server.addr`。日志行里写的是 `socket=systemd`。没有这些变量时，程序像以前一样自己监听。
 - systemd 以 root 身份打开端口，所以 1024 以下的端口不需要 `setcap` 或 `AmbientCapabilities`。
 - 用默认的 `server.shutdown_timeout`，一次停止最多需要大约 30 秒：10 秒给请求，再 10 秒给取消后仍在运行的请求，再 10 秒给 `OnShutdown`。systemd 等 90 秒（`TimeoutStopSec`）才杀掉程序。

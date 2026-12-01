@@ -69,6 +69,9 @@ After=shop.socket
 [Service]
 User=shop
 WorkingDirectory=/var/lib/shop
+RuntimeDirectory=shop
+RuntimeDirectoryMode=0700
+Environment=SERVER_DEBUG_SOCKET=/run/shop/debug.sock
 ExecStart=/srv/shop/shop
 Restart=on-failure
 RestartSec=2s
@@ -87,6 +90,7 @@ sudo systemctl restart shop.service
 - Restart the service, not the socket. Restarting or stopping `shop.socket` closes the port.
 - `StartLimitIntervalSec=0` keeps systemd restarting the program for as long as it fails. Without it, systemd stops after 5 starts in 10 seconds and leaves the service failed, so a request that crashes the program again and again takes the site down. `tifa deploy` writes its units this way.
 - `shop.service` is enabled too, so the program starts and prewarms at boot instead of on the first visitor.
+- `RuntimeDirectory=shop` makes `/run/shop` for the service, `0700` and owned by `shop`, and removes it when the service stops. The program opens its [debug socket](monitoring.md#reading-a-running-program-on-its-machine) there: `sudo -u shop /srv/shop/shop stats --server-debug-socket /run/shop/debug.sock` prints its stats. Leave the three lines out to open none.
 - The program reads the socket from `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`, which systemd sets, and removes them from its environment, so the programs it starts do not see them. `server.addr` is not listened on then. The log line says `socket=systemd`. Without these variables the program listens itself, as before.
 - systemd opens the port as root, so a port below 1024 needs no `setcap` or `AmbientCapabilities`.
 - With the default `server.shutdown_timeout`, a stop takes at most about 30 seconds: 10 for the requests, 10 more for those still running after they are canceled, and 10 for `OnShutdown`. systemd waits 90 seconds (`TimeoutStopSec`) before it kills the program.
