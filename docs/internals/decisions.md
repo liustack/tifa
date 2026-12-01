@@ -1462,7 +1462,9 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 - The socket on by default: a program run by hand or in a container opens nothing it was not asked to.
 - Commands of the app run through the socket inside the running program (2026-12-01), so that only one process writes a SQLite file. `release_command` runs the program of the new release while the old one serves, and the old one has none of the new migrations. A command would run in the program when one runs and alone when none does, a panic in it would take the site down, and the socket would change what it is for from reading to writing. Two processes writing one SQLite file are left to liustack/sqlite: its driver coordinates them through a channel of its own beside the database file.
 
-**Reopen when** `tifa deploy stats` is built: settle the flag's name, the folder of the socket for several programs on one machine, and Windows (a named pipe) then.
+**Details (2026-12-01).** The switch is the setting `server.stats_socket`, the path of the socket, empty (off) by default, so it is also `SERVER_STATS_SOCKET` and `--server-stats-socket` like every setting. `tifa deploy setup` gives the service `RuntimeDirectory=tifa-<app>` and `SERVER_STATS_SOCKET=%t/tifa-<app>/stats.sock`: systemd makes the folder `0700` for that app alone and removes it when the service stops, and a restart runs one process at a time, so two programs never want the same path. The socket speaks HTTP and answers `GET /stats` with the JSON of `tifa.Stats()`. `<program> stats` prints that JSON, for scripts and `tifa deploy stats`, and the summary for people (memo hits by route, render time, turned-away requests, VM replacements, plain hints) is `tifa deploy stats`, with `--json` for agents. `stats` is one of the program's own commands, so an app command cannot take that name. Windows needs no named pipe: Go opens Unix sockets there (Windows 10 and later), and deploying is Linux only.
+
+**Reopen when** apps on one machine need the stats of each other, or a host has no Unix sockets.
 
 ### Stats an app adds, and the default sections
 
@@ -1491,7 +1493,9 @@ tifa.AddStats("sqlite", func(ctx context.Context) (any, error) { return sqlite.S
 - A counter or gauge type for each field: the numbers are read by people and `tifa deploy stats`, and counters only grow, which is enough to tell them apart.
 - The resident memory and open files of the process in `process`: Go has no portable way to read them.
 
-**Reopen when** the stats socket is built: settle whether the socket also serves `net/http/pprof`, as a path of its own beside the stats.
+**Not now (2026-12-01).** `net/http/pprof` on the stats socket. The socket speaks HTTP, so it would be one more path.
+
+**Reopen when** someone needs a profile of a live program.
 
 ## Coding agents
 
