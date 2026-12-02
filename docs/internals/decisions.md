@@ -720,6 +720,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Not chosen: W-TinyLFU** (Caffeine, Ristretto). It needs one more structure for counting how often each key is seen. For a memo of pages, a segmented LRU is enough.
 
+### How the disk tier of the memo stores pages
+
+**Settled (2026-12-01, 2026-12-02), not built yet.** A disk tier below the memo in memory keeps pages the memory drops. It writes files of 64 MiB only at their end, gathers entries in memory and writes them in large pieces, and drops the oldest file whole when the folder is full. Nothing is written in place. It treats every page alike, signed in or not. A page goes to disk when the memory drops it after it was hit at least once there.
+
+**Why.** Disks and the page cache are fast at large writes in order and slow at small ones in place, as Kafka, Bitcask and CacheLib's Navy all build on. Writing every page the memory drops wrote 3.5 to 28 GB per million requests in a simulation of a real CDN trace and of sites of 50,000 to 500,000 pages. Writing only those hit once wrote 45 to 500 times less and kept 60% to 98% of the hits gained.
+
+**Not chosen.** One file per page (a file system makes a poor store of many small files), bbolt, pebble or SQLite (more than a cache of pages needs), writing every page the memory drops (see above), and writing only the pages of visitors not signed in (the memo treats every page alike).
+
 ### A priority for the memo in route.go
 
 **Turned down (2026-11-26).** A priority, or any value besides `false`, for `Memo` in `route.go`, to say which pages the memo should keep when it is full.
