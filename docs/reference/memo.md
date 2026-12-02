@@ -1,5 +1,5 @@
 ---
-summary: 'The render memo and how it differs from Cache: `ssr.memo_size`, ETag, query parameters, signed-in pages, data that changes on every request'
+summary: 'The render memo and how it differs from Cache: `ssr.memo_size`, its folder on disk, ETag, query parameters, signed-in pages, data that changes on every request'
 audience: app
 order: 2
 read_when:
@@ -14,6 +14,7 @@ read_when:
   - A component reads a query parameter and the page hydrates differently, or you wonder whether tracking parameters cost renders
   - Wondering whether `/sitemap.xml`, `/llms.txt` or a `.md` file is built again on each request
   - Wondering why a write to Layout data makes other pages render again, or whether parts of a page could be kept
+  - Giving the render memo a folder on disk with `ssr.memo_disk`, or reading `Memo.Disk` in `tifa.Stats()`
 ---
 
 # The render memo
@@ -102,6 +103,12 @@ When that shared render fails, every request that waited for it gets the same er
 - **Requests that ask for the same file and list at the same time share one build**, also with `ssr.memo_size` 0, where every request builds its own file.
 - **Counted with the pages.** They share `ssr.memo_size` and the order in which the rules for what goes, and `Entries`, `Hits`, `Misses` and `Shared` count them too: a miss is a file built. They have no `X-Tifa-Render` header. `/robots.txt` does not change, so it is not in the memo.
 
+## A folder on disk
+
+With `ssr.memo_disk` set to a folder, the pages the memo drops from memory go to files there, and a request for one of them reads it back in about a millisecond instead of rendering it. After the program starts, every page memory drops goes to the folder until it holds `ssr.memo_disk_size`, 1 GiB by default. From then on only the pages that were hit while in memory go there, and the oldest files make room. A restart of the same build starts with the pages already in the folder. Everything in it is a copy of a render, so losing the folder or a file in it only costs renders.
+
+It takes pages out of the program's memory, not out of the machine's: the system keeps the files it read recently in memory, and in a container that memory counts toward its limit. The two write buffers take 2 MiB of `ssr.memo_size`, which must then be above 2 MiB. The program makes the folder with mode `0700` and does not start when others may read it. A second program of the same build, such as one that starts during a deploy, runs without the folder until the first one exits, and the folders of other builds that no program holds are deleted. An error of the disk turns the folder off until the program restarts, and is logged once. A page that takes more than 1 MiB in the memo is not written. `tifa dev` does not use the folder. See [Settings](settings.md).
+
 ## Limits
 
 - **A component that reads the time or a random number** (`Date.now()`, `Math.random()`) puts a value into the HTML that is not in the input, and so not in the key, and the memo would give it to later visitors. Hydration needs the same. Under `tifa dev` every page is rendered a second time with the clock 36 hours on. When the two differ, the terminal and the dev overlay say so, show the first place where they part and list the places in your code that read the time or a random number. The page is not memoized until it is fixed. The check does not run in a built app. For a page that must show such a value on purpose, such as the time of the server, write `const Memo = false` in its `route.go`: it renders for every request and gets no `ETag`.
@@ -151,8 +158,8 @@ The memo keeps one gzip form of each page and sends it in the encoding each visi
 
 ## Seeing it work
 
-- `X-Tifa-Render` on a page: `vm` is a render for this request, `memo` a hit, `shared` a render another request started at the same time, `none` a 304 or an answer that did not go through the VM.
+- `X-Tifa-Render` on a page: `vm` is a render for this request, `memo` a hit, `disk` a hit read from the folder of `ssr.memo_disk`, `shared` a render another request started at the same time, `none` a 304 or an answer that did not go through the VM.
 - A request with `If-None-Match` gets 304 when the key did not change, before the memo is asked.
-- `tifa.Stats().Memo` has `Entries`, `Hits`, `Misses`, `Shared` and `Evictions` (the pages dropped to make room for another, those hit only once first), `SamePage` (the renders whose data changed while the page did not, see [Data that changes on every request](#data-that-changes-on-every-request)) and `Routes`, the same counts for each route. `MemoBytes` against `MemoSize` shows how full the memo is. See [Watching a running app](../build-and-deploy/monitoring.md) for what to read in them and a route that writes them for Prometheus.
+- `tifa.Stats().Memo` has `Entries`, `Hits`, `Misses`, `Shared` and `Evictions` (the pages dropped to make room for another, those hit only once first), `SamePage` (the renders whose data changed while the page did not, see [Data that changes on every request](#data-that-changes-on-every-request)) and `Routes`, the same counts for each route. `MemoBytes` against `MemoSize` shows how full the memo is. `Disk` is the folder of `ssr.memo_disk`: `Ready` while the program holds it and has read what was in it, `Entries` and `Bytes` on disk now, `Hits` the pages read from it (which count in `Hits` too), `Writes` the pages written, `Dropped` the pages not written because the disk was behind or past its write rate of 16 MB/s, and `Errors`. See [Watching a running app](../build-and-deploy/monitoring.md) for what to read in them and a route that writes them for Prometheus.
 
 For numbers, see [Performance](performance.md).
