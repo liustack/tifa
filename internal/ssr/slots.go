@@ -44,10 +44,7 @@ const (
 // NewNonce draws the nonce of one render, 32 hexadecimal digits.
 func NewNonce() string {
 	var b [nonceBytes]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		// crypto/rand does not fail on the platforms tifa runs on, see its documentation.
-		panic(fmt.Errorf("ssr: read random bytes: %w", err))
-	}
+	rand.Read(b[:]) // never fails: crypto/rand crashes the program itself when the system cannot give randomness
 	return hex.EncodeToString(b[:])
 }
 
