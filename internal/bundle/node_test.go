@@ -408,6 +408,13 @@ func TestNodeEnvPurgesAllocatorMemoryAtOnce(t *testing.T) {
 	if got := get(env, "NODE_ENV"); !slices.Equal(got, []string{"NODE_ENV=production"}) {
 		t.Errorf("NODE_ENV = %q, want production", got)
 	}
+	env = nodeEnv([]string{"PATH=/bin", "GOOS=linux", "GOARCH=amd64"}, "production")
+	if got := get(env, "GOOS"); len(got) != 0 {
+		t.Errorf("the build target reaches Node: %q", got)
+	}
+	if got := get(env, "GOARCH"); len(got) != 0 {
+		t.Errorf("the build target reaches Node: %q", got)
+	}
 	env = nodeEnv([]string{"MIMALLOC_PURGE_DELAY=500"}, "development")
 	if got := get(env, "MIMALLOC_PURGE_DELAY"); !slices.Equal(got, []string{"MIMALLOC_PURGE_DELAY=500"}) {
 		t.Errorf("a value of the shell is kept: MIMALLOC_PURGE_DELAY = %q", got)

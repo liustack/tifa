@@ -11,6 +11,7 @@ import (
 
 	"github.com/liustack/tifa/internal/analyze"
 	"github.com/liustack/tifa/internal/bundle"
+	"github.com/liustack/tifa/internal/toolenv"
 	"github.com/spf13/cobra"
 )
 
@@ -131,6 +132,7 @@ func typeCheck(ctx context.Context, root string, stdout, stderr io.Writer) error
 	}
 	cmd := exec.CommandContext(ctx, node, tsc, "--noEmit")
 	cmd.Dir = root
+	cmd.Env = toolenv.Tool(os.Environ())
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	return cmd.Run()
 }

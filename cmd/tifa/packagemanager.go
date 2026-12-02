@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/liustack/tifa/internal/toolenv"
 	"golang.org/x/mod/semver"
 )
 
@@ -85,7 +86,7 @@ func (m packageManager) run(root string, out, errOut io.Writer, args ...string) 
 		}
 		return errNoNpm
 	}
-	if err := runIn(root, out, errOut, nil, string(m), args...); err != nil {
+	if err := runIn(root, out, errOut, toolenv.Tool(os.Environ()), string(m), args...); err != nil {
 		return fmt.Errorf("%s %s failed: %w", m, strings.Join(args, " "), err)
 	}
 	return nil

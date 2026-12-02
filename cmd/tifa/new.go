@@ -21,6 +21,7 @@ import (
 
 	"github.com/liustack/tifa/internal/bundle"
 	"github.com/liustack/tifa/internal/config"
+	"github.com/liustack/tifa/internal/toolenv"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/module"
 )
@@ -66,7 +67,12 @@ type newApp struct {
 // runNewStep runs a step of tifa new, go mod tidy or the install, in the folder of the new app.
 // Tests replace it.
 var runNewStep = func(dir string, out, errOut io.Writer, name string, args ...string) error {
-	return runIn(dir, out, errOut, nil, name, args...)
+	// The install runs the prepare script of the app, which runs go: a tool, not the build.
+	var env []string
+	if name != "go" {
+		env = toolenv.Tool(os.Environ())
+	}
+	return runIn(dir, out, errOut, env, name, args...)
 }
 
 // gitStep is the step of tifa new that makes the git repository, as it is printed when it is left

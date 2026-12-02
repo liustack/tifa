@@ -21,6 +21,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ### Fixed
 
+- The first `tifa deploy` from a Mac, or `GOOS=linux tifa build` with no `node_modules`, no longer fails with "exec format error" in `pnpm install`: the package manager, Node and `tsc` now run without `GOOS`, `GOARCH` and the other variables that choose the target of a Go build, so a `prepare` script that runs `go tool tifa gen` builds for the machine it runs on.
 - On Windows, `tifa dev` no longer stops seeing changes when many files change at once, such as in a `git checkout` that adds a folder. Its file watcher could wait for itself and hang.
 - On Windows, `tifa dev` no longer keeps the folders inside the app root open to watch them, so removing a folder while it runs, with `rm -rf` or a code generator that rebuilds its output, no longer fails with "The directory is not empty", and making a file or folder of the same name right after no longer fails with "Access is denied". One watch now covers the whole app root.
 - When so many files change at once that `tifa dev` loses track of some, such as during a `git checkout` or `pnpm install`, a page loaded right then waits until it has looked at every file again. It could be answered before, from the build of before the change.

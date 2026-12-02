@@ -18,6 +18,7 @@ import (
 
 	"github.com/liustack/tifa/internal/foreign"
 	"github.com/liustack/tifa/internal/realpath"
+	"github.com/liustack/tifa/internal/toolenv"
 	"github.com/liustack/tifa/js"
 )
 
@@ -456,7 +457,7 @@ func (n *Node) Foreign(files []string) (map[string]*foreign.Facts, error) {
 // program allocates again, so after an SSR build Node holds about 1 GB for nothing. If Rolldown
 // changes its allocator this setting silently does nothing. A value the user set stays.
 func nodeEnv(environ []string, mode string) []string {
-	env := slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
+	env := slices.DeleteFunc(toolenv.Tool(environ), func(kv string) bool {
 		return strings.HasPrefix(kv, "NODE_ENV=")
 	})
 	env = append(env, "NODE_ENV="+mode)
