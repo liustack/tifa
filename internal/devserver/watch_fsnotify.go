@@ -1,4 +1,4 @@
-//go:build !(darwin || dragonfly || freebsd || netbsd || openbsd)
+//go:build !(darwin || dragonfly || freebsd || netbsd || openbsd || windows)
 
 package devserver
 
@@ -12,7 +12,8 @@ const watchesFiles = false
 // fsnotify.ErrEventOverflow, which makes the watcher look at everything again.
 const maxQueued = 1 << 16
 
-// newSystemWatcher returns fsnotify's watcher: inotify on Linux, ReadDirectoryChangesW on Windows.
+// newSystemWatcher returns fsnotify's watcher: inotify on Linux. macOS and the BSDs have tifa's
+// own kqueue watcher (watch_kqueue.go), Windows its own (watch_windows.go).
 func newSystemWatcher() (*systemWatcher, error) {
 	fw, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -23,11 +24,12 @@ func newSystemWatcher() (*systemWatcher, error) {
 }
 
 // pump reads the events and errors of fsnotify as they come and hands them on in order, so that
-// fsnotify never waits for the watcher. On Windows, fsnotify's Add and Remove go through the
-// goroutine that sends its events, and the watcher calls them while it handles events: with 50
-// events unread, both would wait for each other. Once maxQueued events wait, pump drops the next
-// ones and hands on fsnotify.ErrEventOverflow, once until the watcher took it. When fsnotify closes its events, pump closes both
-// of its channels, dropping what was not read.
+// fsnotify never waits for the watcher, and the system's queue of events does not fill while the
+// watcher is busy. fsnotify on Windows needed it most: its Add and Remove went through the
+// goroutine that sends its events, and with 50 events unread, the watcher and fsnotify waited for
+// each other. Once maxQueued events wait, pump drops the next ones and hands on
+// fsnotify.ErrEventOverflow, once until the watcher took it. When fsnotify closes its events, pump
+// closes both of its channels, dropping what was not read.
 func pump(in <-chan fsnotify.Event, inErrs <-chan error) (<-chan fsnotify.Event, <-chan error) {
 	out, outErrs := make(chan fsnotify.Event), make(chan error)
 	go func() {

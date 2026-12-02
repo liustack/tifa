@@ -2,7 +2,7 @@
 summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
 audience: app
 order: 2
-translatedFrom: 81af4861d30d
+translatedFrom: 16dbb05bc218
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'
@@ -77,6 +77,7 @@ tifa dev: 07:35:36 watching app/assets would use up the system's file watches, s
 
 - 在 macOS、FreeBSD、OpenBSD、NetBSD 和 DragonFly 上，`tifa dev` 用 kqueue 监视。一个被监视的文件夹占一个文件描述符，里面属于[各种改动触发什么的表](dev-reloads.zh-CN.md#what-each-change-triggers)所列类型的每个文件、每个嵌入的文件和 `content/` 下的每个文件也各占一个，之后才出现的也一样。其他文件，比如 `content/` 之外的图片，不占。`tifa dev` 拿这些去和一个进程可以打开的数量的一半比（打开文件上限和 `kern.maxfilesperproc` 中较小的那个），超出的文件夹改为轮询，被监视的文件夹里文件增长超过这个数时也一样。
 - 在 Linux 上，监视一个文件夹占用户的一个 inotify watch，编辑器和其他工具共用这些 watch。`tifa dev` 最多用 `fs.inotify.max_user_watches` 的一半。
+- 在 Windows 上，一个 watch 就覆盖应用根目录和里面的每个文件夹，所以没有要守的上限。
 - 如果系统先耗尽了，因为其他程序占着很多 watch 或文件，`tifa dev` 会对它没法监视的文件夹做轮询，交还它持有的几个 watch，并继续工作。如果它在 `tifa dev` 运行期间耗尽，比如某个文件打不开，`tifa dev` 就停止用系统事件监视，轮询每个文件夹，并重新比较每个文件。
 - 一次轮询会列出被轮询的文件夹，只对大小、修改时间或身份变过的文件算哈希。两次轮询之间，`tifa dev` 至少等一秒，并且至少等上一次轮询耗时的十倍。一个被监视、条目有变化的文件夹，按同样的规则重新列出，不受一秒下限限制，所以一个不断增长的文件夹不会花得更多。因此轮询和列出各自最多占一个 CPU 核的十分之一左右，这还在处理文件事件和重建之外。
 - 一次轮询要多久，随文件数增长，也取决于机器和它的磁盘。在 Apple M4 上，文件都在系统缓存里时，我们的运行中对 20,000 个文件的一次轮询用了 45 到 65 毫秒。只要一次轮询用时不到十分之一秒，被轮询文件夹里的改动大约一秒内就会被发现，然后照常构建。
@@ -94,6 +95,7 @@ tifa dev: 07:35:36 watching app/assets would use up the system's file watches, s
 - Ctrl-C、Ctrl-Break 和关闭控制台窗口都会停掉它。Windows 没有一个程序能发给另一个程序的信号，所以 `tifa dev stop` 会设置一个 `tifa dev` 在等的事件 `Local\tifa-dev-stop-<pid>`。这个事件属于 Windows 登录会话，所以 `stop` 只能到达在同一个会话里启动的 `tifa dev`。
 - 重启应用时，`tifa dev` 关闭应用的标准输入（应用会一直读到它结束），然后像 SIGTERM 那样关闭：`OnShutdown` 会运行。应用的代码不需要为此做任何事。
 - `tifa dev` 运行在一个 job object 里（Windows 把一组进程当作一个整体来处理的方式），应用在它里面自己的一个 job object 里。`tifa dev` 被杀掉时（从任务管理器或 `taskkill /F`），Windows 会同时结束 Node、Vite、`go build`、应用以及应用启动的东西。这时应用得不到 `OnShutdown`。如果 Windows 拒绝建立 job object，`tifa dev` 会立刻停下，报一个写出失败调用名的错误，什么也不启动。
+- `tifa dev` 不会一直打开应用根目录里的任何文件夹，所以它运行时，可以删掉一个文件夹再马上建出同名的，像 `rm -rf` 或重建输出的代码生成器那样。
 - `tifa dev` 要等写文件的程序把文件关掉才看得到已保存的文件。写完后仍然保持文件打开的编辑器，可能让下一个页面请求拿不到改动。
 - 保存之后，`tifa dev` 马上会读这个文件，看它有没有变。Windows 不允许别的程序把另一个文件改名覆盖到一个打开着的文件上，所以恰好在这一刻到来的保存可能失败，提示 "Access is denied"。编辑器会重试，用改名来保存的脚本也应该重试。
 - Windows 不允许覆盖正在运行的程序。每次 Go 构建之前，`tifa dev` 都会把应用运行所用的程序 `bin\tifa-dev.exe` 改名为 `bin\tifa-dev.old-<number>.exe`，并删除前几次构建留下、现在已经不在运行的那些。

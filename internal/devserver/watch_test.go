@@ -2,6 +2,7 @@ package devserver
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -210,6 +211,48 @@ func TestWatcherReportsFoldersUnderContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectBatch(t, dir, w)
+}
+
+// A code generator, or rm -rf, removes a whole tree of watched folders and makes the same names
+// again at once. Neither the removal nor the new folders and files may fail because the watcher
+// holds the folders, and the watcher follows the new tree: each round writes other content.
+func TestWatcherFollowsATreeRemovedAndMadeAgain(t *testing.T) {
+	dir := newApp(t)
+	files := []string{"app/gen/a.ts", "app/gen/one/b.ts", "app/gen/one/two/c.ts", "app/gen/one/two/three/d.ts", "app/gen/other/e.ts"}
+	for _, f := range files {
+		writeFile(t, dir, f, "start")
+	}
+	w := startWatcher(t, dir)
+	for round := range 5 {
+		if err := os.RemoveAll(filepath.Join(dir, "app/gen")); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		for _, f := range files {
+			writeFile(t, dir, f, fmt.Sprintf("round %d", round))
+		}
+		writeFile(t, dir, "marker.ts", fmt.Sprintf("round %d", round))
+		// The removal and the new files may come in one batch or in several: what counts is
+		// where each file ends up.
+		last := map[string]op{}
+		done := func() bool {
+			for _, f := range append([]string{"marker.ts"}, files...) {
+				if o, ok := last[f]; !ok || o == removed {
+					return false
+				}
+			}
+			return true
+		}
+		for !done() {
+			for _, c := range nextBatch(t, w.changes, w.catchUp) {
+				last[c.path] = c.op
+			}
+		}
+		for p := range last {
+			if p != "marker.ts" && !slices.Contains(files, p) {
+				t.Fatalf("round %d: reported %s, which did not change", round, p)
+			}
+		}
+	}
 }
 
 func TestWatcherReportsRemovedDirectories(t *testing.T) {
