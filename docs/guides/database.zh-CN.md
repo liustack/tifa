@@ -2,7 +2,7 @@
 summary: '怎样用 SQLite 保存数据：用 goose 做迁移和让回滚一直能用的规则、`database is locked`、把 `db.backup` 备份到 R2 或 S3、Postgres'
 audience: app
 order: 2
-translatedFrom: c0b122e9028c
+translatedFrom: 81f5440aaacc
 read_when:
   - '给 Tifa 应用加数据库，或者扩充 `tifa new` 写出的那个'
   - '修改一个已经在运行的应用的表'
@@ -271,7 +271,7 @@ PRAGMA foreign_keys = ON;
 部署可以在两个时间点之一运行迁移。两种方式运行的都是 `db.go` 里同一个 `migrate`。
 
 - **启动时，这是默认方式。** 新发布的 `OnStart` 通过 `OpenDB` 运行迁移。这时 `tifa deploy` 已经停掉了旧程序，所以迁移运行期间站点会停顿：请求在 socket 上等着，新发布开始监听后得到回答，一个都不会丢。一个短迁移只给重启本身的停顿多加一点点时间。
-- **切换前，在 `tifa.yaml` 里写 `deploy.release_command: migrate`。** 部署用新发布运行一次 `migrate` 命令（`tifa new` 把它写在 `db.go` 里，并在 `app/hooks.go` 的 `OnCommand` 里加上），在启动新发布之前，这时旧发布继续服务（见[发布命令](../build-and-deploy/deploy.zh-CN.md#the-release-command)）。命令失败时，什么都不切换。之后新发布的 `OnStart` 找不到要运行的迁移，所以停顿只剩重启。在 SQLite 上，这样做能让长迁移期间的读照常进行，但写不行：迁移在它的文件提交之前一直占着写锁，所以旧发布的写入会等 `busy_timeout`（5 秒），然后以 `database is locked` 失败。把长迁移拆成短文件，或者在空闲的时候运行。
+- **切换前，在 `tifa.yaml` 里写 `deploy.release_command: migrate`。** 部署用新发布运行一次 `migrate` 命令（`tifa new` 把它写在 `db.go` 里，并在 `app/hooks.go` 的 `OnCommand` 里加上），在启动新发布之前，这时旧发布继续服务（见[发布命令](../build-and-deploy/deploy.zh-CN.md#the-release-command)）。命令失败时，什么都不切换。之后新发布的 `OnStart` 找不到要运行的迁移，所以停顿只剩重启。在 SQLite 上，这样做能让长迁移期间的读照常进行，但写不行：迁移在它的文件提交之前一直占着写锁，所以旧发布的写入会等 `busy_timeout`（5 秒），然后以 `database is locked` 失败。把长迁移拆成短文件，或者在空闲的时候运行。要改一张大表，就每次复制或更新几千行，每批用一个单独的事务，做法见驱动的[迁移](https://github.com/liustack/sqlite/blob/main/docs/migrations.md)。
 
 两种方式的规则相同：
 
