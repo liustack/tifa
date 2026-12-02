@@ -1,6 +1,7 @@
 package devserver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -154,4 +155,43 @@ func TestWatcherTakesOverAtTheDirectoryItself(t *testing.T) {
 	seeChanges(t, w, change{"a/x.ts", removed}, change{"lib/real/x.ts", created})
 	writeFile(t, dir, "lib/real/x.ts", "two")
 	seeChanges(t, w, change{"lib/real/x.ts", modified})
+}
+
+// The watcher adds and removes watches while it handles events, so neither may wait for the events
+// to be read. fsnotify's Add and Remove on Windows go through the goroutine that sends its events,
+// which waits once 50 are not read: a git checkout that made a folder hung the watcher.
+func TestSystemWatcherAddsAndRemovesWithEventsUnread(t *testing.T) {
+	dir := t.TempDir()
+	sys, err := newSystemWatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sys.close()
+	if err := sys.add(dir); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 200 {
+		writeFile(t, dir, fmt.Sprintf("f%d.ts", i), "x")
+	}
+	time.Sleep(200 * time.Millisecond) // for the events to come, and none is read
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		err := sys.add(sub)
+		if err == nil {
+			err = sys.remove(sub)
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("add or remove waits for the events to be read")
+	}
 }
