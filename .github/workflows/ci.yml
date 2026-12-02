@@ -243,14 +243,6 @@ jobs:
       # reads. The tests that run the server scripts need sh and skip here.
       - name: Test tifa deploy
         run: go test -count=1 -v -timeout 10m -run 'Deploy|Setup' ./cmd/tifa/
-      # How fast write() goes through the page cache for each size of write, which sets the size of
-      # the write buffers of the disk tier of the render memo. Only windows-2025 has a D: disk.
-      - name: Measure the write sizes of the memo's disk tier
-        if: matrix.os == 'windows-2025'
-        run: go test -count=1 -v -run TestWriteCurve ./internal/memodisk/
-        env:
-          MEMODISK_CURVE: "1"
-          MEMODISK_CURVE_DIR: 'D:\work\tmp'
       # The end-to-end tests of tifa dev, on copies of the apps under test/apps that have npm
       # packages. The ones that test Unix things are in _unix_test.go files and do not build here.
       - name: Install the packages of the apps that the tifa dev tests use
