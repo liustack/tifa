@@ -116,7 +116,7 @@ func newServer(cfg config.Config, hooks Hooks) *server {
 	s := &server{
 		cfg: cfg.Server, hooks: hooks, mux: http.NewServeMux(),
 		routes: map[string]map[string]func(*tifa.Ctx) error{}, pages: map[string]bool{}, uncached: map[string]bool{}, query: map[string][]string{}, kinds: map[string]queryKinds{}, shared: map[string]time.Duration{},
-		modules: map[string][]string{}, layouts: map[string]layoutChain{}, memo: newRenderMemo(cfg.SSR.MemoSize), lists: map[string]siteList{},
+		modules: map[string][]string{}, layouts: map[string]layoutChain{}, memo: newRenderMemo(memoSize(cfg.SSR)), lists: map[string]siteList{},
 		langs: map[string][]string{}, layoutLangs: map[string][]string{},
 	}
 	s.crossSite = crossSiteProtection(cfg.Server)

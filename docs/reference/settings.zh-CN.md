@@ -2,10 +2,10 @@
 summary: 'Tifa 应用的每一项设置：名称、默认值、参数、环境变量和作用'
 audience: app
 order: 7
-translatedFrom: 156ef1cde07f
+translatedFrom: fb08755a55e5
 read_when:
   - '修改会话的有效时长、会话 Cookie 名，或者默认会话存储可以用多少内存'
-  - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆，或者带 `Cache` 的页面发出的 Cache-Control'
+  - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆和它在磁盘上的文件夹，或者带 `Cache` 的页面发出的 Cache-Control'
   - '设置构建的静态文件文件夹'
   - '设置应用的默认语言、URL 里的语言前缀，或者站点的地址'
   - '设置 `tifa deploy` 的服务器或域名'
@@ -14,7 +14,7 @@ read_when:
 
 # 设置项 {#settings}
 
-表示大小的设置（`server.body_limit`、`ssr.vm_memory`、`ssr.memo_size`、`session.memory_limit`）接受一个整数加单位 `B`、`KiB`、`MiB` 或 `GiB`，比如 `64MiB`。单位区分大小写，前面不能有空格。`4MB`、`4mb` 和 `1.5MiB` 会被拒绝，程序不会启动。见[值的格式](../build-and-deploy/config.zh-CN.md#value-formats)。
+表示大小的设置（`server.body_limit`、`ssr.vm_memory`、`ssr.memo_size`、`ssr.memo_disk_size`、`session.memory_limit`）接受一个整数加单位 `B`、`KiB`、`MiB` 或 `GiB`，比如 `64MiB`。单位区分大小写，前面不能有空格。`4MB`、`4mb` 和 `1.5MiB` 会被拒绝，程序不会启动。见[值的格式](../build-and-deploy/config.zh-CN.md#value-formats)。
 
 | 键 | 默认值 | 参数和环境变量 | 作用 |
 | --- | --- | --- | --- |
@@ -52,6 +52,8 @@ read_when:
 | `ssr.queue_limit` | `32` | `--ssr-queue-limit`、`SSR_QUEUE_LIMIT` | 允许等待 VM 的渲染数，不含已经在运行的渲染。`0` 表示没有空闲 VM 时立刻拒绝。队列满了会以 503 回答，带 `Retry-After: 1` |
 | `ssr.wait_timeout` | `3s` | `--ssr-wait-timeout`、`SSR_WAIT_TIMEOUT` | 等待 VM 的最长时间。到期会以 503 回答，带 `Retry-After: 1`，不启动也不替换 VM。它和 `ssr.timeout` 是分开的，后者在拿到 VM 之后才开始计时 |
 | `ssr.memo_size` | `64MiB` | `--ssr-memo-size`、`SSR_MEMO_SIZE` | 渲染记忆 memo 的大小，按它保存的字节数算：每个页面和每个站点文件（比如 `llms-full.txt`）一种形式，开了 `server.compress` 时是它的 gzip 形式，否则是它的 HTML（见[压缩](server-program.zh-CN.md#compression)）。满了之后，只被命中过一次的条目先丢，所以只来一次的一批地址挤不掉被反复访问的页面。`0` 会关掉它，不过同时没命中同一个页面或文件的请求仍然共用一次渲染。memo 是什么、为什么安全：[渲染记忆 memo](memo.zh-CN.md)。页面可以用 `Memo = false` 为自己关掉 memo（见 [SSR 与缓存](../pages-and-data/ssr-and-cache.zh-CN.md#ssr-and-cache)） |
+| `ssr.memo_disk` | 无 | `--ssr-memo-disk`、`SSR_MEMO_DISK` | 渲染记忆 memo 存放从内存里丢掉的页面的文件夹，再有请求要这样的页面时从文件读，不用重新渲染。为空时不存。程序以 `0700` 权限创建这个文件夹，别人能读它时程序不会启动。它的写缓冲区占 `ssr.memo_size` 里的 2 MiB，所以这时 `ssr.memo_size` 必须大于 2 MiB。`tifa dev` 不用它。见[磁盘上的文件夹](memo.zh-CN.md#a-folder-on-disk) |
+| `ssr.memo_disk_size` | `1GiB` | `--ssr-memo-disk-size`、`SSR_MEMO_DISK_SIZE` | `ssr.memo_disk` 文件夹的大小，至少 `128MiB`。程序启动后，memo 丢掉的每个页面都写进去，直到装满，之后只写在内存里被命中过的页面，最旧的文件给新的腾地方 |
 | `cache.s_maxage` | `1m` | `--cache-s-maxage`、`CACHE_S_MAXAGE` | 写了 `const Cache = true` 的页面的 `s-maxage`：程序前面的共享缓存（比如 CDN）可以保存它多久。见[给 CDN 用的缓存](../pages-and-data/ssr-and-cache.zh-CN.md#cache-for-cdns) |
 | `session.cookie` | `__Host-tifa_session` | `--session-cookie`、`SESSION_COOKIE` | 会话 cookie 的名字。在 `tifa dev` 下会去掉 `__Host-` 前缀，见[会话](../pages-and-data/sessions.zh-CN.md) |
 | `session.max_age` | `720h` | `--session-max-age`、`SESSION_MAX_AGE` | 会话从 `tifa.SetSession` 创建它的那一刻起能持续多久，至少一秒。它不会续期 |

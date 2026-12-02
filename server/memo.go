@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/liustack/tifa/internal/core"
+	"github.com/liustack/tifa/internal/memodisk"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -60,9 +61,12 @@ type renderMemo struct {
 	// routes holds the counts of each route by its pattern (route). A route enters on its first
 	// request and stays, so a request reads it without a lock.
 	routes sync.Map // of string to *routeCounts
+	// disk is the disk tier, nil without one (ssr.memo_disk). A page dropped from memory after a
+	// hit goes there, and a request that misses memory looks there before it renders.
+	disk *memodisk.Store
 	// Hooks of the tests, nil otherwise: fetching runs as fetch starts, landing between storing
-	// a render and ending its flight.
-	fetching, landing func()
+	// a render and ending its flight, diskReading before a flight reads the disk tier.
+	fetching, landing, diskReading func()
 }
 
 // flight is the one render of a page that every request missing it waits for, see fetch.
@@ -74,6 +78,8 @@ type flight struct {
 	page cachedPage
 	keep keep
 	err  error
+	// disk is set when the page came from the disk tier.
+	disk bool
 }
 
 type cached struct {
@@ -81,6 +87,9 @@ type cached struct {
 	url  string // the URL the render saw, "" for a page urls does not hold
 	page cachedPage
 	prot bool // in the protected list
+	// hit is set by a hit, and for a page read from the disk tier: only such a page goes to disk
+	// when memory drops it.
+	hit bool
 }
 
 // cachedPage is a rendered page as the cache keeps it: one form of it, never changed after the page
@@ -161,6 +170,7 @@ func (c *renderMemo) stats() (render core.MemoStats, used int64) {
 	c.mu.Lock()
 	render.Entries, render.Evictions, used = c.entries, c.evictions, c.used
 	c.mu.Unlock()
+	render.Disk = c.diskStats()
 	c.routes.Range(func(pattern, counts any) bool {
 		r := counts.(*routeCounts)
 		s := core.MemoRouteStats{Hits: r.hits.Load(), Misses: r.misses.Load(), Shared: r.shared.Load(), SamePage: r.samePage.Load()}
@@ -199,6 +209,7 @@ func (c *renderMemo) get(key string) (cachedPage, bool) {
 // and the protected pages that no longer fit go back to the head of probation.
 func (c *renderMemo) hitLocked(e *list.Element) {
 	v := e.Value.(*cached)
+	v.hit = true
 	switch {
 	case v.prot:
 		c.protected.MoveToFront(e)
@@ -276,8 +287,19 @@ func (c *renderMemo) putLocked(key string, page cachedPage) {
 		if l.Len() == 1 && !v.prot {
 			l = c.protected
 		}
-		c.removeLocked(l.Back().Value.(*cached).key)
+		v := l.Back().Value.(*cached)
+		c.toDiskLocked(v)
+		c.removeLocked(v.key)
 		c.evictions++
+	}
+}
+
+// toDiskLocked hands a page that memory drops to the disk tier when the disk does not have it
+// yet: every page until the folder first fills after the start, from then on only a page hit in
+// memory. The disk drops it rather than wait when it is behind.
+func (c *renderMemo) toDiskLocked(v *cached) {
+	if c.disk != nil && (v.hit || !c.disk.Filled()) && !c.disk.Has(v.key) {
+		c.disk.Put(v.key, diskPage{v.page})
 	}
 }
 
@@ -380,15 +402,43 @@ func (c *renderMemo) fetch(ctx context.Context, key, url string, route *routeCou
 		var flightCtx context.Context
 		flightCtx, f.cancel = context.WithCancel(context.WithoutCancel(ctx))
 		c.flights[key] = f
+		if d := c.disk; d != nil && d.Has(key) {
+			// The requests that miss it meanwhile share the read, as they share a render. A read
+			// that fails renders, and the request counts as a miss once it knows.
+			how, counter = "disk", &route.hits
+			rendering := render
+			render = func(ctx context.Context) (cachedPage, keep, error) {
+				if c.diskReading != nil {
+					c.diskReading()
+				}
+				if page, ok := c.readDisk(d, key); ok {
+					f.disk = true
+					return page, keepPage, nil
+				}
+				return rendering(ctx)
+			}
+		}
 		go c.fly(flightCtx, key, url, route, f, unheard, render)
 	}
 	f.waiters++
 	c.mu.Unlock()
-	counter.Add(1)
+	reading := how == "disk"
+	if !reading {
+		counter.Add(1)
+	}
 	select {
 	case <-f.done:
+		if reading {
+			if !f.disk {
+				how, counter = "vm", &route.misses
+			}
+			counter.Add(1)
+		}
 		return fetched{page: f.page, how: how}, f.err
 	case <-ctx.Done():
+		if reading {
+			counter.Add(1)
+		}
 		c.mu.Lock()
 		f.waiters--
 		if f.waiters == 0 {
@@ -420,6 +470,15 @@ func (c *renderMemo) fly(ctx context.Context, key, url string, route *routeCount
 		switch {
 		case f.keep == keepBrief:
 			c.rememberLocked(key, f.page, f.err)
+		case f.err == nil && f.keep == keepPage && f.disk:
+			// A read that every request left has left the flights, and a page may have come into
+			// memory since: the copy on disk stays where it is.
+			if c.flights[key] == f {
+				c.putLocked(key, f.page)
+				if e, ok := c.pages[key]; ok {
+					e.Value.(*cached).hit = true
+				}
+			}
 		case f.err == nil && f.keep == keepPage:
 			c.landLocked(key, url, route, f.page)
 		case f.err == nil:

@@ -251,7 +251,7 @@ func TestFileMustHoldOneDocument(t *testing.T) {
 }
 
 func TestKeysListEverySetting(t *testing.T) {
-	want := "build.public build.public_dotfiles build.debug_info build.i18next_cache dev.ssr i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.request_log server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths server.debug_socket ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs deploy.auto.connect"
+	want := "build.public build.public_dotfiles build.debug_info build.i18next_cache dev.ssr i18n.default i18n.prefix site.url server.addr server.body_limit server.read_timeout server.write_timeout server.shutdown_timeout server.compress server.request_log server.tls_domains server.tls_email server.tls_cache server.tls_ca server.tls_cert server.tls_key server.http_addr server.csp server.csp_policy server.trusted_origins server.cross_site_paths server.debug_socket ssr.vms ssr.vm_memory ssr.vm_stack_depth ssr.timeout ssr.queue_limit ssr.wait_timeout ssr.memo_size ssr.memo_disk ssr.memo_disk_size cache.s_maxage session.cookie session.max_age session.memory_limit deploy.front deploy.connect deploy.release_command deploy.start_timeout deploy.auto.branch deploy.auto.needs deploy.auto.connect"
 	if got := strings.Join(Keys(), " "); got != want {
 		t.Fatalf("Keys: %s, want %s", got, want)
 	}
@@ -1184,5 +1184,22 @@ func TestPublicDotfilesAreRelativePathsEndingInADotName(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "build.public_dotfiles") || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: %v, want %q", tc.value, err, tc.want)
 		}
+	}
+}
+
+// The disk tier takes its write buffers out of ssr.memo_size: with no more than that, nothing
+// would ever stay in memory, so nothing would reach the disk either.
+func TestTheMemoDiskNeedsAMemoAboveItsBuffers(t *testing.T) {
+	for _, size := range []string{"0", "1MiB", "2MiB"} {
+		_, err := load(t, nil, []string{"SSR_MEMO_DISK=/var/cache/app/memo", "SSR_MEMO_SIZE=" + size}, "", "")
+		if err == nil || !strings.Contains(err.Error(), "ssr.memo_disk needs ssr.memo_size above 2MiB") {
+			t.Errorf("memo_size %s: err = %v, want one that says memo_disk needs a larger memo_size", size, err)
+		}
+	}
+	if _, err := load(t, nil, []string{"SSR_MEMO_DISK=/var/cache/app/memo", "SSR_MEMO_SIZE=3MiB"}, "", ""); err != nil {
+		t.Errorf("memo_size 3MiB: %v", err)
+	}
+	if _, err := load(t, nil, []string{"SSR_MEMO_SIZE=1MiB"}, "", ""); err != nil {
+		t.Errorf("memo_size 1MiB with no disk: %v", err)
 	}
 }

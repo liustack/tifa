@@ -54,6 +54,20 @@ type MemoStats struct {
 	// /sitemap.xml and the Markdown of a page under its pattern with .md. Hits, Misses, Shared and
 	// SamePage are their sums. Nil until a request went through the memo.
 	Routes map[string]MemoRouteStats
+	// Disk is the disk tier of the memo (ssr.memo_disk), zero without one.
+	Disk MemoDiskStats
+}
+
+// MemoDiskStats is the disk tier of the render memo. Ready is true while it holds its folder and
+// read what was in it. Entries and Bytes are what it holds now. Hits counts the pages read from it,
+// which count in Hits of the memo too, Writes the pages written, Dropped the writes left out because
+// the disk was behind or past its write rate, and Errors the errors of the disk, the first of which
+// turns it off. A page larger than a write buffer is never written, and counts in none of them.
+type MemoDiskStats struct {
+	Ready                         bool
+	Entries                       int
+	Bytes                         int64
+	Hits, Writes, Dropped, Errors uint64
 }
 
 // MemoRouteStats counts what the render memo did for the pages of one route, see MemoStats.
@@ -123,6 +137,8 @@ func ReadStats() Stats {
 func (a MemoStats) add(b MemoStats) MemoStats {
 	out := MemoStats{Entries: a.Entries + b.Entries, Hits: a.Hits + b.Hits, Misses: a.Misses + b.Misses, Shared: a.Shared + b.Shared,
 		Evictions: a.Evictions + b.Evictions, SamePage: a.SamePage + b.SamePage}
+	out.Disk = MemoDiskStats{Ready: a.Disk.Ready || b.Disk.Ready, Entries: a.Disk.Entries + b.Disk.Entries, Bytes: a.Disk.Bytes + b.Disk.Bytes,
+		Hits: a.Disk.Hits + b.Disk.Hits, Writes: a.Disk.Writes + b.Disk.Writes, Dropped: a.Disk.Dropped + b.Disk.Dropped, Errors: a.Disk.Errors + b.Disk.Errors}
 	if len(a.Routes)+len(b.Routes) > 0 {
 		out.Routes = make(map[string]MemoRouteStats, max(len(a.Routes), len(b.Routes)))
 		for _, routes := range []map[string]MemoRouteStats{a.Routes, b.Routes} {
