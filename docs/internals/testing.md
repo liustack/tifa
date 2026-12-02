@@ -70,7 +70,7 @@ A full run can take more than the default 10 minutes of `go test` on a laptop, h
 
 The tests of `tifa dev` run it with its default server render. `TIFA_E2E_DEV_SSR=bundle` (or `runner`) passes `--ssr` to every `tifa dev` they start: `TIFA_E2E=1 TIFA_E2E_DEV_SSR=bundle go test -run '^TestDev' ./test/e2e/`.
 
-The programs the tests start and leave running, the built apps and `tifa dev`, go through `testproc.Start`, so a killed run leaves none of them behind.
+The programs the tests start and leave running, the built apps and `tifa dev`, go through `testproc.Start`, so a killed run leaves none of them behind. The exception is a `tifa dev --background` that a test starts: it leaves its parent by design, and only the `tifa dev stop` of the test's cleanup ends it, which a run killed by `-timeout` skips. Find it with `pgrep -fl 'tifa dev'` and kill it by its PID.
 
 - `TestNewApp` also runs `tifa check` and `tifa docs` in the new app, and checks that `tifa docs` points at the checkout the app replaces Tifa with.
 - `TestCheckShop` and `TestCheckAppWithoutPages` (`check_test.go`): `tifa check` passes on a copy of `examples/shop` and fails with the step named at a type error and then at a vet error, and runs on `test/apps/api` with node removed from PATH, skipping the TypeScript step.
