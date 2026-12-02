@@ -367,6 +367,14 @@ func sumStats(all []liveStats) statsTotal {
 		m.Shared += n.Shared
 		m.Evictions += n.Evictions
 		m.SamePage += n.SamePage
+		d, e := &m.Disk, n.Disk
+		d.Ready = d.Ready || e.Ready
+		d.Entries += e.Entries
+		d.Bytes += e.Bytes
+		d.Hits += e.Hits
+		d.Writes += e.Writes
+		d.Dropped += e.Dropped
+		d.Errors += e.Errors
 		m.MemoBytes += n.MemoBytes
 		m.MemoSize += n.MemoSize
 		for route, r := range n.Routes {
@@ -445,6 +453,15 @@ func poolText(t statsTotal) string {
 		line("memo", "off (ssr.memo_size is 0)")
 	} else {
 		line("memo", fmt.Sprintf("%s of requests hit (%d of %d), %d pages in %s of %s, %d dropped to make room", percent(m.Hits, asked), m.Hits, asked, m.Entries, mib(m.MemoBytes), mib(m.MemoSize), m.Evictions))
+	}
+	// The disk tier shows while it holds its folder, or after an error turned it off. Without
+	// ssr.memo_disk all its numbers are zero.
+	if d := m.Disk; d.Ready || d.Errors > 0 {
+		state := "ready"
+		if !d.Ready {
+			state = "off after an error"
+		}
+		line("disk", fmt.Sprintf("%s, %d pages in %s, %d hits, %d written, %d dropped, %d errors", state, d.Entries, mib(d.Bytes), d.Hits, d.Writes, d.Dropped, d.Errors))
 	}
 	if len(m.Routes) == 0 {
 		return b.String()

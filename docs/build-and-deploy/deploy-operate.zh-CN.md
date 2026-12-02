@@ -2,7 +2,7 @@
 summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status` 和它的检查、`stats`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
 audience: app
 order: 15
-translatedFrom: 622a24035f7c
+translatedFrom: 1763b4215634
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
@@ -203,6 +203,7 @@ shop on vps, up 3h0m, commit ccc333aaa111, Tifa v0.10.3, go1.27.2
 ```
 
 - `renders`、`vms` 和 `memo` 是 [`tifa.Stats()`](monitoring.zh-CN.md#what-it-returns) 的 `SSR` 和 `Memo`，`go` 和 `gc` 是它的 `Runtime`。`routes` 列出请求最多的十个路由。
+- 开了 [`ssr.memo_disk`](../reference/memo.zh-CN.md#a-folder-on-disk) 时，`memo` 后面多一行 `disk`：`disk     ready, 120 pages in 4.0 MiB, 30 hits, 150 written, 2 dropped, 0 errors`。出错把磁盘关掉后，`ready` 的位置写 `off after an error`。
 - 应用用 [`tifa.AddStats`](monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app) 加的一组统计占一行，字段按名字排列：名字是 `...Time` 或 `...Duration` 的字段显示成时间，名字是 `...Bytes` 的显示成 MB。
 - 有多台服务器时，每台服务器打印自己的各行，但不带 `routes`，然后在 `shop on 2 of 2 servers, summed` 下面打印回答了的那些服务器加起来的渲染、VM、memo 和路由。
 - `--json` 打印一个对象：`app`，`servers`（每台有和 `status --json` 一样的 `server`，以及 `stats`，即程序写出的 JSON（[它的键](monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app)），或者 `error`），以及 `total`，即回答了的服务器之和：`servers` 是有几台，`ssr` 和 `memo` 用程序的键。没有服务器回答时 `total` 是 `null`。
