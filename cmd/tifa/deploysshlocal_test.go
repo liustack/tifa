@@ -173,6 +173,21 @@ func TestSetupSSHLocalCheckFailsBeforeAuth(t *testing.T) {
 	}
 }
 
+// A try that the time limit cuts short says nothing, so when an earlier try failed, setup says
+// how that one failed and shows what it printed.
+func TestSetupSSHLocalCheckCutShortShowsTheFailureBefore(t *testing.T) {
+	l := newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
+	l.srv.closeCheck(t)
+	l.srv.hangCheck(t)
+	out, errOut, err := runSetupIO(t, l.root, false, "", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "needs you") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "through the tunnel failed (exit status 255), see above.") || strings.Count(errOut, "Connection closed by UNKNOWN") != 1 {
+		t.Errorf("the failure before is not shown:\n%s\nstderr:\n%s", out, errOut)
+	}
+}
+
 // A TIFA_DEPLOY_HOST from the environment or --host is not setup's to change, but the tunnel is
 // checked all the same. Only once the check passed does setup say what to set, with the real name.
 func TestSetupSSHLocalHostFromEnvironment(t *testing.T) {

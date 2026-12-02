@@ -141,7 +141,7 @@ case "$script" in
 *"tifa: tls upload"*) case "$script" in *cert.pem*) n=cert.pem ;; *) n=key.pem ;; esac; echo "tlsupload $n $user" >> "$d/calls"; cat > "$d/tls-$n"; echo "wrote $n" ;;
 *"tifa: tls read"*) echo "tlsread $user" >> "$d/calls"; cat "$d/tls-cert.pem" 2>/dev/null; true ;;
 *"tifa: tls delete"*) echo "tlsdelete $user" >> "$d/calls"; echo "deleted" ;;
-true) echo "check $user" >> "$d/calls"; [ -f "$d/checkclosed" ] && { printf 'EOF\nConnection closed by UNKNOWN port 65535\n' >&2; exit 255; }; [ -f "$d/checkfail" ] && { echo "Permission denied (publickey)." >&2; exit 255; }; true ;;
+true) echo "check $user" >> "$d/calls"; [ -f "$d/checkhang" ] && [ "$(grep -c '^check ' "$d/calls")" -gt 1 ] && exec sleep 30; [ -f "$d/checkclosed" ] && { printf 'EOF\nConnection closed by UNKNOWN port 65535\n' >&2; exit 255; }; [ -f "$d/checkfail" ] && { echo "Permission denied (publickey)." >&2; exit 255; }; true ;;
 *"tifa: read nginx"*) echo "nginxread $user" >> "$d/calls"; cat "$d/nginxfacts" 2>/dev/null; true ;;
 *"tifa: install nginx"*) echo "nginxinstall $user" >> "$d/calls"; echo "installed" ;;
 *"tifa: nginx site"*) echo "nginxsite $user" >> "$d/calls"; [ -f "$d/nginxfail" ] && { echo "tifa: nginx did not accept the site of shop, so the file before it is back. nginx said:" >&2; echo "nginx: [emerg] unknown directive" >&2; exit 1; }; echo "wrote the site, and nginx reloaded" ;;
@@ -210,6 +210,9 @@ func (s *setupServer) failCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir
 // closeCheck makes the ssh to the ssh host through the tunnel end before it gets to the server, so
 // that it prints nothing about keys.
 func (s *setupServer) closeCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkclosed"), "") }
+
+// hangCheck makes every ssh through the tunnel after the first one hang, as cloudflared can.
+func (s *setupServer) hangCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkhang"), "") }
 
 // watchSSHConfig makes the fake ssh note, at each call, whether the file at path was there.
 func (s *setupServer) watchSSHConfig(t *testing.T, path string) {

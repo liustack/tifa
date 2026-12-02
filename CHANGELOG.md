@@ -12,6 +12,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 - `tifa.AddStats` with a name added before replaces that section, and with a nil function removes it, instead of panicking. A test that calls `OnStart` twice without a server no longer panics.
 - `tifa new` pins `github.com/liustack/sqlite` v0.3.1, and its `OnStart` adds the stats of the driver with `tifa.AddStats("sqlite", ...)`, so `<program> stats` and `tifa deploy stats` show the commits, lock waits, `database is locked` errors, WAL and memory of each database file. A second process that writes the same file, such as a `migrate` run while the app serves, now waits for the lock in steps of 1 ms. Upgrading: `go get github.com/liustack/sqlite@v0.3.1`, and to see its stats, add `tifa.AddStats("sqlite", func(context.Context) (any, error) { return sqlite.Stats(), nil })` to `OnStart` in `app/hooks.go`.
 
+### Fixed
+
+- When `tifa deploy setup` checks ssh through the tunnel and the time runs out in the middle of a try, it says how the try before failed and shows what ssh printed then, instead of only "had no answer".
+
 ## [0.11.0] - 2026-12-02
 
 ### Changed

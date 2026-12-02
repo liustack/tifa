@@ -212,10 +212,14 @@ func (r *setupRun) hostSwitchSteps(p *setupPlan, host string) {
 // checkTunnel runs ssh to the ssh host through the block of the ssh config, as setup will use it
 // from now on, with no terminal to ask on (BatchMode). A failure before ssh got to the server is
 // tried again until tunnelCheckTimeout, since what setup just made in Cloudflare may not be
-// everywhere yet. What ssh and cloudflared printed in the last try goes to the developer.
+// everywhere yet. What ssh and cloudflared printed in the last try goes to the developer. A try
+// that the time limit cuts short printed nothing useful, so when a try before it failed, that one
+// is shown instead.
 func (r *setupRun) checkTunnel(ctx context.Context, host string) error {
 	fmt.Fprintf(r.stdout, "          Checking ssh to %s@%s through the tunnel, for up to %s.\n", deployUser, host, tunnelCheckTimeout)
 	deadline := time.Now().Add(tunnelCheckTimeout)
+	var failed error // how the last try that ran to its end failed
+	var failedSaid string
 	for {
 		var seen strings.Builder
 		try, cancel := context.WithDeadline(ctx, deadline)
@@ -234,12 +238,16 @@ func (r *setupRun) checkTunnel(ctx context.Context, host string) error {
 			io.WriteString(r.errOut, said)
 			return fmt.Errorf("ssh %s@%s through the tunnel was refused (%v), see above. The service token gets ssh through Cloudflare, and sshd still checks your ssh key: it must be in /srv/tifa/.ssh/authorized_keys. Run go tool tifa deploy setup again once it works", deployUser, host, err)
 		case !timedOut && ctx.Err() == nil && time.Now().Add(tunnelCheckWait).Before(deadline):
+			failed, failedSaid = err, said
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(tunnelCheckWait):
 			}
 			continue
+		}
+		if timedOut && failed != nil {
+			err, said, timedOut = failed, failedSaid, false
 		}
 		io.WriteString(r.errOut, said)
 		return r.tunnelFailed(host, err, timedOut)
