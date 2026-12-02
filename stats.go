@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"math"
 	"os"
 	"runtime"
@@ -182,15 +181,11 @@ func memoStats(m core.MemoStats) MemoStats {
 // count named ...Bytes, a moment as a time.Time.
 //
 // What OnStart adds belongs to that start: Tifa removes it before OnStart runs and when the server
-// stops. A name is lowercase letters, digits, '-', '_' and '.', starting with a letter. AddStats
-// panics for a name added twice, which it says where, one of Tifa's sections (ssr, memo, runtime,
-// process), another name, a nil read, and once the server listens.
+// stops. A name added again replaces the section, and a nil read removes it. A name is lowercase
+// letters, digits, '-', '_' and '.', starting with a letter. AddStats panics for one of Tifa's
+// sections (ssr, memo, runtime, process), another name, and once the server listens.
 func AddStats(name string, read func(ctx context.Context) (any, error)) {
-	at := "an unknown place"
-	if _, file, line, ok := runtime.Caller(1); ok {
-		at = fmt.Sprintf("%s:%d", file, line)
-	}
-	core.AddStats(name, read, at)
+	core.AddStats(name, read)
 }
 
 // MarshalJSON writes one key per section, in the order ssr, memo, runtime, process and then the
