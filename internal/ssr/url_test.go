@@ -3,7 +3,6 @@ package ssr
 import (
 	"strings"
 	"testing"
-
 )
 
 // URL and URLSearchParams of a server render come from the engine's package url, which Load
