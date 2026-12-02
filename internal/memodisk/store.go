@@ -65,7 +65,8 @@ type Stats struct {
 	Entries    int   // entries in the index
 	Bytes      int64 // bytes of the segments
 	// Hits counts the values read. Writes counts the entries written, Dropped the writes left out
-	// because the writer was behind or past Rate, or the value did not fit a buffer.
+	// because the writer was behind or past Rate. A value that does not fit a buffer is never
+	// stored, and counts in none of them.
 	Hits, Writes, Dropped uint64
 	// Reinserted counts the entries written again at the head before their segment went, and
 	// Removed the segments that went.
@@ -596,8 +597,8 @@ func (s *Store) forget(key string, l loc) {
 }
 
 // Put hands key and v to the writer, and reports false when it dropped them: the store is off or
-// does not hold its folder, the writer is behind, or v does not fit a buffer. An entry already in
-// the index is not written again. v must not change after Put.
+// does not hold its folder, the writer is behind, or v does not fit a buffer, which the writer is
+// never offered. An entry already in the index is not written again. v must not change after Put.
 func (s *Store) Put(key string, v Value) bool {
 	s.mu.Lock()
 	usable := s.held && !s.off && !s.closed
@@ -606,7 +607,6 @@ func (s *Store) Put(key string, v Value) bool {
 		return false
 	}
 	if len(key) > maxKey || entrySize(key, v.Len()) > s.o.BufferSize {
-		s.dropped.Add(1)
 		return false
 	}
 	select {

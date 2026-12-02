@@ -90,7 +90,9 @@ type MemoDiskStats struct {
 	Bytes   int64  // bytes of the files on disk now
 	Hits    uint64 // pages read from disk, which count in MemoStats.Hits too
 	Writes  uint64 // pages written
-	Dropped uint64 // pages not written because the disk was behind
+	// Dropped counts the pages not written because the disk was behind or past its write rate of
+	// 16 MB/s. A page that takes more than 1 MiB in the memo is never written, and counts in neither.
+	Dropped uint64
 	// Errors counts the errors of the disk. The first turns the disk tier off until the program
 	// restarts, and is logged.
 	Errors uint64

@@ -351,3 +351,18 @@ func TestAStoreThatTurnsOffAsItScansKeepsNoEntries(t *testing.T) {
 		t.Fatalf("stats %+v, want an off store with no entries", st)
 	}
 }
+
+// A value larger than a buffer is never stored, and Dropped, which tells that the disk is behind,
+// does not count it.
+func TestAValueLargerThanABufferIsNoDroppedWrite(t *testing.T) {
+	s := open(t, testOptions(memoDir(t)))
+	waitReady(t, s)
+	for range 3 {
+		if s.Put("big", bytesValue(make([]byte, s.o.BufferSize))) {
+			t.Fatal("a value larger than a buffer was taken")
+		}
+	}
+	if st := s.Stats(); st.Dropped != 0 {
+		t.Fatalf("stats %+v, want no dropped writes", st)
+	}
+}

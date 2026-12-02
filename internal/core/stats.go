@@ -61,7 +61,8 @@ type MemoStats struct {
 // MemoDiskStats is the disk tier of the render memo. Ready is true while it holds its folder and
 // read what was in it. Entries and Bytes are what it holds now. Hits counts the pages read from it,
 // which count in Hits of the memo too, Writes the pages written, Dropped the writes left out because
-// the disk was behind, and Errors the errors of the disk, the first of which turns it off.
+// the disk was behind or past its write rate, and Errors the errors of the disk, the first of which
+// turns it off. A page larger than a write buffer is never written, and counts in none of them.
 type MemoDiskStats struct {
 	Ready                         bool
 	Entries                       int
