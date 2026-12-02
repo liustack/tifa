@@ -129,3 +129,33 @@ func TestBuildAndDevStopOnMissingPackagesInCI(t *testing.T) {
 		}
 	}
 }
+
+// GOOS and GOARCH describe the program that tifa build makes, not the tools that build it. With
+// GOOS=linux tifa build on a Mac, the prepare script of the app runs go tool tifa gen through
+// pnpm, which must build a tifa for the Mac.
+func TestEnsureInstalledRunsThePackageManagerWithoutTheBuildTarget(t *testing.T) {
+	t.Setenv("CI", "")
+	bin := t.TempDir()
+	seen := filepath.Join(bin, "seen")
+	script := "#!/bin/sh\necho \"goos=$GOOS goarch=$GOARCH goarm=$GOARM keep=$KEEP\" > '" + seen + "'\nmkdir -p node_modules/vite && echo '{\"version\":\"8.3.4\"}' > node_modules/vite/package.json\n"
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake pnpm is a shell script")
+	}
+	if err := os.WriteFile(filepath.Join(bin, "pnpm"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GOOS", "linux")
+	t.Setenv("GOARCH", "amd64")
+	t.Setenv("GOARM", "7")
+	t.Setenv("KEEP", "yes")
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "package.json"), "{}")
+	var out bytes.Buffer
+	if err := ensureInstalled(root, &out, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if got, want := strings.TrimSpace(readText(t, seen)), "goos= goarch= goarm= keep=yes"; got != want {
+		t.Errorf("pnpm saw %q, want %q", got, want)
+	}
+}

@@ -357,3 +357,22 @@ func TestDeployStatsNoReleaseAndStopped(t *testing.T) {
 		t.Errorf("no release: %v\n%s", err, out)
 	}
 }
+
+// The disk tier of the memo has a line when it is on, and none without ssr.memo_disk.
+func TestPoolTextShowsTheDiskTier(t *testing.T) {
+	base := healthyStats()
+	if got := poolText(sumStats([]liveStats{liveOf(t, base)})); strings.Contains(got, "  disk ") {
+		t.Errorf("a line for a disk that is off:\n%s", got)
+	}
+	on := healthyStats()
+	on.Memo.Disk = tifa.MemoDiskStats{Ready: true, Entries: 120, Bytes: 4 << 20, Hits: 30, Writes: 150, Dropped: 2, Errors: 0}
+	want := "  disk     ready, 120 pages in 4.0 MiB, 30 hits, 150 written, 2 dropped, 0 errors\n"
+	if got := poolText(sumStats([]liveStats{liveOf(t, on)})); !strings.Contains(got, want) {
+		t.Errorf("lacks %q:\n%s", want, got)
+	}
+	off := healthyStats()
+	off.Memo.Disk = tifa.MemoDiskStats{Entries: 120, Bytes: 4 << 20, Errors: 1}
+	if got := poolText(sumStats([]liveStats{liveOf(t, off)})); !strings.Contains(got, "  disk     off after an error, 120 pages") {
+		t.Errorf("no line for a disk an error turned off:\n%s", got)
+	}
+}

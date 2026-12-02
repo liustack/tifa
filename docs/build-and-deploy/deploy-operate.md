@@ -202,6 +202,7 @@ shop on vps, up 3h0m, commit ccc333aaa111, Tifa v0.10.3, go1.27.2
 ```
 
 - `renders`, `vms` and `memo` are `SSR` and `Memo` of [`tifa.Stats()`](monitoring.md#what-it-returns), `go` and `gc` its `Runtime`. `routes` lists the ten routes asked for most.
+- With [`ssr.memo_disk`](../reference/memo.md#a-folder-on-disk) on, a `disk` line follows `memo`: `disk     ready, 120 pages in 4.0 MiB, 30 hits, 150 written, 2 dropped, 0 errors`. After an error turned the disk off it says `off after an error` in place of `ready`.
 - A section the app added with [`tifa.AddStats`](monitoring.md#adding-the-stats-of-a-library-or-of-your-app) is one line, its fields by name: a field named `...Time` or `...Duration` as a time, one named `...Bytes` in MB.
 - With several servers, each server prints its lines without `routes`, and then the renders, VMs, memo and routes added up over the servers that answered, under `shop on 2 of 2 servers, summed`.
 - `--json` prints one object: `app`, `servers`, each with `server` as in `status --json` and `stats`, the JSON the program wrote ([its keys](monitoring.md#adding-the-stats-of-a-library-or-of-your-app)), or `error`, and `total`, the sum of the servers that answered: `servers`, how many, and `ssr` and `memo` with the keys of the program. `total` is `null` when none answered.
