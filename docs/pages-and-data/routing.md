@@ -37,7 +37,7 @@ A parameter has one name in the folder and a spelling in each language. For `app
 | `project+` | `/projects/{project}` | `/projects/$project` | `project` |
 | `path++` | `/files/{path...}` | `/files/$` | `_splat` |
 
-`c.Param("project")` and `c.Param("path")` read them in Go by the name of the folder.
+`c.Param("project")` and `c.Param("path")` read them in Go by the name of the folder. A folder sees the parameters of the folders above it too: in `app/projects/project+/orders/order+`, `c.Param("project")` works, and `page.useParams()` and the type `Params` of its `./route.gen` hold both `project` and `order`.
 
 ## The files of a folder
 

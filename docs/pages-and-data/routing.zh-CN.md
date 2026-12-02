@@ -2,7 +2,7 @@
 summary: '文件夹怎样变成 URL：参数、重叠的路由、一个文件夹里的文件'
 audience: app
 order: 1
-translatedFrom: 20717f486070
+translatedFrom: 583876d88516
 read_when:
   - '决定一个路由放进哪个文件夹，或者构建拒绝了某个文件夹名或两个重叠的路由'
   - '给路由加参数，或者在 Go 里用 `c.Param`、在 TypeScript 里用 `Link` 和 `params` 读取它'
@@ -38,7 +38,7 @@ read_when:
 | `project+` | `/projects/{project}` | `/projects/$project` | `project` |
 | `path++` | `/files/{path...}` | `/files/$` | `_splat` |
 
-`c.Param("project")` 和 `c.Param("path")` 在 Go 里按文件夹的名字读取它们。
+`c.Param("project")` 和 `c.Param("path")` 在 Go 里按文件夹的名字读取它们。文件夹也能读到上层文件夹的参数：在 `app/projects/project+/orders/order+` 里，`c.Param("project")` 照样能用，`page.useParams()` 和它的 `./route.gen` 里的 `Params` 类型同时有 `project` 和 `order`。
 
 ## 一个文件夹里的文件 {#the-files-of-a-folder}
 
