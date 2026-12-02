@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -137,5 +138,86 @@ func TestStartKeepsTheNewestSegmentsThatFit(t *testing.T) {
 	segs, _ := filepath.Glob(filepath.Join(s2.dir, "*.seg"))
 	if len(segs) != 2 {
 		t.Fatalf("%d segments at start, the most is 2", len(segs))
+	}
+}
+
+// onTake sets testHook for the test to run at once at step of take.
+func onTake(t *testing.T, step string, run func()) {
+	done := false
+	testHook = func(at string) {
+		if at == step && !done {
+			done = true
+			run()
+		}
+	}
+	t.Cleanup(func() { testHook = nil })
+}
+
+func waitTaken(s *Store) bool {
+	deadline := time.Now().Add(time.Second)
+	for !s.Stats().Ready && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	return s.Stats().Ready
+}
+
+// A process of another build that deletes the folder of a build between a process of that build
+// opening its lock file and taking the lock does not leave two processes in one folder.
+func TestCleaningAFolderAsItsProcessTakesTheLock(t *testing.T) {
+	dir := memoDir(t)
+	o := testOptions(dir)
+	o.Retry = 10 * time.Millisecond
+	first := open(t, o)
+	waitReady(t, first)
+	first.Close()
+	onTake(t, "lock", func() {
+		open(t, Options{Dir: dir, Build: "new", Size: 4 << 16, SegmentSize: 1 << 16, BufferSize: 8 << 10})
+	})
+	p := open(t, o)
+	testHook = nil
+	q := open(t, o)
+	if !waitTaken(p) || waitTaken(q) {
+		t.Fatalf("the first process holds the folder: %v, the second: %v", p.Stats().Ready, q.Stats().Ready)
+	}
+}
+
+// A folder deleted by another build between its process making it and opening its lock file is
+// made again.
+func TestCleaningAFolderAsItsProcessStarts(t *testing.T) {
+	dir := memoDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	onTake(t, "open", func() {
+		open(t, Options{Dir: dir, Build: "new", Size: 4 << 16, SegmentSize: 1 << 16, BufferSize: 8 << 10})
+	})
+	p := open(t, testOptions(dir))
+	if !waitTaken(p) {
+		t.Fatalf("the process did not take its folder: %+v", p.Stats())
+	}
+}
+
+// A lock file that cannot be made turns the disk tier off, and the program starts.
+func TestALockFileThatCannotBeMadeTurnsTheStoreOff(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows makes files in a read-only folder")
+	}
+	dir := memoDir(t)
+	o := testOptions(dir)
+	build := filepath.Join(dir, folderName(o.Build))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(build, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(build, 0o700) })
+	s, err := Open(o)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	if st := s.Stats(); !st.Off || st.Errors != 1 {
+		t.Fatalf("stats %+v", st)
 	}
 }

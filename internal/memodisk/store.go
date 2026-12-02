@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -196,14 +197,12 @@ func Open(o Options) (*Store, error) {
 	s := &Store{o: o, dir: filepath.Join(o.Dir, folderName(o.Build)), max: max(int(o.Size/o.SegmentSize), 2),
 		quit: make(chan struct{}), queue: make(chan item, 64), flushed: make(chan *buffer, 1), flushReq: make(chan chan struct{}),
 		index: map[string]loc{}, byID: map[uint32]*segment{}}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return nil, err
-	}
+	// From here an error of the disk turns the store off, and the program runs without it.
 	taken, err := s.take()
-	if err != nil {
-		return nil, err
-	}
-	if !taken {
+	switch {
+	case err != nil:
+		s.fail(err)
+	case !taken:
 		s.wg.Go(s.retry)
 	}
 	s.removeOthers()
@@ -213,12 +212,8 @@ func Open(o Options) (*Store, error) {
 // take takes the lock of the folder and starts the store, and reports false when another process
 // holds it.
 func (s *Store) take() (bool, error) {
-	f, err := os.OpenFile(filepath.Join(s.dir, "lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return false, err
-	}
-	if ok, err := tryLock(f); !ok || err != nil {
-		f.Close()
+	f, err := s.lockFolder()
+	if f == nil || err != nil {
 		return false, err
 	}
 	segs, err := s.openSegments()
@@ -239,6 +234,46 @@ func (s *Store) take() (bool, error) {
 	s.wg.Go(func() { s.write(next) })
 	s.wg.Go(func() { s.scanAll(segs) })
 	return true, nil
+}
+
+// lockFolder opens the lock file of the folder and locks it, and returns nil when another process
+// holds it. Another build may delete the folder meanwhile (removeOthers): the folder is made again
+// when it is gone, and a lock counts only on the file the path names once it is taken, since the
+// lock of a file deleted after it was opened guards nothing.
+func (s *Store) lockFolder() (*os.File, error) {
+	path := filepath.Join(s.dir, "lock")
+	for range 3 {
+		hook("open")
+		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+		if errors.Is(err, fs.ErrNotExist) {
+			if err := os.MkdirAll(s.dir, 0o700); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		hook("lock")
+		if ok, err := tryLock(f); !ok || err != nil {
+			f.Close()
+			return nil, err
+		}
+		locked, err := f.Stat()
+		if err != nil {
+			f.Close()
+			return nil, err
+		}
+		if named, err := os.Stat(path); err == nil && os.SameFile(locked, named) {
+			return f, nil
+		}
+		f.Close()
+		if err := os.MkdirAll(s.dir, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	// Another build deleted the folder three times in a row: try again later.
+	return nil, nil
 }
 
 // openSegments opens the segments of the folder, oldest first. Only names that segmentName makes
@@ -285,6 +320,15 @@ func (s *Store) openSegments() ([]*segment, error) {
 	return segs, nil
 }
 
+// testHook runs at the steps of take, in the tests.
+var testHook func(step string)
+
+func hook(step string) {
+	if testHook != nil {
+		testHook(step)
+	}
+}
+
 // retry tries to take the folder every o.Retry until it does or the store closes.
 func (s *Store) retry() {
 	t := time.NewTicker(s.o.Retry)
@@ -325,14 +369,20 @@ func (s *Store) removeOthers() {
 			f.Close()
 			continue
 		}
-		// The segments go while the lock is held, and the lock file and the folder after it is let
-		// go, since Windows deletes no open file.
+		// The segments and the lock file go while the lock is held, so that a process of that
+		// build that opened the lock file before finds, once it has the lock, that the path names
+		// another file (lockFolder). Windows deletes no open file: there the lock file goes after
+		// it is let go, unless a process of that build has it open by then.
 		segs, _ := filepath.Glob(filepath.Join(dir, "*.seg"))
 		for _, p := range segs {
 			os.Remove(p)
 		}
+		lock := filepath.Join(dir, "lock")
+		removed := os.Remove(lock) == nil
 		f.Close()
-		os.Remove(filepath.Join(dir, "lock"))
+		if !removed {
+			os.Remove(lock)
+		}
 		os.Remove(dir)
 	}
 }
