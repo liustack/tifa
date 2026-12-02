@@ -1186,3 +1186,20 @@ func TestPublicDotfilesAreRelativePathsEndingInADotName(t *testing.T) {
 		}
 	}
 }
+
+// The disk tier takes its write buffers out of ssr.memo_size: with no more than that, nothing
+// would ever stay in memory, so nothing would reach the disk either.
+func TestTheMemoDiskNeedsAMemoAboveItsBuffers(t *testing.T) {
+	for _, size := range []string{"0", "1MiB", "2MiB"} {
+		_, err := load(t, nil, []string{"SSR_MEMO_DISK=/var/cache/app/memo", "SSR_MEMO_SIZE=" + size}, "", "")
+		if err == nil || !strings.Contains(err.Error(), "ssr.memo_disk needs ssr.memo_size above 2MiB") {
+			t.Errorf("memo_size %s: err = %v, want one that says memo_disk needs a larger memo_size", size, err)
+		}
+	}
+	if _, err := load(t, nil, []string{"SSR_MEMO_DISK=/var/cache/app/memo", "SSR_MEMO_SIZE=3MiB"}, "", ""); err != nil {
+		t.Errorf("memo_size 3MiB: %v", err)
+	}
+	if _, err := load(t, nil, []string{"SSR_MEMO_SIZE=1MiB"}, "", ""); err != nil {
+		t.Errorf("memo_size 1MiB with no disk: %v", err)
+	}
+}

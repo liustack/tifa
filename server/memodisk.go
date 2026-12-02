@@ -11,17 +11,13 @@ import (
 	"github.com/liustack/tifa/internal/ssr"
 )
 
-// diskBuffers is the memory the disk tier takes for its two write buffers, which ssr.memo_size
-// counts.
-const diskBuffers = 2 << 20
-
-// memoSize is the bytes of pages the memo keeps in memory: ssr.memo_size, less the buffers of
-// the disk tier when there is one.
+// memoSize is the bytes of pages the memo keeps in memory: ssr.memo_size, less the write buffers
+// of the disk tier when there is one, which config.Load keeps below ssr.memo_size.
 func memoSize(cfg config.SSR) int64 {
-	if cfg.MemoDisk == "" || cfg.MemoSize < 1 {
+	if cfg.MemoDisk == "" {
 		return cfg.MemoSize
 	}
-	return max(cfg.MemoSize-diskBuffers, 1)
+	return cfg.MemoSize - config.MemoDiskBuffers
 }
 
 // openMemoDisk opens the disk tier of the memo for the build the server serves. Its folder is
@@ -36,7 +32,7 @@ func (s *server) openMemoDisk(cfg config.SSR) error {
 
 // diskOptions are the options of the disk tier in dir for build, of size bytes.
 func diskOptions(dir, build string, size int64) memodisk.Options {
-	return memodisk.Options{Dir: dir, Build: build, Size: size, BufferSize: diskBuffers / 2, Log: func(msg string, args ...any) {
+	return memodisk.Options{Dir: dir, Build: build, Size: size, BufferSize: config.MemoDiskBuffers / 2, Log: func(msg string, args ...any) {
 		core.Logger().Error(msg, args...)
 	}}
 }

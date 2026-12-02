@@ -435,9 +435,15 @@ func loadOn(s *Sources, settings map[string]string, m Machine) (c Config, from m
 		errs = append(errs, ferrs...)
 	}
 	httpsDefaults(&c.Server, from)
+	if c.SSR.MemoDisk != "" && c.SSR.MemoSize <= MemoDiskBuffers {
+		errs = append(errs, errors.New("config: ssr.memo_disk needs ssr.memo_size above 2MiB, since the write buffers of the disk take 2MiB of it: raise ssr.memo_size or leave ssr.memo_disk empty"))
+	}
 	c.Go = sized(s, &c, from, m)
 	return c, from, errors.Join(errs...)
 }
+
+// MemoDiskBuffers is the bytes of ssr.memo_size that the two write buffers of ssr.memo_disk take.
+const MemoDiskBuffers = 2 << 20
 
 // Go holds the values serve gives the Go runtime, each 0 where it leaves Go's own: GOMEMLIMIT in
 // bytes and GOMAXPROCS. They are not settings of tifa. Load works them out, as Go names them in the
