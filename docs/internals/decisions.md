@@ -704,6 +704,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** there is a design that keeps the rendered Layout and renders only the page into it, with nothing for the app to write. Nothing smaller than a Layout.
 
+### One memo entry for every visitor of a page that does not read the session
+
+**Turned down (2026-12-02).** Leaving the session out of the key of a render that never called `useSession`, so that signed-in visitors share one entry, with their session put into the page after the lookup.
+
+**Why not.** Each way it can go wrong shows one visitor's page to another: a read of the session that the tracking misses, or a browser that gets a 304 for the page of the person who used it before, since the key is also the ETag. Saving memory is not worth that.
+
+**Instead.** The session stays in the key. Room for more entries comes from a disk tier of the memo.
+
 ### How the memo chooses what to drop
 
 **Settled (2026-11-26).** The memo is a segmented LRU. A new page enters a probation list, and a second hit moves it to a protected list that holds up to 80% of `ssr.memo_size`. When protected is full, its least recently used page goes back to the head of probation, and pages are dropped only from the tail of probation. A page larger than the protected share stays in probation.
