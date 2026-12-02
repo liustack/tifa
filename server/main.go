@@ -157,6 +157,12 @@ func newProgram(ctx context.Context, app App, src *config.Sources, dev func(*ser
 				return err
 			}
 			defer func() { err = errors.Join(err, s.closeFront()) }()
+			if dev == nil && cfg.SSR.MemoDisk != "" {
+				if err := s.openMemoDisk(cfg.SSR); err != nil {
+					return err
+				}
+				defer func() { err = errors.Join(err, s.memo.closeDisk()) }()
+			}
 		}
 		return s.run(ctx)
 	}

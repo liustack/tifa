@@ -77,6 +77,23 @@ type MemoStats struct {
 	// llms-full.txt under their names, the Markdown of a page under the pattern of the page with
 	// .md. Hits, Misses, Shared and SamePage are their sums. Nil before the first request.
 	Routes map[string]MemoRouteStats
+	// Disk is the disk tier of the memo, ssr.memo_disk, zero without one.
+	Disk MemoDiskStats
+}
+
+// MemoDiskStats is the disk tier of the render memo in MemoStats.
+type MemoDiskStats struct {
+	// Ready is true while the program holds the folder of its build and has read what was in it.
+	// A second program of the same build runs without the disk until the first exits.
+	Ready   bool
+	Entries int    // pages on disk now
+	Bytes   int64  // bytes of the files on disk now
+	Hits    uint64 // pages read from disk, which count in MemoStats.Hits too
+	Writes  uint64 // pages written
+	Dropped uint64 // pages not written because the disk was behind
+	// Errors counts the errors of the disk. The first turns the disk tier off until the program
+	// restarts, and is logged.
+	Errors uint64
 }
 
 // MemoRouteStats is a route in MemoStats.Routes: its Hits, Misses, Shared and SamePage as in
@@ -158,7 +175,7 @@ func Stats() ServerStats {
 }
 
 func memoStats(m core.MemoStats) MemoStats {
-	out := MemoStats{Entries: m.Entries, Hits: m.Hits, Misses: m.Misses, Shared: m.Shared, Evictions: m.Evictions, SamePage: m.SamePage}
+	out := MemoStats{Entries: m.Entries, Hits: m.Hits, Misses: m.Misses, Shared: m.Shared, Evictions: m.Evictions, SamePage: m.SamePage, Disk: MemoDiskStats(m.Disk)}
 	if m.Routes != nil {
 		out.Routes = make(map[string]MemoRouteStats, len(m.Routes))
 		for route, r := range m.Routes {

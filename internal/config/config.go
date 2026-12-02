@@ -224,6 +224,10 @@ type SSR struct {
 	WaitTimeout  time.Duration
 	// MemoSize is the bytes the render memo may hold, 0 turns it off.
 	MemoSize int64
+	// MemoDisk is the folder of the disk tier of the render memo, "" for none, and MemoDiskSize
+	// the bytes it may hold.
+	MemoDisk     string
+	MemoDiskSize int64
 }
 
 // Cache holds the settings of the Cache-Control that pages with Cache send. SMaxage is the
@@ -312,7 +316,7 @@ func Default() Config {
 		Dev:     Dev{SSR: "runner"},
 		I18n:    I18n{Prefix: "off"},
 		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, RequestLog: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
-		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize},
+		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize, MemoDiskSize: 1 << 30},
 		Cache:   Cache{SMaxage: time.Minute},
 		Session: Session{Cookie: DefaultSessionCookie, MaxAge: 30 * 24 * time.Hour, MemoryLimit: 64 << 20},
 		Deploy:  Deploy{Connect: "direct", StartTimeout: DefaultStartTimeout, Auto: Auto{Needs: DefaultNeeds}},
@@ -379,6 +383,8 @@ func fields(c *Config) []field {
 		{"ssr.queue_limit", "Requests allowed to wait for a VM, 0 rejects when all VMs are busy", intValue{p: &c.SSR.QueueLimit, min: 0}},
 		{"ssr.wait_timeout", "Maximum time waiting for a VM before answering 503", durationValue{&c.SSR.WaitTimeout}},
 		{"ssr.memo_size", "Size of the render memo of rendered pages, 0 turns it off", sizeValue{&c.SSR.MemoSize, 0}},
+		{"ssr.memo_disk", "Folder where the render memo keeps the pages it drops from memory, mode 0700, empty for none", optionalValue{&c.SSR.MemoDisk}},
+		{"ssr.memo_disk_size", "Size of the folder of ssr.memo_disk, at least 128MiB", sizeValue{&c.SSR.MemoDiskSize, 128 << 20}},
 		{"cache.s_maxage", "s-maxage of a page that writes const Cache = true, at least one second", sharedAgeValue{&c.Cache.SMaxage}},
 		{"session.cookie", "Name of the session cookie", cookieNameValue{&c.Session.Cookie}},
 		{"session.max_age", "How long a session lasts, from the moment it is set", ageValue{&c.Session.MaxAge}},
