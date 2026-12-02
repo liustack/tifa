@@ -531,8 +531,10 @@ func TestTheServerFinishesTheWarmUpBeforeTheClock(t *testing.T) {
 			w.Write([]byte("ok"))
 		}))
 		defer srv.Close()
+		// The client holds /work for 200 ms before it cancels, so that the request reaches the
+		// server on a busy machine too: with 10 ms, a darwin runner of CI once cancelled it first.
 		tr := Trace{Steps: []TraceStep{
-			{Kind: StepLoad, Page: "/p", Reqs: []TraceReq{req("/p", "doc", 0, 1), cancelled("/work", "prefetch", 2, 12)}},
+			{Kind: StepLoad, Page: "/p", Reqs: []TraceReq{req("/p", "doc", 0, 1), cancelled("/work", "prefetch", 2, 202)}},
 			{Kind: StepClick, Page: "/p", Reqs: []TraceReq{req("/p", "nav", 0, 1)}},
 		}}
 		r := newTestRunner(srv.URL, BrowseScenario{Name: "x"}, tr)
