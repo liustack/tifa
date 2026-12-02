@@ -393,7 +393,11 @@ func TestDroppedWrites(t *testing.T) {
 		key := fmt.Sprintf("key-%d", i)
 		s.Put(key, bytesValue(valueOf(key, 2000)))
 	}
-	s.flushNow()
+	// The writer may still hold some in its queue.
+	deadline := time.Now().Add(5 * time.Second)
+	for st := s.Stats(); st.Writes+st.Dropped < 100 && time.Now().Before(deadline); st = s.Stats() {
+		time.Sleep(time.Millisecond)
+	}
 	if st := s.Stats(); st.Dropped == 0 || st.Writes == 0 || st.Writes+st.Dropped != 100 {
 		t.Fatalf("stats %+v", st)
 	}
