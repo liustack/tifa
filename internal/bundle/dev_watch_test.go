@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -474,6 +476,52 @@ func TestDevServerWaitsForItsWatcher(t *testing.T) {
 	for !strings.Contains(viteModule(t, port, "app/page/view.tsx"), "polled") {
 		if time.Now().After(deadline) {
 			t.Fatal("the polling dev server serves the old module 5s after the edit")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// Vite's watcher leaves .tifa/content alone: tifa and the plugin trade the entries and their
+// headings there by hand, and tifa removes the folder on a full build. A watcher that holds the
+// folder open on Windows keeps it pending delete, and the next build cannot open it.
+func TestDevServerDoesNotWatchContent(t *testing.T) {
+	root := devApp(t)
+	control := "const control = { name: 'control', apply: 'serve',\n" +
+		"  configureServer(server) {\n" +
+		"    server.middlewares.use('" + DevBase + "__test/watched', (req, res) => res.end(JSON.stringify(Object.keys(server.watcher.getWatched()))))\n" +
+		"  } }\n"
+	writeTree(t, root, map[string]string{"vite.config.ts": control +
+		"import react from '@vitejs/plugin-react'\nimport tifa from './.tifa/vite.js'\n" +
+		"export default { plugins: [tifa(), react(), control], server: { watch: { useFsEvents: false } } }\n"})
+	port := freePort(t)
+	d, err := NewDev(root, port, io.Discard, nil, testDevRunner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	writeTree(t, root, map[string]string{".tifa/content/entries.json": "{}", "app/later/later.txt": ""})
+	real, err := filepath.EvalSymlinks(root) // chokidar names the real path
+	if err != nil {
+		t.Fatal(err)
+	}
+	later, content := filepath.Join(real, "app", "later"), filepath.Join(real, ".tifa", "content")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var dirs []string
+		if err := json.Unmarshal([]byte(viteModule(t, port, "__test/watched")), &dirs); err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(dirs, content) {
+			t.Fatalf("Vite's watcher watches %s", content)
+		}
+		if slices.Contains(dirs, later) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Vite's watcher does not watch %s after 10s: %v", later, dirs)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

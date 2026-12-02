@@ -1375,7 +1375,9 @@ export function tifa(settings = {}) {
         server: {
           watch: {
             // The executable and the build output change with every rebuild and are no modules.
-            ignored: [path.join(root, 'bin') + '/**', dist + '/**'],
+            // tifa and this plugin trade the entries and their headings in .tifa/content by hand,
+            // and tifa removes the folder: on Windows a watcher would hold it pending delete.
+            ignored: [path.join(root, 'bin') + '/**', dist + '/**', path.join(root, '.tifa', 'content') + '/**'],
             ...(devState().pollFiles ? { usePolling: true, interval: pollInterval, binaryInterval: pollInterval } : {}),
           },
         },

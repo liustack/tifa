@@ -8,6 +8,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 - `tifa new` pins `github.com/liustack/sqlite` v0.4.1. Opening a connection beside busy writers no longer fails with "database is locked" when the DSN sets `_pragma` that write the file (`user_version`, `application_id`): they now wait in the write queue. A write that reads a `pragma_*` table runs on its own connection, and `PRAGMA wal_checkpoint(...)` no longer takes a connection out of group commit. Upgrading: `go get github.com/liustack/sqlite@v0.4.1`.
 
+### Fixed
+
+- On Windows, `tifa dev` no longer stops now and then with "open .tifa\\content: Access is denied" in the bundle step after a change to `content.go`. Vite's watcher no longer watches `.tifa/content`, the folder where Tifa hands the content entries to its Vite plugin, so it no longer holds the folder open while Tifa removes it.
+
 ## [0.12.0] - 2026-12-03
 
 ### Added
