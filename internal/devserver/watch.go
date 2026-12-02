@@ -234,7 +234,8 @@ func (c *changes) takeLocked(take func(path string) bool) []change {
 var skippedDirs = []string{".git", ".tifa", "node_modules"}
 
 // systemWatcher is the system's file watcher: inotify through fsnotify on Linux, tifa's own
-// kqueue watcher on macOS and the BSDs (watch_kqueue.go).
+// kqueue watcher on macOS and the BSDs (watch_kqueue.go), and its own ReadDirectoryChangesW
+// watcher on Windows (watch_windows.go).
 type systemWatcher struct {
 	add    func(name string) error // watches a directory, or a file where watchesFiles
 	remove func(name string) error

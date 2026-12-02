@@ -25,16 +25,16 @@ var syncWait = time.Second
 
 // syncByName says that a write to an open file is no event the watcher can wait for. Windows
 // reports the change of a file's last write time only once its cache is written to the disk,
-// which may be long after the write, and fsnotify asks for no other change of a file's content.
+// which may be long after the write, and the watcher asks for no other change of a file's content.
 // The name of a new file is reported at once. So on Windows each sync makes a new empty file,
 // sync, sync-2 and so on, and waits for the event of its name.
 const syncByName = runtime.GOOS == "windows"
 
 // syncRounds is how many writes a sync waits for, each after the event of the one before. On
-// Windows fsnotify reads each directory with a ReadDirectoryChangesW of its own, and starts the
-// next read of a directory only once it delivered the events of the last one. Windows holds
-// back the changes made meanwhile until that read starts, so the event of a save can come after
-// that of the sync's write, in a directory whose read was waiting. fsnotify handles the reads
+// Windows the watcher reads the app and the directory of the sync file with a
+// ReadDirectoryChangesW each, and starts the next read of one only once the last one ended. Windows
+// holds back the changes made meanwhile until that read starts, so the event of a save can come
+// after that of the sync's write, in a tree whose read was waiting. The watcher handles the reads
 // one at a time, in the order they ended, and starts each again before the next: once the event
 // of the first write arrives, every change made before it has been reported, or will be before
 // the event of a second write.
