@@ -176,7 +176,7 @@ A route whose memo seldom hits for no reason of these, such as product pages eac
 When the program cannot be read, the checks say why in one line, and `status` exits as it did:
 
 - `server.debug_socket is empty`: neither `.env` nor `tifa.yaml` sets it. For an app set up by an older Tifa, run `go tool tifa deploy setup` once, which moves it into `.env`. Otherwise set it with `go tool tifa deploy env set SERVER_DEBUG_SOCKET`: the line names the path to give it.
-- `the release that runs was built with a Tifa older than v0.10.3`: deploy again.
+- `the release that runs was built with a Tifa older than v0.10.3`: deploy again. Before it runs `stats`, Tifa asks the program for its Tifa version with `version`, which no command of the app can take, and runs nothing more in an older release: an app could name a command of its own `stats` then.
 - `the program runs but nothing answers on its debug socket`: it started before `.env` set the path, or it was built with an older Tifa. Deploy again.
 - `the service does not run`.
 

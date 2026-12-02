@@ -125,6 +125,7 @@ func liveApp(t *testing.T, home string, s tifa.ServerStats) {
 	}
 	program := filepath.Join(current, "shop")
 	writeFile(t, program, fmt.Sprintf(`#!/bin/sh
+if [ "$1" = version ]; then printf 'example.com/shop v0.0.0\ntifa v0.12.0\ngo1.27.2\n'; exit 0; fi
 echo "$PWD $*" > %s
 sock=$(sed -n 's/^SERVER_DEBUG_SOCKET=//p' .env)
 if [ -z "$sock" ]; then echo "server.debug_socket is empty, so the program opens no debug socket: set it" >&2; exit 1; fi
@@ -293,6 +294,43 @@ func TestMibWritesSmallSizesInKiB(t *testing.T) {
 	for n, want := range map[int64]string{0: "0.0 KiB", 2427: "2.4 KiB", 1 << 20: "1.0 MiB", 64 << 20: "64.0 MiB"} {
 		if got := mib(n); got != want {
 			t.Errorf("mib(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// A release whose Tifa has no stats command of its own may have a command of the app named stats,
+// which Tifa allowed before v0.10.3: deploy stats asks the program its Tifa version first, with
+// the version command that no app can take, and runs stats only from v0.10.3 on, or with a Tifa
+// replaced by a folder.
+func TestDeployStatsRunsOnlyTifasStats(t *testing.T) {
+	for version, runs := range map[string]bool{
+		"v0.10.2":                               false,
+		"v0.10.3-0.20261201000000-abcdef123456": false,
+		"v0.9.12":                               false,
+		"(devel)":                               false,
+		"":                                      false,
+		"v0.10.3":                               true,
+		"v0.10.4-0.20261202000000-abcdef123456": true,
+		"v0.11.0":                               true,
+		"v1.0.0":                                true,
+		"v0.0.0-00010101000000-000000000000 => ../..": true,
+	} {
+		root, home := statusApp(t, activeShow)
+		liveApp(t, home, healthyStats())
+		current, _ := filepath.EvalSymlinks(filepath.Join(home, "shop", "current"))
+		ran := filepath.Join(home, "ran-stats")
+		tifa := ""
+		if version != "" {
+			tifa = "tifa " + version + "\\n"
+		}
+		writeFile(t, filepath.Join(current, "shop"), fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = version ]; then printf 'example.com/shop v0.0.0\\n%sgo1.27.2\\n'; exit 0; fi\ntouch %s\necho '{}'\n", tifa, shellQuote(ran)))
+		out, _, err := run(t, "deploy", "stats", "--dir", root)
+		_, statErr := os.Stat(ran)
+		if (statErr == nil) != runs {
+			t.Errorf("%q: ran stats %v, want %v\n%v\n%s", version, statErr == nil, runs, err, out)
+		}
+		if !runs && (err == nil || !strings.Contains(out, "not read: the release that runs was built with a Tifa older than v0.10.3")) {
+			t.Errorf("%q: %v\n%s", version, err, out)
 		}
 	}
 }

@@ -27,13 +27,14 @@ import (
 // tifa.yaml, as the service does, and prints the JSON it answers. When there is nothing to read it
 // prints one line "tifa-stats: <why>" instead: no app, the setting empty (with the path setup
 // would write), a release older than the stats command, or nothing that answers on the socket,
-// with the service running or not. It reads the words of the errors of the program, which
+// with the service running or not. statsGateBody runs stats only in a release that has the
+// command of Tifa. It reads the words of the errors of the program, which
 // server/debugsocket.go writes and tests. Any other failure of the program is its failure.
 const statsBody = `d="$HOME/$app"
 rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 if [ ! -f "$HOME/.config/systemd/user/tifa-$app.service" ] || [ ! -x "$d/current/$app" ]; then echo "tifa-stats: no-app"; exit 0; fi
 cd "$d/shared" || exit 1
-exec 3>&1
+` + statsGateBody + `exec 3>&1
 said=$("$d/current/$app" stats 2>&1 >&3)
 code=$?
 exec 3>&-
@@ -49,6 +50,34 @@ case "$said" in
 	fi ;;
 *) printf '%s\n' "$said" >&2; exit "$code" ;;
 esac
+`
+
+// statsGateBody stops statsBody with old-release unless the release has the stats command of
+// Tifa, from v0.10.3 on. Before that an app could name a command of its own stats, which may change
+// data. It asks the program with version, a command of Tifa since before v0.0.1 that no command of
+// the app could ever take, for the line "tifa <version>". A Tifa replaced by a folder ("v... =>
+// path") is taken as new, any version it cannot read as old. A pseudo-version of v0.10.3 comes
+// before it.
+const statsGateBody = `tifa_version=$("$d/current/$app" version 2>/dev/null | sed -n 's/^tifa //p' | head -n 1)
+stats_known=
+case "$tifa_version" in
+*" => "*) stats_known=1 ;;
+v[0-9]*.[0-9]*.[0-9]*)
+	core=${tifa_version#v}
+	core=${core%%[-+]*}
+	major=${core%%.*}
+	rest=${core#*.}
+	minor=${rest%%.*}
+	patch=${rest#*.}
+	pre=
+	case "${tifa_version#v}" in "$core"-*) pre=1 ;; esac
+	case "$major$minor$patch" in *[!0-9]*) ;; *)
+		if [ "$major" -gt 0 ] || [ "$minor" -gt 10 ] || { [ "$minor" -eq 10 ] && { [ "$patch" -gt 3 ] || { [ "$patch" -eq 3 ] && [ -z "$pre" ]; }; }; }; then
+			stats_known=1
+		fi ;;
+	esac ;;
+esac
+if [ -z "$stats_known" ]; then echo "tifa-stats: old-release"; exit 0; fi
 `
 
 func statsScript(app string) string { return script(statsBody, "app", app) }
