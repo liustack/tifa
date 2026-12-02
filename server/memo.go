@@ -65,8 +65,8 @@ type renderMemo struct {
 	// hit goes there, and a request that misses memory looks there before it renders.
 	disk *memodisk.Store
 	// Hooks of the tests, nil otherwise: fetching runs as fetch starts, landing between storing
-	// a render and ending its flight.
-	fetching, landing func()
+	// a render and ending its flight, diskReading before a flight reads the disk tier.
+	fetching, landing, diskReading func()
 }
 
 // flight is the one render of a page that every request missing it waits for, see fetch.
@@ -407,6 +407,9 @@ func (c *renderMemo) fetch(ctx context.Context, key, url string, route *routeCou
 			how, counter = "disk", &route.hits
 			rendering := render
 			render = func(ctx context.Context) (cachedPage, keep, error) {
+				if c.diskReading != nil {
+					c.diskReading()
+				}
 				if page, ok := c.readDisk(d, key); ok {
 					f.disk = true
 					return page, keepPage, nil
@@ -455,9 +458,13 @@ func (c *renderMemo) fly(ctx context.Context, key, url string, route *routeCount
 		case f.keep == keepBrief:
 			c.rememberLocked(key, f.page, f.err)
 		case f.err == nil && f.keep == keepPage && f.disk:
-			c.putLocked(key, f.page)
-			if e, ok := c.pages[key]; ok {
-				e.Value.(*cached).hit = true
+			// A read that every request left has left the flights, and a page may have come into
+			// memory since: the copy on disk stays where it is.
+			if c.flights[key] == f {
+				c.putLocked(key, f.page)
+				if e, ok := c.pages[key]; ok {
+					e.Value.(*cached).hit = true
+				}
 			}
 		case f.err == nil && f.keep == keepPage:
 			c.landLocked(key, url, route, f.page)

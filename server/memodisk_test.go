@@ -141,3 +141,38 @@ func TestADiskPageReadsAsItWasWritten(t *testing.T) {
 		}
 	}
 }
+
+// A disk read whose requests all left does not replace a page that came into memory meanwhile.
+func TestADiskReadNoRequestWaitsForDoesNotReplaceANewerPage(t *testing.T) {
+	c := diskMemo(t, 30)
+	c.put("hot", cachedPage{html: "0123456789", n: 10})
+	c.get("hot")
+	for i := range 4 {
+		c.put(fmt.Sprintf("new-%d", i), cachedPage{html: "xxxxxxxxxx", n: 10})
+	}
+	waitOnDisk(t, c, "hot")
+	reading, release := make(chan struct{}), make(chan struct{})
+	c.diskReading = func() {
+		close(reading)
+		<-release
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	left := make(chan error)
+	go func() {
+		_, err := c.fetch(ctx, "hot", "/hot", c.route("/"), func(error) {}, func(context.Context) (cachedPage, keep, error) {
+			return cachedPage{}, keepNot, nil
+		})
+		left <- err
+	}()
+	<-reading
+	cancel()
+	<-left
+	c.put("hot", cachedPage{html: "newer page", n: 10})
+	landed := make(chan struct{})
+	c.landing = func() { close(landed) }
+	close(release)
+	<-landed
+	if p, _ := c.get("hot"); p.html != "newer page" {
+		t.Fatalf("hot holds %q", p.html)
+	}
+}
