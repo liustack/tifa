@@ -60,12 +60,12 @@ func readHeader(h []byte, limit int64) (keyLen, valueLen int, ok bool) {
 	if binary.LittleEndian.Uint32(h) != magic || h[4] != version || h[5] != 0 {
 		return 0, 0, false
 	}
-	keyLen = int(binary.LittleEndian.Uint16(h[6:]))
-	valueLen = int(binary.LittleEndian.Uint32(h[8:]))
-	if keyLen == 0 || keyLen > maxKey || int64(headerSize+keyLen)+int64(valueLen) > limit {
+	// The lengths are bounded as uint64 before they become ints, which have 32 bits on some systems.
+	k, v := uint64(binary.LittleEndian.Uint16(h[6:])), uint64(binary.LittleEndian.Uint32(h[8:]))
+	if k == 0 || k > maxKey || limit < 0 || headerSize+k+v > uint64(limit) {
 		return 0, 0, false
 	}
-	return keyLen, valueLen, true
+	return int(k), int(v), true
 }
 
 // checkEntry checks the whole entry e, which the index says holds key, and returns its key and
