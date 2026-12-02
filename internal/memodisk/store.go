@@ -74,11 +74,12 @@ type Stats struct {
 
 // Store is the disk tier of one build. Its methods are safe to call at once.
 type Store struct {
-	o    Options
-	dir  string // the folder of the build
-	max  int    // the most segments
-	quit chan struct{}
-	wg   sync.WaitGroup
+	o         Options
+	dir       string // the folder of the build
+	max       int    // the most segments
+	quit      chan struct{}
+	closeOnce sync.Once
+	wg        sync.WaitGroup
 
 	queue chan item
 	// flushed takes the buffers the flusher wrote back to the writer.
@@ -824,13 +825,15 @@ func (s *Store) Stats() Stats {
 	return st
 }
 
-// Close writes the buffer, syncs the newest segment and lets the folder go.
+// Close writes the buffer, syncs the newest segment and lets the folder go. Only the first call
+// does anything.
 func (s *Store) Close() error {
-	select {
-	case <-s.quit:
-		return nil
-	default:
-	}
+	var err error
+	s.closeOnce.Do(func() { err = s.close() })
+	return err
+}
+
+func (s *Store) close() error {
 	close(s.quit)
 	s.wg.Wait()
 	s.mu.Lock()
