@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Added
+
+- The render memo can keep the pages it drops from memory in a folder on disk: set `ssr.memo_disk` (`SSR_MEMO_DISK`) to a folder, and a request for such a page reads it back in about a millisecond instead of rendering it, after a restart of the same build too. After a start it writes every page memory drops until the folder holds `ssr.memo_disk_size` (1 GiB by default), then only the pages hit while in memory. It is off while `ssr.memo_disk` is empty, the default. With it on, `ssr.memo_size` must be above 2 MiB, which its write buffers take. `X-Tifa-Render: disk` marks such a hit, and `tifa.Stats().Memo.Disk` counts them. See [The render memo](docs/reference/memo.md#a-folder-on-disk).
+
 ### Fixed
 
 - On Windows, `tifa dev` no longer stops seeing changes when many files change at once, such as in a `git checkout` that adds a folder. Its file watcher could wait for itself and hang.
