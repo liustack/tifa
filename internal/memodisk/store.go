@@ -135,6 +135,8 @@ type segment struct {
 	// reaches 0.
 	refs    int
 	removed bool
+	// gone is set once its files were taken to be closed.
+	gone bool
 	// keys lists the keys written into it, for the reinsertion before it goes.
 	keys []string
 }
@@ -319,6 +321,9 @@ func (s *Store) openSegments() ([]*segment, error) {
 	}
 	return segs, nil
 }
+
+// removeFile deletes a segment, os.Remove outside the tests.
+var removeFile = os.Remove
 
 // testHook runs at the steps of take, in the tests.
 var testHook func(step string)
@@ -525,31 +530,36 @@ func (s *Store) acquire(key string) (*segment, loc, bool) {
 // release lets a segment go, and deletes it when it is removed and nothing else holds it.
 func (s *Store) release(seg *segment) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	seg.refs--
-	switch {
-	case seg.refs > 0:
-	case seg.removed:
-		s.deleteLocked(seg)
-	case s.closed:
-		closeFiles(seg)
-	}
+	files, del := s.letGoLocked(seg)
+	s.mu.Unlock()
+	s.dispose(seg, files, del)
 }
 
-// closeFiles closes the files of seg.
-func closeFiles(seg *segment) {
-	for _, f := range []*os.File{seg.r, seg.w} {
+// letGoLocked takes the files of seg once nothing holds it and it was removed or the store
+// closed, and says whether to delete it. The files are closed and deleted after the lock is let
+// go (dispose): a slow disk must not hold up the lookups of the memo, which wait for the lock.
+func (s *Store) letGoLocked(seg *segment) (files []*os.File, del bool) {
+	if seg.refs > 0 || seg.gone || !seg.removed && !s.closed {
+		return nil, false
+	}
+	seg.gone = true
+	files = []*os.File{seg.r, seg.w}
+	seg.r, seg.w = nil, nil
+	return files, seg.removed
+}
+
+// dispose closes files and deletes seg when del is set, without the lock.
+func (s *Store) dispose(seg *segment, files []*os.File, del bool) {
+	for _, f := range files {
 		if f != nil {
 			f.Close()
 		}
 	}
-	seg.r, seg.w = nil, nil
-}
-
-func (s *Store) deleteLocked(seg *segment) {
-	closeFiles(seg)
-	if err := os.Remove(seg.path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.failLocked(err)
+	if del {
+		if err := removeFile(seg.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			s.fail(err)
+		}
 	}
 }
 
@@ -767,7 +777,6 @@ func (w *writer) removeOldest() {
 		readPool.Put(bp)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.segs = s.segs[1:]
 	delete(s.byID, old.id)
 	for _, key := range old.keys {
@@ -778,9 +787,9 @@ func (w *writer) removeOldest() {
 	old.keys = nil
 	old.removed = true
 	s.removed.Add(1)
-	if old.refs == 0 {
-		s.deleteLocked(old)
-	}
+	files, del := s.letGoLocked(old)
+	s.mu.Unlock()
+	s.dispose(old, files, del)
 }
 
 // flush is the flusher: it writes each buffer it gets with one write at the end of its segment,
@@ -790,24 +799,23 @@ func (s *Store) flush(buffers <-chan *buffer) {
 	for b := range buffers {
 		seg := b.seg
 		if seg != last && last != nil {
-			s.mu.Lock()
-			if last.w != nil {
-				last.w.Close()
-				last.w = nil
-			}
-			s.mu.Unlock()
+			s.closeWriter(last, false)
 		}
 		last = seg
 		err := s.writeBuffer(b)
 		s.mu.Lock()
+		first := false
 		if err == nil {
 			seg.written = b.base + int64(len(b.data))
 		} else {
 			// Off before the buffer goes, so no reader looks for its entries in the file.
-			s.failLocked(err)
+			first = s.failLocked()
 		}
 		s.flushing = nil
 		s.mu.Unlock()
+		if first {
+			s.logFail(err)
+		}
 		if s.afterFlush != nil {
 			s.afterFlush()
 		}
@@ -815,13 +823,21 @@ func (s *Store) flush(buffers <-chan *buffer) {
 		s.flushed <- b
 	}
 	if last != nil {
-		s.mu.Lock()
-		if last.w != nil {
-			last.w.Sync()
-			last.w.Close()
-			last.w = nil
+		s.closeWriter(last, true)
+	}
+}
+
+// closeWriter closes the file the flusher wrote seg with, after a sync when the store closes.
+func (s *Store) closeWriter(seg *segment, sync bool) {
+	s.mu.Lock()
+	w := seg.w
+	seg.w = nil
+	s.mu.Unlock()
+	if w != nil {
+		if sync {
+			w.Sync()
 		}
-		s.mu.Unlock()
+		w.Close()
 	}
 }
 
@@ -861,17 +877,26 @@ func (s *Store) isOff() bool {
 // fail turns the store off after an error of the disk, and logs the first.
 func (s *Store) fail(err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.failLocked(err)
+	first := s.failLocked()
+	s.mu.Unlock()
+	if first {
+		s.logFail(err)
+	}
 }
 
-func (s *Store) failLocked(err error) {
+// failLocked counts an error and turns the store off, and reports whether it was on: the caller
+// then logs the error, once the lock is let go.
+func (s *Store) failLocked() bool {
 	s.errs.Add(1)
 	if s.off {
-		return
+		return false
 	}
 	s.off = true
 	s.index = map[string]loc{}
+	return true
+}
+
+func (s *Store) logFail(err error) {
 	s.o.Log("tifa: the disk tier of the render memo is off until the program restarts", "dir", s.dir, "err", err)
 }
 
@@ -921,17 +946,23 @@ func (s *Store) close() error {
 	close(s.quit)
 	s.wg.Wait()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	// A reader that still reads closes the files of its segment as it lets it go.
 	s.closed, s.held, s.ready = true, false, false
 	s.index = map[string]loc{}
+	var files []*os.File
 	for _, seg := range s.segs {
-		if seg.refs == 0 {
-			closeFiles(seg)
+		f, _ := s.letGoLocked(seg)
+		files = append(files, f...)
+	}
+	lock := s.lock
+	s.mu.Unlock()
+	for _, f := range files {
+		if f != nil {
+			f.Close()
 		}
 	}
-	if s.lock != nil {
-		return s.lock.Close()
+	if lock != nil {
+		return lock.Close()
 	}
 	return nil
 }

@@ -221,3 +221,45 @@ func TestALockFileThatCannotBeMadeTurnsTheStoreOff(t *testing.T) {
 		t.Fatalf("stats %+v", st)
 	}
 }
+
+// A segment that is slow to delete does not hold up lookups: the store deletes no file under its
+// lock.
+func TestASlowDeleteDoesNotHoldLookups(t *testing.T) {
+	removing, release := make(chan struct{}, 1), make(chan struct{})
+	removeFile = func(path string) error {
+		select {
+		case removing <- struct{}{}:
+		default:
+		}
+		<-release
+		return os.Remove(path)
+	}
+	t.Cleanup(func() { removeFile = os.Remove })
+	s := open(t, testOptions(memoDir(t)))
+	waitReady(t, s)
+	defer close(release)
+	go func() {
+		for i := 0; ; i++ {
+			key := fmt.Sprintf("k%d", i)
+			if !s.Put(key, bytesValue(valueOf(key, 4000))) && s.Stats().Removed > 0 {
+				return
+			}
+			time.Sleep(100 * time.Microsecond)
+		}
+	}()
+	select {
+	case <-removing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no segment was deleted")
+	}
+	looked := make(chan struct{})
+	go func() {
+		s.Has("k0")
+		close(looked)
+	}()
+	select {
+	case <-looked:
+	case <-time.After(time.Second):
+		t.Fatal("a lookup waited for a segment to be deleted")
+	}
+}
