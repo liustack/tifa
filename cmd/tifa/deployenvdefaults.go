@@ -136,7 +136,8 @@ func envMoveText(app string, s serverState, names []string) string {
 func warnEnvOverYAML(t deployTarget, s serverState, w io.Writer) {
 	for _, key := range slices.Sorted(maps.Keys(t.yamlKeys)) {
 		name := config.EnvName(key)
-		if !s.envSets(name) {
+		// A name the unit sets wins over both, so it is no question of tifa.yaml against .env.
+		if !s.envSets(name) || s.unitSets(t.app, name) != nil {
 			continue
 		}
 		fmt.Fprintf(w, "warning: tifa.yaml sets %s, and so does %s in the .env of %s on %s, which wins there. To use the value of tifa.yaml, remove the line with go tool tifa deploy env unset %[2]s, or change it with go tool tifa deploy env set %[2]s\n", key, name, t.app, t.host)

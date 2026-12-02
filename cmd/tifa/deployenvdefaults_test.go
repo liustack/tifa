@@ -242,3 +242,19 @@ func TestDeployWarnsWhenTifaYAMLAndEnvSetAKey(t *testing.T) {
 		t.Errorf("%v\n%s\nwant %s", err, stderr, want)
 	}
 }
+
+// The warning leaves out the names the units of the app set: the unit wins over both, so neither
+// the line of .env nor tifa.yaml decides, and env set refuses them.
+func TestDeployWarnsNotOfWhatTheUnitSets(t *testing.T) {
+	root, home := createdApp(t, "deploy:\n  front: external\nserver:\n  addr: :9527\n")
+	env := filepath.Join(home, "shop", "shared", ".env")
+	data, err := os.ReadFile(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, env, string(data)+"SERVER_ADDR=:8080\n")
+	_, stderr, err := run(t, "deploy", "--dir", root)
+	if err != nil || strings.Contains(stderr, "warning") {
+		t.Errorf("%v\n%s", err, stderr)
+	}
+}
