@@ -13,3 +13,14 @@ export default function Page() {
     </div>
   )
 }
+
+// The image of a share card keeps one address: cards shared before still show it.
+export const head = () => ({
+  meta: [
+    { property: 'og:image', content: '/logo.png' },
+    {
+      name: 'twitter:image',
+      content: '/photos/cat.JPG',
+    },
+  ],
+})

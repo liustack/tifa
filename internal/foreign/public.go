@@ -28,7 +28,8 @@ var (
 // path, where an import would do: a string literal or a CSS url() in a file under app/ whose value
 // is /<path>, with the file in the public folder (public is relative to root, as build.public).
 // Files that browsers and other sites ask for by name are left out: favicon.ico, the apple touch
-// icons and what a web manifest lists. Every finding is a warning. It reads files only.
+// icons, what a web manifest lists and the image of a share card (og:image, twitter:image). Every
+// finding is a warning. It reads files only.
 func PublicImports(root, public string) ([]Finding, error) {
 	pubDir := filepath.Join(root, filepath.FromSlash(public))
 	if info, err := os.Stat(pubDir); err != nil || !info.IsDir() {
@@ -52,14 +53,11 @@ func PublicImports(root, public string) ([]Finding, error) {
 			rel = file
 		}
 		rel = filepath.ToSlash(rel)
-		f, err := os.Open(file)
+		lines, err := readLines(file)
 		if err != nil {
 			return nil, err
 		}
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-		for line := 1; sc.Scan(); line++ {
-			text := sc.Text()
+		for i, text := range lines {
 			seen := map[string]bool{}
 			for _, re := range []*regexp.Regexp{quotedPath, cssURL} {
 				for _, m := range re.FindAllStringSubmatch(text, -1) {
@@ -67,21 +65,47 @@ func PublicImports(root, public string) ([]Finding, error) {
 					if i := strings.IndexAny(p, "?#"); i >= 0 {
 						p = p[:i]
 					}
-					if seen[p] || !importable(pubDir, p, manifests) {
+					if seen[p] || !importable(pubDir, p, manifests) || shareImage(lines, i) {
 						continue
 					}
 					seen[p] = true
-					out = append(out, finding(rel, line, strings.Index(text, m[0])+1, publicRule(p, public, strings.HasSuffix(rel, ".css") || re == cssURL)))
+					out = append(out, finding(rel, i+1, strings.Index(text, m[0])+1, publicRule(p, public, strings.HasSuffix(rel, ".css") || re == cssURL)))
 				}
 			}
 		}
-		err = sc.Err()
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
 	}
 	return sortFindings(out), nil
+}
+
+// shareImages are the meta tags whose image other sites keep the address of: a card shared before
+// a deploy still shows the image at that address.
+var shareImages = regexp.MustCompile(`(?i)\b(og:image|twitter:image)`)
+
+// shareImage says whether the path on line i is the image of a share card: a meta tag of one names
+// it on that line or within two lines, as an object spread over several lines does.
+func shareImage(lines []string, i int) bool {
+	for j := max(0, i-2); j <= min(len(lines)-1, i+2); j++ {
+		if shareImages.MatchString(lines[j]) {
+			return true
+		}
+	}
+	return false
+}
+
+// readLines returns the lines of the file at name.
+func readLines(name string) ([]string, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var lines []string
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for sc.Scan() {
+		lines = append(lines, sc.Text())
+	}
+	return lines, sc.Err()
 }
 
 // importable says whether p, a path from the root of the site, names an image or a font in the

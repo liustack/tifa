@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa build` and `tifa dev` no longer warn about an image of `public/` that an `og:image` or `twitter:image` meta tag names: cards shared before keep the address of their image.
+
 ## [0.11.1] - 2026-12-02
 
 ### Changed
