@@ -4,9 +4,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
-### Changed
-
-- `tifa new` pins `github.com/liustack/sqlite` v0.4.0. On Linux and macOS a failed flush of the database file in WAL mode no longer loses committed writes: the database refuses calls until every connection closes, and the next open recovers from the WAL. Its queue no longer moves messages from the table `liustack_queue` of v0.2. Upgrading: `go get github.com/liustack/sqlite@v0.4.0`, after a program still on the v0.2 queue table has handled its messages.
+## [0.12.0] - 2026-12-03
 
 ### Added
 
@@ -14,6 +12,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ### Changed
 
+- `tifa new` pins `github.com/liustack/sqlite` v0.4.0. On Linux and macOS a failed flush of the database file in WAL mode no longer loses committed writes: the database refuses calls until every connection closes, and the next open recovers from the WAL. Its queue no longer moves messages from the table `liustack_queue` of v0.2. Upgrading: `go get github.com/liustack/sqlite@v0.4.0`, after a program still on the v0.2 queue table has handled its messages.
 - `tifa deploy setup` writes the settings it recommends into the `.env` of the app, not into its service unit, where a variable won over `.env` and `tifa deploy env` could not change it. A new app gets `SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-<app>/debug.sock` and `SSR_MEMO_DISK=/srv/tifa/<app>/memo`, so the [disk tier of the render memo](docs/reference/memo.md#a-folder-on-disk) is on, unless `tifa.yaml` sets the key. The lines are the app's from then on: `go tool tifa deploy env unset SSR_MEMO_DISK` turns the tier off, and setup does not add a line back. `tifa deploy remove` deletes the folder with the app. See [The settings setup writes into .env](docs/build-and-deploy/deploy-setup.md#the-settings-setup-writes-into-env). Upgrading: for an app set up by Tifa v0.10.3 to v0.11.1, run `go tool tifa deploy setup` once. It moves `SERVER_DEBUG_SOCKET` from the service unit into `.env`, adds `SSR_MEMO_DISK` and restarts the app. Until then `tifa deploy stats` says that `server.debug_socket` is empty.
 - `tifa deploy stats` and the checks of `tifa deploy status` run the `stats` command of the program in `shared/`, as `tifa deploy run` runs a command, so the program reads the path of its debug socket from `.env` or `tifa.yaml` itself.
 - `tifa deploy env set` refuses the names the units of the app on the server set, which win over `.env`, before it asks for the value: `SERVER_ADDR`, for an app that serves HTTPS itself `SERVER_HTTP_ADDR` and `SERVER_TLS_DOMAINS` and `SERVER_TLS_CACHE` (Let's Encrypt) or `SERVER_TLS_CERT` and `SERVER_TLS_KEY` (your own certificate), and `SERVER_DEBUG_SOCKET` in the unit of an older setup. It names what to change instead.
