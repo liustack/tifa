@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-02
+
 ### Changed
 
 - `tifa.Redirect` with a status that is not 3xx returns an ordinary error that says so, answered with 500, instead of panicking.
