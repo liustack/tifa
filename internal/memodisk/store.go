@@ -415,11 +415,12 @@ func (s *Store) read(key string, bp *[]byte) ([]byte, loc, bool) {
 	}
 	seg.refs++
 	s.mu.Unlock()
-	_, err := seg.r.ReadAt(raw, int64(l.off))
+	n, err := seg.r.ReadAt(raw, int64(l.off))
 	s.release(seg)
 	if errors.Is(err, io.EOF) {
-		// The file is shorter than it was written: the entry does not check.
-		return raw, l, true
+		// The file is shorter than it was written: only the bytes read count, and they are not
+		// the whole entry, which does not check.
+		return raw[:n], l, true
 	}
 	if err != nil {
 		s.fail(err)

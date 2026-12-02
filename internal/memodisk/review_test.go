@@ -3,6 +3,8 @@ package memodisk
 import (
 	"bytes"
 	"encoding/binary"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -41,5 +43,26 @@ func TestHugeLengthIsNoEntry(t *testing.T) {
 	}
 	if _, _, ok := checkEntry(e, "keyx"); ok {
 		t.Fatal("the entry checks")
+	}
+}
+
+// A segment cut short after the scan reads as a miss, also when the buffer of the read held that
+// entry before.
+func TestAFileCutAfterTheScanIsAMiss(t *testing.T) {
+	s := open(t, testOptions(memoDir(t)))
+	waitReady(t, s)
+	put(t, s, "a", 3000)
+	s.flushNow()
+	if get(s, "a") == nil {
+		t.Fatal("a not found")
+	}
+	if err := os.Truncate(filepath.Join(s.dir, segmentName(1)), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(s, "a"); got != nil {
+		t.Fatalf("a cut from its file read %d bytes", len(got))
+	}
+	if s.Has("a") {
+		t.Fatal("a cut from its file stays in the index")
 	}
 }
