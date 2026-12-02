@@ -729,6 +729,7 @@ func TestPagesApp(t *testing.T) {
 			t.Errorf("%s: %d %v", m[1], status, header)
 		}
 	}
+	checkClientOnlyKeepsItsComponent(t, base)
 
 }
 
