@@ -263,3 +263,22 @@ func TestASlowDeleteDoesNotHoldLookups(t *testing.T) {
 		t.Fatal("a lookup waited for a segment to be deleted")
 	}
 }
+
+// A folder that cannot be made turns the disk tier off, and the program starts.
+func TestAFolderThatCannotBeMadeTurnsTheStoreOff(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows makes folders in a read-only folder")
+	}
+	parent := filepath.Join(t.TempDir(), "ro")
+	if err := os.Mkdir(parent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(testOptions(filepath.Join(parent, "memo")))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	if st := s.Stats(); !st.Off || st.Errors != 1 {
+		t.Fatalf("stats %+v", st)
+	}
+}

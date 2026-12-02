@@ -190,16 +190,18 @@ func Open(o Options) (*Store, error) {
 	if o.SegmentSize > 1<<32-1 || int64(o.BufferSize) > o.SegmentSize/4 {
 		return nil, fmt.Errorf("memodisk: segment size %d with buffers of %d", o.SegmentSize, o.BufferSize)
 	}
+	s := &Store{o: o, dir: filepath.Join(o.Dir, folderName(o.Build)), max: max(int(o.Size/o.SegmentSize), 2),
+		quit: make(chan struct{}), queue: make(chan item, 64), flushed: make(chan *buffer, 1), flushReq: make(chan chan struct{}),
+		index: map[string]loc{}, byID: map[uint32]*segment{}}
+	// An error of the disk turns the store off, and the program runs without it. A folder that
+	// others may read is refused.
 	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
-		return nil, err
+		s.fail(err)
+		return s, nil
 	}
 	if err := checkMode(o.Dir); err != nil {
 		return nil, err
 	}
-	s := &Store{o: o, dir: filepath.Join(o.Dir, folderName(o.Build)), max: max(int(o.Size/o.SegmentSize), 2),
-		quit: make(chan struct{}), queue: make(chan item, 64), flushed: make(chan *buffer, 1), flushReq: make(chan chan struct{}),
-		index: map[string]loc{}, byID: map[uint32]*segment{}}
-	// From here an error of the disk turns the store off, and the program runs without it.
 	taken, err := s.take()
 	switch {
 	case err != nil:
