@@ -130,6 +130,7 @@ func TestSetupMovesTheDebugSocketIntoEnvOnce(t *testing.T) {
 		t.Errorf("the unit still sets it:\n%s", data)
 	}
 	// The app removes the line of the disk tier: setup leaves it out from then on.
+	// (A line of .env that the unit beat is replaced: see TestMigrationKeepsTheValueTheServiceRanWith.)
 	writeFile(t, env, "# mine\nA=1\nSERVER_DEBUG_SOCKET=/run/elsewhere.sock\n")
 	s, err = tg.state(ctx, io.Discard)
 	if err != nil || s.UnitDebugSocket || tg.envToAdd(s) != nil {
@@ -138,6 +139,35 @@ func TestSetupMovesTheDebugSocketIntoEnvOnce(t *testing.T) {
 	apply()
 	if got := readEnvFile(t, home); got != "# mine\nA=1\nSERVER_DEBUG_SOCKET=/run/elsewhere.sock\n" {
 		t.Errorf("a second run changed .env:\n%s", got)
+	}
+}
+
+// An .env that set the debug socket while the unit set it too had a value the service never ran
+// with. The migration writes the value of the unit in its place, where the line was.
+func TestMigrationKeepsTheValueTheServiceRanWith(t *testing.T) {
+	root, home, _ := envApp(t, "200")
+	prepareFakeServer(t, home)
+	writeFile(t, filepath.Join(home, "shop", "shared", ".env"), "SERVER_DEBUG_SOCKET=/missing/dir/debug.sock\nA=1\n")
+	writeFile(t, filepath.Join(home, ".config", "systemd", "user", "tifa-shop.service"), oldService("shop"))
+	tg, err := loadDeployTarget(root, nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	s, err := tg.state(ctx, io.Discard)
+	if err != nil || s.EnvDebugSocket != "/missing/dir/debug.sock" {
+		t.Fatalf("the probe read %q, %v", s.EnvDebugSocket, err)
+	}
+	var out strings.Builder
+	if err := tg.ssh(ctx, deployUser, appScript("shop", 9531, "", "", false, false, false, true, 1, tg.envToAdd(s)), nil, &out, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	want := "SERVER_DEBUG_SOCKET=" + filepath.Join(home, ".run", "tifa-shop", "debug.sock") + "\nA=1\nSSR_MEMO_DISK=" + filepath.Join(home, "shop", "memo") + "\n"
+	if got := readEnvFile(t, home); got != want {
+		t.Errorf(".env:\n%s\nwant\n%s", got, want)
+	}
+	if st, _ := os.Stat(filepath.Join(home, "shop", "shared", ".env")); st.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", st.Mode().Perm())
 	}
 }
 
@@ -151,9 +181,12 @@ func TestSetupPlanSaysWhatMovesIntoEnv(t *testing.T) {
 		plan              []string // what the plan says, nil for no word on .env
 		add               string   // env_add of the script
 	}{
-		{"old unit", "", old, []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK"},
-		{".env sets one", "", old + "env SSR_MEMO_DISK\n", []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock\n"}, "SERVER_DEBUG_SOCKET"},
-		{"tifa.yaml sets both", "server:\n  debug_socket: /run/s.sock\nssr:\n  memo_disk: /m\n", old, []string{"The service unit no longer sets SERVER_DEBUG_SOCKET, which tifa.yaml or shared/.env sets\n"}, ""},
+		{"old unit", "", old, []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and SSR_MEMO_DISK=/srv/tifa/shop/memo\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK"},
+		{".env sets the disk", "", old + "env SSR_MEMO_DISK\n", []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with\n"}, "SERVER_DEBUG_SOCKET"},
+		// The unit won over .env: the value the service ran with replaces the line of .env.
+		{".env sets the socket", "", old + "env SERVER_DEBUG_SOCKET\nenv-debug-socket /missing/dir/debug.sock\n", []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET. SERVER_DEBUG_SOCKET in shared/.env: /missing/dir/debug.sock -> /run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and shared/.env gets SSR_MEMO_DISK=/srv/tifa/shop/memo\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK"},
+		// The unit won over tifa.yaml too.
+		{"tifa.yaml sets both", "server:\n  debug_socket: /run/s.sock\nssr:\n  memo_disk: /m\n", old, []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with\n"}, "SERVER_DEBUG_SOCKET"},
 		{"unit of this Tifa", "", "", nil, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

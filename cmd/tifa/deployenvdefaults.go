@@ -26,16 +26,29 @@ var recommendedEnv = []string{"server.debug_socket", "ssr.memo_disk"}
 
 // envAddBody runs in appBody. It appends to the .env of the app each name of $env_add that the file
 // does not set yet, with its value on this server, and keeps every other line, comment and mode
-// 600. The folder of the disk tier is made 0700, as the program would make it. It needs $d, $app
-// and XDG_RUNTIME_DIR.
+// 600. SERVER_DEBUG_SOCKET is the value the unit of an older setup gave the service, which won over
+// .env: it replaces the first line of the file that sets it, in its place, and drops the others.
+// The folder of the disk tier is made 0700, as the program would make it. It needs $d, $app and
+// XDG_RUNTIME_DIR.
 const envAddBody = `env_file="$d/shared/.env"
 for n in $env_add; do
-	if grep -Eq "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$env_file"; then continue; fi
 	case "$n" in
 	SERVER_DEBUG_SOCKET) v="$XDG_RUNTIME_DIR/tifa-$app/debug.sock" ;;
-	SSR_MEMO_DISK) install -d -m 700 "$d/memo"; v="$d/memo" ;;
+	SSR_MEMO_DISK) v="$d/memo" ;;
 	*) echo "tifa: no value for $n" >&2; exit 1 ;;
 	esac
+	if grep -Eq "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$env_file"; then
+		[ "$n" = SERVER_DEBUG_SOCKET ] || continue
+		tmp=$(mktemp "$d/shared/.env.XXXXXX")
+		awk -v n="$n" -v line="$n=$v" '
+			{ s = $0; sub(/^[ \t]*(export[ \t]+)?/, "", s) }
+			index(s, n) == 1 && substr(s, length(n) + 1) ~ /^[ \t]*=/ { if (!done) print line; done = 1; next }
+			{ print }' "$env_file" > "$tmp"
+		chmod 600 "$tmp"
+		mv "$tmp" "$env_file"
+		continue
+	fi
+	if [ "$n" = SSR_MEMO_DISK ]; then install -d -m 700 "$d/memo"; fi
 	if [ -s "$env_file" ] && [ -n "$(tail -c 1 "$env_file")" ]; then echo >> "$env_file"; fi
 	printf '%s=%s\n' "$n" "$v" >> "$env_file"
 done
@@ -43,7 +56,9 @@ done
 
 // envToAdd names the recommended settings setup adds to the .env of the app on the server s: for
 // a new app, with no port yet, and for an app whose service unit sets the debug socket, as an older
-// setup wrote it. It leaves out a name the .env sets, a key tifa.yaml sets, which .env would beat,
+// setup wrote it. That debug socket always goes into .env, in place of a line there: the unit won
+// over .env and tifa.yaml, so its value is the one the service ran with. Else it leaves out a name
+// the .env sets, a key tifa.yaml sets, which .env would beat,
 // and the disk tier when the memo has no room for its write buffers as far as tifa.yaml says, or
 // when the .env sets the size of the memo, which the probe does not read. Nil when there is none.
 func (t deployTarget) envToAdd(s serverState) []string {
@@ -53,6 +68,11 @@ func (t deployTarget) envToAdd(s serverState) []string {
 	var names []string
 	for _, key := range recommendedEnv {
 		name := config.EnvName(key)
+		if name == "SERVER_DEBUG_SOCKET" && s.UnitDebugSocket {
+			// The unit won over .env and tifa.yaml: the value the service ran with goes on.
+			names = append(names, name)
+			continue
+		}
 		if _, ok := t.yamlKeys[key]; ok || s.envSets(name) {
 			continue
 		}
@@ -85,15 +105,29 @@ func envValuesText(app string, names []string) string {
 }
 
 // envMoveText is what the plan adds to the step that writes the unit of an app whose unit set the
-// debug socket, empty for another app.
+// debug socket, empty for another app. names starts with SERVER_DEBUG_SOCKET, see envToAdd.
 func envMoveText(app string, s serverState, names []string) string {
 	if !s.UnitDebugSocket {
 		return ""
 	}
-	if len(names) == 0 {
-		return ". The service unit no longer sets SERVER_DEBUG_SOCKET, which tifa.yaml or shared/.env sets"
+	ran := envValuesText(app, names[:1]) + ", the value the service ran with"
+	rest := ""
+	if len(names) > 1 {
+		rest = envValuesText(app, names[1:])
 	}
-	return ". The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets " + envValuesText(app, names)
+	if s.envSets("SERVER_DEBUG_SOCKET") {
+		_, value, _ := strings.Cut(ran, "=")
+		text := ". The service unit no longer sets SERVER_DEBUG_SOCKET. SERVER_DEBUG_SOCKET in shared/.env: " + s.EnvDebugSocket + " -> " + value
+		if rest != "" {
+			text += ", and shared/.env gets " + rest
+		}
+		return text
+	}
+	text := ". The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets " + ran
+	if rest != "" {
+		text += ", and " + rest
+	}
+	return text
 }
 
 // warnEnvOverYAML warns once for each setting that tifa.yaml and the .env of the app on the server

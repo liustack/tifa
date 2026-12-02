@@ -204,6 +204,8 @@ type serverState struct {
 	// UnitDebugSocket says the service unit of the app sets SERVER_DEBUG_SOCKET, as an older setup
 	// wrote it: setup moves the setting into .env.
 	UnitDebugSocket bool
+	// EnvDebugSocket is the value the .env of the app gives SERVER_DEBUG_SOCKET, as written there.
+	EnvDebugSocket string
 	// Listen are the TCP ports something listens on, with the programs ss names: all of them as
 	// root, only those of the deploy user as the deploy user. UserSockets are the sockets the
 	// systemd of the deploy user holds, with the service each one starts.
@@ -356,6 +358,8 @@ func parseServerState(out string) (serverState, error) {
 			s.EnvNames = append(s.EnvNames, strings.TrimSpace(value))
 		case "unit-debug-socket":
 			s.UnitDebugSocket = true
+		case "env-debug-socket":
+			s.EnvDebugSocket = strings.TrimSpace(value)
 		case "memo-dir":
 			s.MemoDir = true
 		case "ufw":
@@ -853,6 +857,8 @@ if [ -f "$d/port" ]; then echo "port $(cat "$d/port")"; fi
 # The names the .env of the app sets, never a value.
 if [ -f "$d/shared/.env" ]; then
 	{ cat "$d/shared/.env"; echo; } | sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)[[:space:]]*=.*/env \2/p'
+	# The value of the debug socket, a path and no secret, which a migration of the unit replaces.
+	{ cat "$d/shared/.env"; echo; } | sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}SERVER_DEBUG_SOCKET[[:space:]]*=[[:space:]]*\(.*\)/env-debug-socket \2/p' | tail -n 1
 fi
 for f in "$HOME"/*/port; do
 	if [ -f "$f" ] && [ "$f" != "$d/port" ]; then
