@@ -38,6 +38,8 @@ To turn off a setting that [setup wrote into `.env`](deploy-setup.md#the-setting
 
 Then run `go tool tifa deploy setup`. `env unset` of these names works, to clean up a line that was there before.
 
+Each `tifa deploy` warns when `tifa.yaml` and the `.env` on the server set the same setting, such as `ssr.memo_disk` and `SSR_MEMO_DISK`: the line of `.env` wins there. Remove it with `env unset` to use the value of `tifa.yaml`. The deploy reads only the names of `.env`, never the values.
+
 ## Secrets without a terminal
 
 A coding agent runs commands without a terminal, and a secret must not pass through it: not its chat, its input or its output. So Tifa asks for the secret on a page in your browser:

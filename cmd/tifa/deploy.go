@@ -906,6 +906,9 @@ func deploy(ctx context.Context, ts []deployTarget, in io.Reader, yes bool, stdo
 	if err := checkLeftOut(ts, machines); err != nil {
 		return err
 	}
+	for i, t := range ts {
+		warnEnvOverYAML(t, states[i], stderr)
+	}
 	goos, goarch, err := serverTarget(states[0].OS, states[0].Arch)
 	if err != nil {
 		return err

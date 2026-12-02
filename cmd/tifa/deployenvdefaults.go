@@ -12,6 +12,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -92,4 +94,17 @@ func envMoveText(app string, s serverState, names []string) string {
 		return ". The service unit no longer sets SERVER_DEBUG_SOCKET, which tifa.yaml or shared/.env sets"
 	}
 	return ". The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets " + envValuesText(app, names)
+}
+
+// warnEnvOverYAML warns once for each setting that tifa.yaml and the .env of the app on the server
+// s both set: the line of .env wins there, which whoever edits tifa.yaml may not know. The probe
+// that every deploy runs reads the names of .env, so this costs no ssh of its own.
+func warnEnvOverYAML(t deployTarget, s serverState, w io.Writer) {
+	for _, key := range slices.Sorted(maps.Keys(t.yamlKeys)) {
+		name := config.EnvName(key)
+		if !s.envSets(name) {
+			continue
+		}
+		fmt.Fprintf(w, "warning: tifa.yaml sets %s, and so does %s in the .env of %s on %s, which wins there. To use the value of tifa.yaml, remove the line with go tool tifa deploy env unset %[2]s, or change it with go tool tifa deploy env set %[2]s\n", key, name, t.app, t.host)
+	}
 }

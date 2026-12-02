@@ -193,3 +193,19 @@ func TestSetupPlanOfANewAppNamesItsEnv(t *testing.T) {
 		t.Errorf("plan lacks %q:\n%s", want, out)
 	}
 }
+
+// Each deploy warns when tifa.yaml and the .env on the server set the same setting: the line of
+// .env wins, which the one who edits tifa.yaml may not know.
+func TestDeployWarnsWhenTifaYAMLAndEnvSetAKey(t *testing.T) {
+	root, _ := createdApp(t, "deploy:\n  front: none\n")
+	_, stderr, err := run(t, "deploy", "--dir", root)
+	if err != nil || strings.Contains(stderr, "warning") {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	writeFile(t, filepath.Join(root, "tifa.yaml"), "deploy:\n  front: none\nssr:\n  memo_disk: /var/cache/shop\n  vms: 2\n")
+	_, stderr, err = run(t, "deploy", "--dir", root)
+	want := "warning: tifa.yaml sets ssr.memo_disk, and so does SSR_MEMO_DISK in the .env of shop on vps, which wins there. To use the value of tifa.yaml, remove the line with go tool tifa deploy env unset SSR_MEMO_DISK, or change it with go tool tifa deploy env set SSR_MEMO_DISK\n"
+	if err != nil || !strings.Contains(stderr, want) || strings.Contains(stderr, "ssr.vms") {
+		t.Errorf("%v\n%s\nwant %s", err, stderr, want)
+	}
+}

@@ -2,7 +2,7 @@
 summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status` 和它的检查、`stats`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
 audience: app
 order: 15
-translatedFrom: 89bd445aab14
+translatedFrom: d49690d07148
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
@@ -38,6 +38,8 @@ go tool tifa deploy env list                               # names only
 - 应用自己做 HTTPS 时（`front: none` 且 `site.url` 里有域名），`SERVER_TLS_DOMAINS`、`SERVER_TLS_CACHE`、`SERVER_TLS_CERT`、`SERVER_TLS_KEY` 和 `SERVER_HTTP_ADDR`：HTTPS 来自 `site.url`，你自己的证书来自你机器上的 `TIFA_DEPLOY_TLS_CERT` 和 `TIFA_DEPLOY_TLS_KEY`（见[你自己的证书](deploy-setup.zh-CN.md#the-app-serves-visitors-itself)）。
 
 改完之后运行 `go tool tifa deploy setup`。这些名字仍然可以 `env unset`，用来清掉以前留下的行。
+
+`tifa.yaml` 和服务器上的 `.env` 设了同一项设置时（比如 `ssr.memo_disk` 和 `SSR_MEMO_DISK`），每次 `tifa deploy` 都会给出警告：服务器上以 `.env` 里的那一行为准。想用 `tifa.yaml` 的值，就用 `env unset` 删掉那一行。部署只读 `.env` 里的名字，从不读值。
 
 ## 没有终端时的 secret {#secrets-without-a-terminal}
 
