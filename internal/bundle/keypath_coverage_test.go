@@ -96,7 +96,8 @@ var keyPathValue = regexp.MustCompile(`value="k\d+"`)
 // Pages with Activity, ViewTransition, errors and aborted renders give the same HTML with the key
 // paths left out as with all of them, the renderer as React DOM has it, both when no module has
 // $$FORM_ACTION (the bundle makes none) and when one has (it makes them all). With the key paths
-// made, the keys of the forms are all different, which the names of components apart.
+// made, the keys of the forms differ only where React hashes the names of components into them,
+// which the test makes the same before it compares.
 func TestSSRKeyPathPagesRenderTheSameWithoutKeyPaths(t *testing.T) {
 	for _, c := range []struct {
 		name, module string
