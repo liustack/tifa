@@ -201,8 +201,9 @@ type serverState struct {
 	UFW string
 	// EnvNames are the names the .env of the app on the server sets, in order, never a value.
 	EnvNames []string
-	// UnitDebugSocket says the service unit of the app sets SERVER_DEBUG_SOCKET, as an older setup
-	// wrote it: setup moves the setting into .env.
+	// UnitEnv are the names the service unit of the app sets in Environment=. UnitDebugSocket says
+	// SERVER_DEBUG_SOCKET is one, as an older setup wrote it: setup moves the setting into .env.
+	UnitEnv         []string
 	UnitDebugSocket bool
 	// EnvDebugSocket is the value the .env of the app gives SERVER_DEBUG_SOCKET, as written there.
 	EnvDebugSocket string
@@ -356,8 +357,12 @@ func parseServerState(out string) (serverState, error) {
 			s.PortsConf = true
 		case "env":
 			s.EnvNames = append(s.EnvNames, strings.TrimSpace(value))
-		case "unit-debug-socket":
-			s.UnitDebugSocket = true
+		case "unit-env":
+			name := strings.TrimSpace(value)
+			s.UnitEnv = append(s.UnitEnv, name)
+			if name == "SERVER_DEBUG_SOCKET" {
+				s.UnitDebugSocket = true
+			}
 		case "env-debug-socket":
 			s.EnvDebugSocket = strings.TrimSpace(value)
 		case "memo-dir":
@@ -905,8 +910,11 @@ for n in socket service; do
 	if [ -f "$u/tifa-$app.$n" ]; then echo "unit-$n $(sha256sum < "$u/tifa-$app.$n" | cut -d' ' -f1)"; fi
 done
 if [ -f "$u/tifa-$app-http.socket" ]; then echo "unit-http $(sha256sum < "$u/tifa-$app-http.socket" | cut -d' ' -f1)"; fi
-# A service unit of an older setup sets the debug socket, which setup moves into .env.
-if [ -f "$u/tifa-$app.service" ] && grep -q '^Environment=SERVER_DEBUG_SOCKET=' "$u/tifa-$app.service"; then echo "unit-debug-socket yes"; fi
+# The names the service unit sets in Environment=, which win over .env: those of HTTPS, and the
+# debug socket of an older setup, which setup moves into .env.
+if [ -f "$u/tifa-$app.service" ]; then
+	sed -n 's/^Environment=//p' "$u/tifa-$app.service" | tr ' ' '\n' | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/unit-env \1/p'
+fi
 if c=$(readlink "$d/current" 2>/dev/null); then echo "current ${c#releases/}"; fi
 for r in "$d"/releases/*/; do
 	if [ -d "$r" ]; then echo "release $(basename "$r")"; fi

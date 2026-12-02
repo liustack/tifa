@@ -2,7 +2,7 @@
 summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status` 和它的检查、`stats`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
 audience: app
 order: 15
-translatedFrom: 75f9585847f5
+translatedFrom: 622a24035f7c
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
@@ -32,10 +32,11 @@ go tool tifa deploy env list                               # names only
 
 要关掉 [setup 写进 `.env`](deploy-setup.zh-CN.md#the-settings-setup-writes-into-env) 的某项设置，删掉那一行就行：`go tool tifa deploy env unset SSR_MEMO_DISK` 关掉渲染缓存的磁盘层，`env unset SERVER_DEBUG_SOCKET` 关掉调试 socket。`tifa.yaml` 也设了同一个键时，要么在那里也删掉，要么在 `.env` 里把它设成空值，`.env` 优先：`printf '' | go tool tifa deploy env set SSR_MEMO_DISK`。
 
-`env set` 会拒绝应用的单元已经设了的名字，因为单元里的变量会盖过 `.env`，写这一行什么也改变不了。它不做任何改动，并说出该改什么：
+`env set` 会拒绝那台服务器上应用的单元已经设了的名字，因为单元里的变量会盖过 `.env`，写这一行什么也改变不了。它在问值之前先读单元，不做任何改动，并说出该改什么：
 
 - `SERVER_ADDR`：应用监听在哪里，由 `tifa.yaml` 里的 `deploy.front` 决定，`front: external` 时还有 `server.addr`。
-- 应用自己做 HTTPS 时（`front: none` 且 `site.url` 里有域名），`SERVER_TLS_DOMAINS`、`SERVER_TLS_CACHE`、`SERVER_TLS_CERT`、`SERVER_TLS_KEY` 和 `SERVER_HTTP_ADDR`：HTTPS 来自 `site.url`，你自己的证书来自你机器上的 `TIFA_DEPLOY_TLS_CERT` 和 `TIFA_DEPLOY_TLS_KEY`（见[你自己的证书](deploy-setup.zh-CN.md#the-app-serves-visitors-itself)）。
+- 应用自己做 HTTPS 时（`front: none` 且 `site.url` 里有域名），`SERVER_HTTP_ADDR`，证书来自 Let's Encrypt 时还有 `SERVER_TLS_DOMAINS` 和 `SERVER_TLS_CACHE`，用你自己的证书时还有 `SERVER_TLS_CERT` 和 `SERVER_TLS_KEY`：HTTPS 来自 `site.url`，你自己的证书来自你机器上的 `TIFA_DEPLOY_TLS_CERT` 和 `TIFA_DEPLOY_TLS_KEY`（见[你自己的证书](deploy-setup.zh-CN.md#the-app-serves-visitors-itself)）。
+- `SERVER_DEBUG_SOCKET`，旧版 setup 写的服务单元还设着它时：先运行 `go tool tifa deploy setup`，它会把这项设置挪进 `.env`。
 
 改完之后运行 `go tool tifa deploy setup`。这些名字仍然可以 `env unset`，用来清掉以前留下的行。
 

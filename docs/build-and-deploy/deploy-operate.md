@@ -31,10 +31,11 @@ Without a terminal, a pipe or a file, such as the `/dev/null` a coding agent usu
 
 To turn off a setting that [setup wrote into `.env`](deploy-setup.md#the-settings-setup-writes-into-env), remove its line: `go tool tifa deploy env unset SSR_MEMO_DISK` turns off the disk tier of the render memo, and `env unset SERVER_DEBUG_SOCKET` the debug socket. When `tifa.yaml` sets the same key, remove it there too, or set it empty in `.env`, which wins: `printf '' | go tool tifa deploy env set SSR_MEMO_DISK`.
 
-`env set` refuses the names the units of the app set, since a variable of the unit wins over `.env` and the line would change nothing. It changes nothing and names what to change instead:
+`env set` refuses the names the units of the app set on that server, since a variable of the unit wins over `.env` and the line would change nothing. It reads the units before it asks for the value, changes nothing and names what to change instead:
 
 - `SERVER_ADDR`: where the app listens comes from `deploy.front`, and `server.addr` with `front: external`, in `tifa.yaml`.
-- `SERVER_TLS_DOMAINS`, `SERVER_TLS_CACHE`, `SERVER_TLS_CERT`, `SERVER_TLS_KEY` and `SERVER_HTTP_ADDR`, for an app that serves HTTPS itself (`front: none` with a domain in `site.url`): HTTPS comes from `site.url`, and your own certificate from `TIFA_DEPLOY_TLS_CERT` and `TIFA_DEPLOY_TLS_KEY` on your machine (see [Your own certificate](deploy-setup.md#the-app-serves-visitors-itself)).
+- For an app that serves HTTPS itself (`front: none` with a domain in `site.url`), `SERVER_HTTP_ADDR`, and `SERVER_TLS_DOMAINS` and `SERVER_TLS_CACHE` with a certificate from Let's Encrypt, or `SERVER_TLS_CERT` and `SERVER_TLS_KEY` with your own: HTTPS comes from `site.url`, and your own certificate from `TIFA_DEPLOY_TLS_CERT` and `TIFA_DEPLOY_TLS_KEY` on your machine (see [Your own certificate](deploy-setup.md#the-app-serves-visitors-itself)).
+- `SERVER_DEBUG_SOCKET`, while the service unit of an older setup still sets it: `go tool tifa deploy setup` moves it into `.env` first.
 
 Then run `go tool tifa deploy setup`. `env unset` of these names works, to clean up a line that was there before.
 

@@ -264,36 +264,73 @@ func TestEnvNeedsTheApp(t *testing.T) {
 	}
 }
 
-// set refuses a name the units of the app set, which would win over the line, before it reads a
-// value or logs in, and names what to change instead. unset still removes such a line.
+// set refuses exactly the names the units of the app set in its mode, as the probe reads them
+// from the units on the server, before it reads a value: each would win over the line. unset
+// still removes such a line, and other names are set.
 func TestEnvSetRefusesWhatTheUnitSets(t *testing.T) {
-	root, home, calls := envApp(t, "200")
-	for _, name := range []string{"SERVER_ADDR", "SERVER_TLS_DOMAINS"} {
-		out, err := runEnv(t, "x\n", false, "deploy", "env", "set", name, "--dir", root)
-		if name == "SERVER_TLS_DOMAINS" {
-			// shop serves no HTTPS itself: the unit does not set it.
-			if err != nil {
-				t.Errorf("%s: %v\n%s", name, err, out)
+	candidates := []string{"SERVER_ADDR", "SERVER_HTTP_ADDR", "SERVER_TLS_DOMAINS", "SERVER_TLS_CACHE", "SERVER_TLS_CERT", "SERVER_TLS_KEY", "SERVER_DEBUG_SOCKET", "SSR_MEMO_DISK", "API_KEY"}
+	old := oldService("shop")
+	for _, c := range []struct {
+		mode    string
+		units   appUnits
+		refused string
+	}{
+		{"loopback, behind the tunnel or nginx", unitsOf("shop", 9531, "", false, false), "SERVER_ADDR"},
+		{"open, behind a load balancer", unitsAt("shop", 9531, "", true, false, "10.0.0.5"), "SERVER_ADDR"},
+		{"plain HTTP on port 80", unitsOf("shop", 80, "", false, false), "SERVER_ADDR"},
+		{"HTTPS from Let's Encrypt", unitsOf("shop", 443, "shop.example.com", false, false), "SERVER_ADDR SERVER_HTTP_ADDR SERVER_TLS_DOMAINS SERVER_TLS_CACHE"},
+		{"HTTPS with an own certificate", unitsOf("shop", 443, "shop.example.com", false, true), "SERVER_ADDR SERVER_HTTP_ADDR SERVER_TLS_CERT SERVER_TLS_KEY"},
+		{"unit of an older setup", appUnits{socket: unitsOf("shop", 9531, "", false, false).socket, service: old}, "SERVER_ADDR SERVER_DEBUG_SOCKET"},
+	} {
+		t.Run(c.mode, func(t *testing.T) {
+			root, home, _ := envApp(t, "200")
+			units := filepath.Join(home, ".config", "systemd", "user")
+			writeFile(t, filepath.Join(units, "tifa-shop.socket"), c.units.socket)
+			writeFile(t, filepath.Join(units, "tifa-shop.service"), c.units.service)
+			if c.units.http != "" {
+				writeFile(t, filepath.Join(units, "tifa-shop-http.socket"), c.units.http)
 			}
-			continue
-		}
-		if err == nil || !strings.Contains(err.Error(), "the systemd socket of shop sets where it listens, and wins over .env: where shop listens comes from deploy.front in tifa.yaml, and server.addr with front external. Change it there, then run go tool tifa deploy setup") {
-			t.Errorf("%s: %v", name, err)
-		}
+			var refused []string
+			for _, name := range candidates {
+				out, err := runEnv(t, "x\n", false, "deploy", "env", "set", name, "--dir", root)
+				switch {
+				case err != nil && strings.Contains(err.Error(), "wins over .env"):
+					refused = append(refused, name)
+					if env := readEnvFile(t, home); strings.Contains(env, name) {
+						t.Errorf("%s: refused, and written:\n%s", name, env)
+					}
+				case err != nil:
+					t.Errorf("%s: %v\n%s", name, err, out)
+				}
+			}
+			if got := strings.Join(refused, " "); got != c.refused {
+				t.Errorf("refused %q, want %q", got, c.refused)
+			}
+		})
 	}
-	writeFile(t, filepath.Join(root, "tifa.yaml"), "site:\n  url: https://shop.example.com\ndeploy:\n  front: none\n")
-	before := calls()
-	for _, name := range []string{"SERVER_TLS_DOMAINS", "SERVER_TLS_CACHE", "SERVER_TLS_CERT", "SERVER_TLS_KEY", "SERVER_HTTP_ADDR"} {
-		_, err := runEnv(t, "x\n", false, "deploy", "env", "set", name, "--dir", root)
-		if err == nil || !strings.Contains(err.Error(), "the service unit of shop sets "+name+" for the HTTPS it serves itself, and wins over .env: HTTPS comes from site.url in tifa.yaml, and your own certificate from TIFA_DEPLOY_TLS_CERT and TIFA_DEPLOY_TLS_KEY on your machine. Change those, then run go tool tifa deploy setup") {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	if calls() != before {
-		t.Errorf("logged in:\n%s", strings.TrimPrefix(calls(), before))
+	root, home, _ := envApp(t, "200")
+	writeFile(t, filepath.Join(home, ".config", "systemd", "user", "tifa-shop.socket"), unitsOf("shop", 9531, "", false, false).socket)
+	_, err := runEnv(t, "x\n", false, "deploy", "env", "set", "SERVER_ADDR", "--dir", root)
+	if err == nil || !strings.Contains(err.Error(), "the systemd socket of shop sets where it listens, and wins over .env: where shop listens comes from deploy.front in tifa.yaml, and server.addr with front external. Change it there, then run go tool tifa deploy setup") {
+		t.Errorf("message: %v", err)
 	}
 	writeFile(t, filepath.Join(home, "shop", "shared", ".env"), "SERVER_ADDR=:80\n")
 	if out, err := runEnv(t, "", false, "deploy", "env", "unset", "SERVER_ADDR", "--dir", root); err != nil {
 		t.Errorf("unset: %v\n%s", err, out)
+	}
+}
+
+// The values set reads are never asked for when the name is refused: no prompt, no page.
+func TestEnvSetRefusesBeforeItAsks(t *testing.T) {
+	root, home, _ := envApp(t, "200")
+	writeFile(t, filepath.Join(home, ".config", "systemd", "user", "tifa-shop.socket"), unitsOf("shop", 9531, "", false, false).socket)
+	old := promptSecret
+	t.Cleanup(func() { promptSecret = old })
+	promptSecret = func(io.Reader, io.Writer, string) (string, error) {
+		t.Error("asked for a value")
+		return "", nil
+	}
+	if _, err := runEnv(t, "", true, "deploy", "env", "set", "SERVER_ADDR", "--dir", root); err == nil {
+		t.Error("not refused")
 	}
 }

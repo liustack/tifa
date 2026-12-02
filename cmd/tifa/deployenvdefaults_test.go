@@ -175,7 +175,7 @@ func TestMigrationKeepsTheValueTheServiceRanWith(t *testing.T) {
 // app gets it: both settings when the unit set the debug socket, without those .env or tifa.yaml
 // set, and nothing for a unit of this Tifa.
 func TestSetupPlanSaysWhatMovesIntoEnv(t *testing.T) {
-	old := "unit-debug-socket yes\n"
+	old := "unit-env SERVER_DEBUG_SOCKET\n"
 	for _, c := range []struct {
 		name, yaml, facts string
 		plan              []string // what the plan says, nil for no word on .env
