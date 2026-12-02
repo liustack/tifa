@@ -14,6 +14,7 @@
 package memodisk
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -220,30 +221,11 @@ func (s *Store) take() (bool, error) {
 		f.Close()
 		return false, err
 	}
-	paths, err := filepath.Glob(filepath.Join(s.dir, "*.seg"))
+	segs, err := s.openSegments()
 	if err != nil {
 		f.Close()
 		return false, err
 	}
-	var segs []*segment
-	for _, p := range paths {
-		id, err := strconv.ParseUint(strings.TrimSuffix(filepath.Base(p), ".seg"), 10, 32)
-		if err != nil {
-			continue
-		}
-		r, err := os.Open(p)
-		if err != nil {
-			f.Close()
-			return false, err
-		}
-		fi, err := r.Stat()
-		if err != nil {
-			f.Close()
-			return false, err
-		}
-		segs = append(segs, &segment{id: uint32(id), path: p, r: r, written: fi.Size(), end: fi.Size()})
-	}
-	slices.SortFunc(segs, func(a, b *segment) int { return int(a.id) - int(b.id) })
 	s.mu.Lock()
 	s.lock, s.held, s.segs = f, true, segs
 	for _, seg := range segs {
@@ -257,6 +239,50 @@ func (s *Store) take() (bool, error) {
 	s.wg.Go(func() { s.write(next) })
 	s.wg.Go(func() { s.scanAll(segs) })
 	return true, nil
+}
+
+// openSegments opens the segments of the folder, oldest first. Only names that segmentName makes
+// count. Past the most segments the oldest are deleted, not opened.
+func (s *Store) openSegments() ([]*segment, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, err
+	}
+	var segs []*segment
+	for _, e := range entries {
+		id, err := strconv.ParseUint(strings.TrimSuffix(e.Name(), ".seg"), 10, 32)
+		if err != nil || e.Name() != segmentName(uint32(id)) {
+			continue
+		}
+		segs = append(segs, &segment{id: uint32(id), path: filepath.Join(s.dir, e.Name())})
+	}
+	slices.SortFunc(segs, func(a, b *segment) int { return cmp.Compare(a.id, b.id) })
+	if extra := len(segs) - s.max; extra > 0 {
+		for _, seg := range segs[:extra] {
+			if err := os.Remove(seg.path); err != nil {
+				return nil, err
+			}
+		}
+		segs = segs[extra:]
+	}
+	for i, seg := range segs {
+		r, err := os.Open(seg.path)
+		var fi os.FileInfo
+		if err == nil {
+			fi, err = r.Stat()
+		}
+		if err != nil {
+			if r != nil {
+				r.Close()
+			}
+			for _, opened := range segs[:i] {
+				opened.r.Close()
+			}
+			return nil, err
+		}
+		seg.r, seg.written, seg.end = r, fi.Size(), fi.Size()
+	}
+	return segs, nil
 }
 
 // retry tries to take the folder every o.Retry until it does or the store closes.
@@ -414,6 +440,7 @@ func (s *Store) read(key string, bp *[]byte) ([]byte, loc, bool) {
 	}
 	seg := s.byID[l.seg]
 	if int64(l.off)+int64(l.n) > seg.written {
+		s.mu.Unlock()
 		panic("memodisk: an entry past the end of its segment is neither written nor in a buffer")
 	}
 	seg.refs++

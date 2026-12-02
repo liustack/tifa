@@ -3,6 +3,7 @@ package memodisk
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -99,4 +100,42 @@ func TestAFailedWriteLeavesNoEntryToRead(t *testing.T) {
 		t.Fatal("the flusher never wrote")
 	}
 	s.Close()
+}
+
+// Only files named as the store names segments are segments: 1.seg is not 00000001.seg.
+func TestOnlyExactSegmentNamesAreRead(t *testing.T) {
+	dir := memoDir(t)
+	s := open(t, testOptions(dir))
+	waitReady(t, s)
+	put(t, s, "a", 3000)
+	s.Close()
+	if err := os.WriteFile(filepath.Join(s.dir, "1.seg"), []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s2 := open(t, testOptions(dir))
+	waitReady(t, s2)
+	if got := get(s2, "a"); !bytes.Equal(got, valueOf("a", 3000)) {
+		t.Fatalf("a read %d bytes", len(got))
+	}
+}
+
+// A folder with more segments than the size holds keeps the newest at start and opens no more.
+func TestStartKeepsTheNewestSegmentsThatFit(t *testing.T) {
+	dir := memoDir(t)
+	o := testOptions(dir)
+	o.Size = 8 * o.SegmentSize
+	s := open(t, o)
+	waitReady(t, s)
+	for i := 0; s.Stats().Bytes < 6*o.SegmentSize; i++ {
+		put(t, s, fmt.Sprintf("k%d", i), 4000)
+		s.flushNow()
+	}
+	s.Close()
+	o.Size = 2 * o.SegmentSize
+	s2 := open(t, o)
+	waitReady(t, s2)
+	segs, _ := filepath.Glob(filepath.Join(s2.dir, "*.seg"))
+	if len(segs) != 2 {
+		t.Fatalf("%d segments at start, the most is 2", len(segs))
+	}
 }
