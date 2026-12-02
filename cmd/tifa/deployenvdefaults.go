@@ -104,6 +104,9 @@ func envValuesText(app string, names []string) string {
 	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
+// envMoveRestart ends the text of the move: the unit changes, so the app restarts.
+const envMoveRestart = ". The app restarts and must pass the health check"
+
 // envMoveText is what the plan adds to the step that writes the unit of an app whose unit set the
 // debug socket, empty for another app. names starts with SERVER_DEBUG_SOCKET, see envToAdd.
 func envMoveText(app string, s serverState, names []string) string {
@@ -121,13 +124,13 @@ func envMoveText(app string, s serverState, names []string) string {
 		if rest != "" {
 			text += ", and shared/.env gets " + rest
 		}
-		return text
+		return text + envMoveRestart
 	}
 	text := ". The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets " + ran
 	if rest != "" {
 		text += ", and " + rest
 	}
-	return text
+	return text + envMoveRestart
 }
 
 // warnEnvOverYAML warns once for each setting that tifa.yaml and the .env of the app on the server

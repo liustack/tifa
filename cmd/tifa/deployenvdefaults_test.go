@@ -181,12 +181,12 @@ func TestSetupPlanSaysWhatMovesIntoEnv(t *testing.T) {
 		plan              []string // what the plan says, nil for no word on .env
 		add               string   // env_add of the script
 	}{
-		{"old unit", "", old, []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and SSR_MEMO_DISK=/srv/tifa/shop/memo\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK"},
-		{".env sets the disk", "", old + "env SSR_MEMO_DISK\n", []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with\n"}, "SERVER_DEBUG_SOCKET"},
+		{"old unit", "", old, []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and SSR_MEMO_DISK=/srv/tifa/shop/memo. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK"},
+		{".env sets the disk", "", old + "env SSR_MEMO_DISK\n", []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET"},
 		// The unit won over .env: the value the service ran with replaces the line of .env.
-		{".env sets the socket", "", old + "env SERVER_DEBUG_SOCKET\nenv-debug-socket /missing/dir/debug.sock\n", []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET. SERVER_DEBUG_SOCKET in shared/.env: /missing/dir/debug.sock -> /run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and shared/.env gets SSR_MEMO_DISK=/srv/tifa/shop/memo\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK"},
+		{".env sets the socket", "", old + "env SERVER_DEBUG_SOCKET\nenv-debug-socket /missing/dir/debug.sock\n", []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET. SERVER_DEBUG_SOCKET in shared/.env: /missing/dir/debug.sock -> /run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and shared/.env gets SSR_MEMO_DISK=/srv/tifa/shop/memo. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK"},
 		// The unit won over tifa.yaml too.
-		{"tifa.yaml sets both", "server:\n  debug_socket: /run/s.sock\nssr:\n  memo_disk: /m\n", old, []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with\n"}, "SERVER_DEBUG_SOCKET"},
+		{"tifa.yaml sets both", "server:\n  debug_socket: /run/s.sock\nssr:\n  memo_disk: /m\n", old, []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET"},
 		{"unit of this Tifa", "", "", nil, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
