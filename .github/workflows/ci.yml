@@ -180,6 +180,13 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # pnpm copies the package files instead of hard linking them to its store. Vite 8 takes the
+      # real path of a package.json with fs.realpathSync.native, which on Windows can answer with
+      # the store's name of a hard linked file (D:\work\pnpm-store\v10\files\ea\...), and then
+      # fails to resolve the entry of the package ("Failed to resolve entry for package vite").
+      # Remove this when Vite takes the real path of the directory instead.
+      npm_config_package_import_method: copy
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/windows-disk
