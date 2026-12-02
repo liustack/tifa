@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/liustack/sqlite"
+	"github.com/liustack/tifa"
+
 	"{{.Module}}"
 )
 
@@ -20,6 +23,9 @@ func TestOnStartOpensTheDatabaseAtDBPath(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("OnStart did not create %s: %v", path, err)
+	}
+	if _, ok := tifa.Stats().App["sqlite"].(sqlite.Report); !ok {
+		t.Errorf("tifa.Stats() has no sqlite section after OnStart: %v", tifa.Stats().App)
 	}
 	if err := OnShutdown(context.Background()); err != nil {
 		t.Fatal(err)

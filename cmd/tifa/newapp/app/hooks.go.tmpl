@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/liustack/sqlite"
 	"github.com/liustack/tifa"
 	"github.com/spf13/cobra"
 
@@ -28,6 +29,8 @@ func OnStart(ctx context.Context) error {
 		return err
 	}
 	{{.Package}}.DB = db
+	// The numbers of the database driver, for <program> stats and tifa deploy stats.
+	tifa.AddStats("sqlite", func(context.Context) (any, error) { return sqlite.Stats(), nil })
 	// Sessions live in the database, so a restart or a deploy signs nobody out.
 	tifa.SetSessionStore({{.Package}}.SessionStore{DB: db})
 	return nil
