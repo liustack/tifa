@@ -2,7 +2,12 @@ import { clientOnly, TifaError } from 'tifa/client'
 import { page } from './route.gen'
 import { layout as shopRoute } from '../../route.gen'
 
-const Basket = clientOnly(() => import('./basket.client'), <p>Loading basket</p>)
+// basketLoads counts the calls of load, which the browser test of clientOnly reads.
+const Basket = clientOnly(() => {
+  const counter = window as unknown as { basketLoads?: number }
+  counter.basketLoads = (counter.basketLoads ?? 0) + 1
+  return import('./basket.client')
+}, <p>Loading basket</p>)
 
 export default function ItemPage() {
   const item = page.useLoaderData()

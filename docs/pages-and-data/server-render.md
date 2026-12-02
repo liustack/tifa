@@ -93,8 +93,8 @@ export default function StatsPage() {
 
 - The `.client.tsx` file default-exports the component, and props pass through as usual.
 - The server and the hydration both render the placeholder, so the page hydrates without errors. Then the browser loads the module and shows the component. Give the placeholder the size the component will take, so the page does not move.
-- Nothing the `.client.tsx` file imports reaches the SSR bundle. In the browser it is a chunk of its own, fetched the first time the component renders, also when the page itself is part of the entry script (the root Layout is).
-- The component shows a moment after the rest of the page, since its code is fetched after hydration. If the fetch fails, the component throws and the nearest `ErrorBoundary` shows.
+- Nothing the `.client.tsx` file imports reaches the SSR bundle. In the browser it is a chunk of its own, fetched the first time the component renders in the browser (the fetch starts with that first render, not after hydration), also when the page itself is part of the entry script (the root Layout is).
+- The component shows a moment after the rest of the page the first time, since its code has to arrive. The module is kept, so a later mount (going away from the page and back) shows the component at once, without the placeholder and without a new fetch. If the fetch fails, the component throws and the nearest `ErrorBoundary` shows. A later mount tries the fetch again.
 
 Keeping a browser-only library out of the SSR bundle this way made the bundle of the example shop a third smaller and its stats page render 21% faster. [Optimizations](../studies/optimizations.md#build) has the full numbers.
 
