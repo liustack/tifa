@@ -825,7 +825,10 @@ func (s *server) run(ctx context.Context) error {
 		}
 	}
 	// After OnStart, which is where an app calls tifa.SetHTTPHandler and tifa.SetSessionStore.
-	root, release := core.SealHTTPHandler(s)
+	root, release, err := core.SealHTTPHandler(s)
+	if err != nil {
+		return err
+	}
 	defer release()
 	s.root = root
 	s.startSitemap()

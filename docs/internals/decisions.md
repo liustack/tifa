@@ -27,6 +27,8 @@ A lower one never buys out a higher one: routes are folders, and each write has 
 
 Safety here is what Tifa itself promises: the render memo gives the right page, its own cookie and session are right, and visitors of a live app cannot get in where nobody decided. A check, a refusal or a guard costs code, a rule to learn and often an exception in the API, and it is worth that only for those promises. A mistake in the app that Tifa cannot stop for good, such as a goroutine of its own that panics, an object it shares between goroutines and changes, or a response it writes over, is the app's to avoid, as it is in Go: the docs say it, and nothing is refused for it (2026-11-26). A check in the build costs far less than one at run time, so the build reports a mistake it can see by default. A guard at run time is only for those promises (2026-11-26).
 
+When Tifa panics (2026-12-02). A panic is for a mistake that has no sane meaning: a call after the server listens, a name of Tifa's own, a setting key or a collection folder that clashes, content read before it is loaded, and a state Tifa itself must never reach. When a call has a plain meaning, it gets it instead: a name added again replaces the first, a value listed twice counts once, a lookup that cannot match finds nothing. When the caller can take an error, it gets one: `tifa.Redirect` with a status that is not 3xx returns an ordinary error, and a `SetHTTPHandler` wrapper that panics or returns nil stops the start with an error.
+
 ## Routing and the files of a folder
 
 ### Folders that group pages without a URL segment

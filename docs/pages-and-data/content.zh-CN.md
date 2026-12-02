@@ -2,7 +2,7 @@
 summary: '应用怎样把文字作为 Markdown 放在 content/ 下：content.go、front matter、slug、草稿、remark'
 audience: app
 order: 9
-translatedFrom: c5c6a26c89c4
+translatedFrom: a20ed9e65712
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -215,7 +215,7 @@ tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover m
 | --- | --- |
 | `All() []T` | 现在能看到的所有语言的条目，按 ID 排序，同一个 ID 内按 `Languages` 的顺序。每次调用返回一个新的切片，调用者可以随意排序或修改。 |
 | `In(language string) []T` | 某一种语言的条目，按 ID 排序。集合没有的语言返回 `nil`。对没有语言的集合，`In("")` 就是 `All()`。 |
-| `Get(language, id string) (T, error)` | 一个条目。没有它或它还不能被看到时返回 `tifa.ErrNotFound`，所以 `Load` 可以原样返回这个错误。对没有语言的集合，`language` 是 `""`，传别的会 panic。 |
+| `Get(language, id string) (T, error)` | 一个条目。没有它或它还不能被看到时返回 `tifa.ErrNotFound`，所以 `Load` 可以原样返回这个错误。对没有语言的集合，`language` 是 `""`，传别的语言什么也找不到，和 `In` 一样。 |
 | `Languages() []string` | 声明的语言，默认语言排第一。 |
 
 按日期或 `order` 字段排序，按 slug 或标签查找，在业务域里就是几行 Go（`app/blog/post.go`）：
@@ -536,5 +536,4 @@ content/blog/zh-CN/a/index.md:14:1: image ../../../notes/x.png leads to content/
 ```text
 tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover must start with https://static.example.com/
 content: collection blog has no data yet: read it from OnStart on, not while packages are initialized
-content: Get on collection docs, which has no languages, with language "en": pass ""
 ```

@@ -2,7 +2,7 @@
 summary: '怎样在 app/hooks.go 和 app/setup.ts 里设置整个应用：OnStart、OnShutdown、OnRequest、OnError、OnCommand、中间件'
 audience: app
 order: 11
-translatedFrom: c7a4bdbf3bb1
+translatedFrom: fe71bba20b51
 read_when:
   - '在程序启动时打开数据库、开始工作或设置日志，或者让程序干净地停下'
   - '编写 `OnRequest` 或 `OnError`，或者用 `tifa.SetHTTPHandler` 给应用包一层 `net/http` 中间件'
@@ -66,7 +66,7 @@ func OnStart(ctx context.Context) error {
 }
 ```
 
-`tifa.SetHTTPHandler(wrap)` 拿到 Tifa 的 handler，返回要对外服务的那个。这个包装在其他一切之外：静态文件、跨站检查和路由。它用原始的 `http.ResponseWriter` 看到每个请求，包括被拒绝的跨站写请求的 403。它包住的 handler 返回之后，该请求的 `r.Pattern` 就是路由模板，和 `c.Pattern()` 一样（如 `/projects/{project}`，没有路由匹配时为空），所以指标中间件可以按路由计数，而不是按 URL。浏览器用 `_tifa` 参数请求导航的数据，`.p` 表示预加载。不要用这些请求来统计页面浏览量：一次预加载可以不再发请求就满足一次导航，而一次重新加载会多出一个请求。要统计浏览器完成的客户端导航，加上完整的页面请求（见 [页面请求](../reference/page-requests.zh-CN.md#page-requests)）。它是纯 `net/http`，所以 `OnRequest`、`OnError` 和跨站检查不适用于它自己服务的路径，比如上面的 `/debug/pprof/`。把这样的路径放在你自己的检查后面，或放在另一个监听器上。关闭时仍然会等它包住的请求。只能在 `OnStart` 里调用它：服务器开始监听之后调用会 panic。`tifa.SetHTTPHandler(nil)` 会移除这个包装。它在带 `Cache` 的页面的匿名请求之外运行（见 [给 CDN 用的缓存](ssr-and-cache.zh-CN.md#cache-for-cdns)）：它放进请求 context 的值会到达这种页面的 `OnRequest` 和 `Load`，所以不要在里面识别访客，要在 `OnRequest` 里做。
+`tifa.SetHTTPHandler(wrap)` 拿到 Tifa 的 handler，返回要对外服务的那个。这个包装在其他一切之外：静态文件、跨站检查和路由。它用原始的 `http.ResponseWriter` 看到每个请求，包括被拒绝的跨站写请求的 403。它包住的 handler 返回之后，该请求的 `r.Pattern` 就是路由模板，和 `c.Pattern()` 一样（如 `/projects/{project}`，没有路由匹配时为空），所以指标中间件可以按路由计数，而不是按 URL。浏览器用 `_tifa` 参数请求导航的数据，`.p` 表示预加载。不要用这些请求来统计页面浏览量：一次预加载可以不再发请求就满足一次导航，而一次重新加载会多出一个请求。要统计浏览器完成的客户端导航，加上完整的页面请求（见 [页面请求](../reference/page-requests.zh-CN.md#page-requests)）。它是纯 `net/http`，所以 `OnRequest`、`OnError` 和跨站检查不适用于它自己服务的路径，比如上面的 `/debug/pprof/`。把这样的路径放在你自己的检查后面，或放在另一个监听器上。关闭时仍然会等它包住的请求。只能在 `OnStart` 里调用它：服务器开始监听之后调用会 panic。包装函数 panic 或返回 nil 时，启动会带着错误停下。`tifa.SetHTTPHandler(nil)` 会移除这个包装。它在带 `Cache` 的页面的匿名请求之外运行（见 [给 CDN 用的缓存](ssr-and-cache.zh-CN.md#cache-for-cdns)）：它放进请求 context 的值会到达这种页面的 `OnRequest` 和 `Load`，所以不要在里面识别访客，要在 `OnRequest` 里做。
 
 ## setup.ts {#setupts}
 

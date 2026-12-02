@@ -26,19 +26,18 @@ func TestRedirectErrorMatchesWithErrorsAs(t *testing.T) {
 	}
 }
 
-// A status that is not 3xx is a mistake of the programmer, and Redirect panics like
-// http.ResponseWriter.WriteHeader does for a code it cannot send.
-func TestRedirectPanicsOnANon3xxStatus(t *testing.T) {
+// A status that is not 3xx gives an ordinary error that says so, which the server answers with
+// 500 and logs, and no redirect.
+func TestRedirectWithANon3xxStatusIsAnError(t *testing.T) {
 	for _, status := range []int{0, 200, 299, 400, 500} {
-		func() {
-			defer func() {
-				msg := fmt.Sprint(recover())
-				if !strings.Contains(msg, "Redirect") || !strings.Contains(msg, fmt.Sprint(status)) {
-					t.Errorf("status %d: recovered %q", status, msg)
-				}
-			}()
-			tifa.Redirect("/login", status)
-			t.Errorf("status %d did not panic", status)
-		}()
+		err := tifa.Redirect("/login", status)
+		var redirect *tifa.RedirectError
+		if err == nil || errors.As(err, &redirect) {
+			t.Errorf("status %d: %#v, want an error that is no redirect", status, err)
+			continue
+		}
+		if msg := err.Error(); !strings.Contains(msg, "Redirect") || !strings.Contains(msg, fmt.Sprint(status)) {
+			t.Errorf("status %d: %q", status, msg)
+		}
 	}
 }

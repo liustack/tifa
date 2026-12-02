@@ -56,11 +56,11 @@ func (e *RedirectError) Error() string {
 }
 
 // Redirect returns an error that makes the server redirect to url with status, such as
-// http.StatusSeeOther. Return it from Load, a method handler or OnRequest. It panics when status is
-// not 3xx, which is a mistake in the code and not a condition at run time.
+// http.StatusSeeOther. Return it from Load, a method handler or OnRequest. A status that is not 3xx
+// gives an ordinary error that says so instead, which the server answers with 500.
 func Redirect(url string, status int) error {
 	if status < 300 || status > 399 {
-		panic(fmt.Sprintf("tifa: Redirect to %s with non-3xx status %d", url, status))
+		return fmt.Errorf("tifa: Redirect to %s with non-3xx status %d", url, status)
 	}
 	return &RedirectError{URL: url, Status: status}
 }

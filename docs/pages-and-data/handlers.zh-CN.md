@@ -2,7 +2,7 @@
 summary: 'POST 等方法处理函数：带类型的输入、文件、请求体上限、从页面调用'
 audience: app
 order: 4
-translatedFrom: c7760bc7a865
+translatedFrom: 91c4596eacad
 read_when:
   - '在 route.go 里编写 API 路由或方法处理函数'
   - '在方法处理函数里接收文件，或者用 `c.SetBodyLimit` 和 `c.SetReadTimeout` 给某条路由单独设置请求体上限或读取时间'
@@ -196,7 +196,7 @@ async function ship() {
 - 请在事件处理函数或 effect 里调用这些函数。在页面于服务器上渲染时调用会抛错。
 - `route.gen` 还为每个有这些类型的处理函数导出 `POSTInput`、`POSTOutput` 等类型。
 
-`tifa.Redirect` 返回的错误是 `*tifa.RedirectError`，带字段 `URL` 和 `Status`。在 `OnRequest` 或测试里，用 `errors.As` 来识别它。
+`tifa.Redirect` 返回的错误是 `*tifa.RedirectError`，带字段 `URL` 和 `Status`。在 `OnRequest` 或测试里，用 `errors.As` 来识别它。状态码不是 3xx 时，它返回一个说明原因的普通错误，请求会得到 500。
 
 要前往处理函数创建出来的内容的页面，可以让处理函数返回重定向，或者返回结果后自己导航。一次调用不会重新加载任何东西，所以你离开的页面不会在刚好之前被再加载一次。页面自己显示的写入，调用之后仍留在屏幕上。用 `router.invalidate()` 来要求更新：
 

@@ -33,7 +33,7 @@ func within(t *testing.T, f func()) {
 func TestSealHTTPHandlerWithoutWrapper(t *testing.T) {
 	SetHTTPHandler(nil)
 	app := http.NewServeMux()
-	root, release := SealHTTPHandler(app)
+	root, release, _ := SealHTTPHandler(app)
 	if root != http.Handler(app) {
 		t.Fatal("the root is not the app")
 	}
@@ -48,8 +48,8 @@ func TestSealHTTPHandlerNilResult(t *testing.T) {
 	defer SetHTTPHandler(nil)
 	SetHTTPHandler(func(http.Handler) http.Handler { return nil })
 	within(t, func() {
-		if msg := panicOf(func() { SealHTTPHandler(http.NewServeMux()) }); !strings.Contains(msg, "nil handler") {
-			t.Errorf("panic %q", msg)
+		if _, _, err := SealHTTPHandler(http.NewServeMux()); err == nil || !strings.Contains(err.Error(), "nil handler") {
+			t.Errorf("err %v", err)
 		}
 	})
 	// The failed seal is undone.
@@ -63,8 +63,8 @@ func TestSealHTTPHandlerWrapperThatSetsTheWrapper(t *testing.T) {
 		return next
 	})
 	within(t, func() {
-		if msg := panicOf(func() { SealHTTPHandler(http.NewServeMux()) }); !strings.Contains(msg, "OnStart") {
-			t.Errorf("panic %q", msg)
+		if _, _, err := SealHTTPHandler(http.NewServeMux()); err == nil || !strings.Contains(err.Error(), "OnStart") {
+			t.Errorf("err %v", err)
 		}
 	})
 	SetHTTPHandler(nil)
@@ -74,8 +74,8 @@ func TestSealHTTPHandlerWrapperThatPanics(t *testing.T) {
 	defer SetHTTPHandler(nil)
 	SetHTTPHandler(func(http.Handler) http.Handler { panic("boom") })
 	within(t, func() {
-		if msg := panicOf(func() { SealHTTPHandler(http.NewServeMux()) }); !strings.Contains(msg, "SetHTTPHandler") || !strings.Contains(msg, "boom") {
-			t.Errorf("panic %q", msg)
+		if _, _, err := SealHTTPHandler(http.NewServeMux()); err == nil || !strings.Contains(err.Error(), "SetHTTPHandler") || !strings.Contains(err.Error(), "boom") {
+			t.Errorf("err %v", err)
 		}
 	})
 	SetHTTPHandler(nil)
@@ -85,8 +85,8 @@ func TestSealHTTPHandlerWrapperThatPanics(t *testing.T) {
 // counts once.
 func TestSealHTTPHandlerCountsSeals(t *testing.T) {
 	SetHTTPHandler(nil)
-	_, a := SealHTTPHandler(http.NewServeMux())
-	_, b := SealHTTPHandler(http.NewServeMux())
+	_, a, _ := SealHTTPHandler(http.NewServeMux())
+	_, b, _ := SealHTTPHandler(http.NewServeMux())
 	a()
 	a()
 	if msg := panicOf(func() { SetHTTPHandler(nil) }); msg == "" {
@@ -103,7 +103,7 @@ func TestSetSessionStoreIsSealedWhileListening(t *testing.T) {
 	first := NewMemoryStore(1 << 10)
 	defer first.Close()
 	SetSessionStore(first)
-	_, release := SealHTTPHandler(http.NewServeMux())
+	_, release, _ := SealHTTPHandler(http.NewServeMux())
 	if got := SealedSessionStore(); got != SessionStore(first) {
 		t.Fatalf("sealed store %v", got)
 	}
@@ -120,7 +120,7 @@ func TestSetSessionStoreIsSealedWhileListening(t *testing.T) {
 func TestSetSitemapOnlyBeforeTheServerListens(t *testing.T) {
 	defer SetSitemap(nil)
 	SetSitemap("a")
-	_, release := SealHTTPHandler(http.NewServeMux())
+	_, release, _ := SealHTTPHandler(http.NewServeMux())
 	if got := SealedSitemap(); got != "a" {
 		t.Errorf("SealedSitemap gave %v", got)
 	}

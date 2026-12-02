@@ -329,9 +329,7 @@ func InjectSession[S any](c *Ctx, s *S) {
 // newToken returns 32 random bytes as 43 base64url characters.
 func newToken() string {
 	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		panic(fmt.Sprintf("tifa: reading random bytes: %v", err))
-	}
+	rand.Read(b) // never fails: crypto/rand crashes the program itself when the system cannot give randomness
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 

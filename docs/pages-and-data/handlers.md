@@ -195,7 +195,7 @@ async function ship() {
 - Call these functions from event handlers or effects. Calling one while the page renders on the server throws.
 - `route.gen` also exports `POSTInput`, `POSTOutput` and so on for the types of each handler that has them.
 
-The error that `tifa.Redirect` returns is a `*tifa.RedirectError` with the fields `URL` and `Status`. In `OnRequest` or a test, recognize it with `errors.As`.
+The error that `tifa.Redirect` returns is a `*tifa.RedirectError` with the fields `URL` and `Status`. In `OnRequest` or a test, recognize it with `errors.As`. With a status that is not 3xx it returns an ordinary error that says so, which is answered with 500.
 
 To go to the page of what a handler created, return a redirect from the handler, or return the result and navigate yourself. A call reloads nothing, so the page you leave is not loaded again just before. A write the page itself shows stays on screen after the call. Ask for it with `router.invalidate()`:
 

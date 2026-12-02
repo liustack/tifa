@@ -175,17 +175,18 @@ func Define[T any](src Source) *Collection[T] {
 	if !dirName.MatchString(src.Dir) {
 		panic(fmt.Sprintf("content.Define: Dir %q must be the name of one folder under content/: letters, digits, - and _", src.Dir))
 	}
-	for i, l := range src.Languages {
+	var languages []string // a language listed twice counts once
+	for _, l := range src.Languages {
 		if !dirName.MatchString(l) {
 			panic(fmt.Sprintf("content.Define: language %q must be the name of one folder: letters, digits, - and _", l))
 		}
-		if slices.Contains(src.Languages[:i], l) {
-			panic(fmt.Sprintf("content.Define: Languages has %q twice", l))
+		if !slices.Contains(languages, l) {
+			languages = append(languages, l)
 		}
 	}
-	c := &Collection[T]{src: Source{Dir: src.Dir, Languages: slices.Clone(src.Languages), Match: src.Match}}
+	c := &Collection[T]{src: Source{Dir: src.Dir, Languages: languages, Match: src.Match}}
 	err := content.Register(&content.Collection{
-		Source: content.Source{Dir: src.Dir, Languages: slices.Clone(src.Languages), Match: src.Match},
+		Source: content.Source{Dir: src.Dir, Languages: slices.Clone(languages), Match: src.Match},
 		Value:  c,
 		Schema: reflect.TypeFor[T](),
 		Decode: c.decode,
@@ -409,12 +410,9 @@ func (c *Collection[T]) In(language string) []T {
 
 // Get returns the entry of a language by ID. It returns tifa.ErrNotFound when there is none, or it
 // cannot be seen yet, so a Load can return the error as it is. In a collection without languages
-// language must be "", and Get panics on another value, which is a mistake in the code.
+// the language is "", and another one finds nothing, as with In.
 func (c *Collection[T]) Get(language, id string) (T, error) {
 	v := c.current()
-	if len(c.src.Languages) == 0 && language != "" {
-		panic(fmt.Sprintf("content: Get on collection %s, which has no languages, with language %q: pass \"\"", c.src.Dir, language))
-	}
 	i, ok := v.index[[2]string{language, id}]
 	if !ok {
 		var zero T

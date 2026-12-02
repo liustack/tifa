@@ -4,6 +4,12 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- `tifa.Redirect` with a status that is not 3xx returns an ordinary error that says so, answered with 500, instead of panicking.
+- `Get` of a content collection without languages, called with a language, returns `tifa.ErrNotFound`, as `In` returns nothing, instead of panicking. `content.Define` takes a language listed twice in `Languages` once (`tifa build` still reports it).
+- A `tifa.SetHTTPHandler` wrapper that panics or returns nil makes the start return an error instead of panicking.
+
 ## [0.11.0] - 2026-12-02
 
 ### Changed

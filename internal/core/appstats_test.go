@@ -37,7 +37,7 @@ func TestAddStatsRefusesWhatCannotWork(t *testing.T) {
 	if msg := panicOf(func() { AddStats("nil", nil, "x.go:1") }); !strings.Contains(msg, "nil") {
 		t.Errorf("nil function: %q", msg)
 	}
-	_, release := SealHTTPHandler(http.NotFoundHandler())
+	_, release, _ := SealHTTPHandler(http.NotFoundHandler())
 	defer release()
 	if msg := panicOf(func() { AddStats("late", okStats, "x.go:1") }); !strings.Contains(msg, "before the server listens") {
 		t.Errorf("after listen: %q", msg)

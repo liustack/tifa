@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -50,8 +51,9 @@ func SetHTTPHandler(wrap func(http.Handler) http.Handler) {
 // SealHTTPHandler returns the root handler: app wrapped by what SetHTTPHandler set when it is
 // called, or app itself. Until release is called, which the server does when it stops listening,
 // SetHTTPHandler panics. Every server seals for itself, so one that stops does not unseal another.
-// The wrapper runs outside the lock, so it may panic or call SetHTTPHandler, which panics.
-func SealHTTPHandler(app http.Handler) (root http.Handler, release func()) {
+// The wrapper runs outside the lock, so it may panic or call SetHTTPHandler, which panics. A
+// wrapper that panics or returns nil gives an error, which stops the start, and nothing is sealed.
+func SealHTTPHandler(app http.Handler) (root http.Handler, release func(), err error) {
 	wiring.mu.Lock()
 	wrap := wiring.set.wrap
 	wiring.active++
@@ -65,18 +67,18 @@ func SealHTTPHandler(app http.Handler) (root http.Handler, release func()) {
 		})
 	}
 	if wrap == nil {
-		return app, release
+		return app, release, nil
 	}
 	root, panicked := callWrap(wrap, app)
 	if panicked != nil {
 		release()
-		panic(fmt.Sprintf("tifa: the function given to SetHTTPHandler panicked: %v", panicked))
+		return nil, nil, fmt.Errorf("tifa: the function given to SetHTTPHandler panicked: %v", panicked)
 	}
 	if root == nil {
 		release()
-		panic("tifa: the function given to SetHTTPHandler returned a nil handler")
+		return nil, nil, errors.New("tifa: the function given to SetHTTPHandler returned a nil handler")
 	}
-	return root, release
+	return root, release, nil
 }
 
 func callWrap(wrap func(http.Handler) http.Handler, app http.Handler) (root http.Handler, panicked any) {
