@@ -103,6 +103,8 @@ type Store struct {
 	fill, flushing *buffer
 
 	hits, writes, dropped, reinserted, removed, errs atomic.Uint64
+	// filled is set when the first segment is dropped to make room.
+	filled atomic.Bool
 
 	// afterFlush runs after the flusher dealt with a buffer, in the tests.
 	afterFlush func()
@@ -440,6 +442,10 @@ func (s *Store) scanAll(segs []*segment) {
 	s.mu.Unlock()
 }
 
+// Filled reports whether the folder reached its size since the store opened: a segment was
+// dropped to make room.
+func (s *Store) Filled() bool { return s.filled.Load() }
+
 // Has reports whether the index holds key.
 func (s *Store) Has(key string) bool {
 	s.mu.Lock()
@@ -753,6 +759,7 @@ func (w *writer) rotate() {
 // first, and then removes the segment.
 func (w *writer) removeOldest() {
 	s := w.s
+	s.filled.Store(true)
 	s.mu.Lock()
 	old := s.segs[0]
 	var hit []string

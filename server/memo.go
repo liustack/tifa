@@ -294,10 +294,11 @@ func (c *renderMemo) putLocked(key string, page cachedPage) {
 	}
 }
 
-// toDiskLocked hands a page that memory drops to the disk tier, when it was hit and the disk does
-// not have it yet. The disk drops it rather than wait when it is behind.
+// toDiskLocked hands a page that memory drops to the disk tier when the disk does not have it
+// yet: every page until the folder first fills after the start, from then on only a page hit in
+// memory. The disk drops it rather than wait when it is behind.
 func (c *renderMemo) toDiskLocked(v *cached) {
-	if c.disk != nil && v.hit && !c.disk.Has(v.key) {
+	if c.disk != nil && (v.hit || !c.disk.Filled()) && !c.disk.Has(v.key) {
 		c.disk.Put(v.key, diskPage{v.page})
 	}
 }

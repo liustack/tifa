@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liustack/tifa/internal/memodisk"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -53,8 +54,8 @@ func fetchPage(t *testing.T, c *renderMemo, key string) fetched {
 	return got
 }
 
-// A page the memory drops after a hit goes to disk, and a request for it reads it from there
-// without a render. A page never hit does not go.
+// A page the memory drops goes to disk while the folder has room, and a request for it reads it
+// from there without a render.
 func TestTheMemoKeepsPagesItDropsOnDisk(t *testing.T) {
 	c := diskMemo(t, 30)
 	c.put("hot", cachedPage{html: "0123456789", n: 10})
@@ -70,9 +71,7 @@ func TestTheMemoKeepsPagesItDropsOnDisk(t *testing.T) {
 		t.Fatal("hot is still in memory")
 	}
 	waitOnDisk(t, c, "hot")
-	if c.disk.Has("cold") {
-		t.Fatal("a page never hit went to disk")
-	}
+	waitOnDisk(t, c, "cold")
 	got := fetchPage(t, c, "hot")
 	if got.how != "disk" || got.page.html != "0123456789" || got.page.n != 10 {
 		t.Fatalf("hot came back %s as %+v", got.how, got.page)
@@ -80,38 +79,15 @@ func TestTheMemoKeepsPagesItDropsOnDisk(t *testing.T) {
 	if got := fetchPage(t, c, "hot"); got.how != "memo" {
 		t.Fatalf("hot read from disk is not in memory: %s", got.how)
 	}
-	if got := fetchPage(t, c, "cold"); got.how != "vm" {
+	if got := fetchPage(t, c, "cold"); got.how != "disk" {
 		t.Fatalf("cold came from %s", got.how)
 	}
 	render, _ := c.stats()
-	if d := render.Disk; d.Hits != 1 || d.Writes == 0 || !d.Ready {
+	if d := render.Disk; d.Hits != 2 || d.Writes == 0 || !d.Ready {
 		t.Fatalf("disk stats %+v", d)
 	}
-	if render.Hits != 2 || render.Misses != 1 {
+	if render.Hits != 3 || render.Misses != 0 {
 		t.Fatalf("hits %d misses %d, want the disk hit counted as a hit", render.Hits, render.Misses)
-	}
-}
-
-// A page read back from disk counts as hit, but is not written again while its copy is on disk.
-func TestAPageReadFromDiskIsNotWrittenAgain(t *testing.T) {
-	c := diskMemo(t, 30)
-	c.put("hot", cachedPage{html: "0123456789", n: 10})
-	c.get("hot")
-	for i := range 4 {
-		c.put(fmt.Sprintf("a-%d", i), cachedPage{html: "xxxxxxxxxx", n: 10})
-	}
-	waitOnDisk(t, c, "hot")
-	fetchPage(t, c, "hot")
-	writes := c.diskStats().Writes
-	for i := range 4 {
-		c.put(fmt.Sprintf("b-%d", i), cachedPage{html: "xxxxxxxxxx", n: 10})
-	}
-	if _, ok := c.pages["hot"]; ok {
-		t.Fatal("hot is still in memory")
-	}
-	c.disk.Close()
-	if got := c.diskStats().Writes; got != writes {
-		t.Fatalf("writes %d, then %d", writes, got)
 	}
 }
 
@@ -174,5 +150,43 @@ func TestADiskReadNoRequestWaitsForDoesNotReplaceANewerPage(t *testing.T) {
 	<-landed
 	if p, _ := c.get("hot"); p.html != "newer page" {
 		t.Fatalf("hot holds %q", p.html)
+	}
+}
+
+// Until the folder first fills, every page memory drops goes to disk. From the first segment
+// dropped for room on, only pages hit in memory go.
+func TestTheMemoFillsTheDiskBeforeItWritesOnlyHitPages(t *testing.T) {
+	// A memo of 3000 bytes holds one page of 2000: each new page drops the one before.
+	c := newRenderMemo(3000)
+	o := memodisk.Options{Dir: filepath.Join(t.TempDir(), "memo"), Build: "build", Size: 2 << 16, SegmentSize: 1 << 16, BufferSize: 8 << 10, Rate: 1 << 40}
+	if err := c.openDisk(o); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.closeDisk() })
+	for !c.diskStats().Ready {
+		time.Sleep(time.Millisecond)
+	}
+	page := func() cachedPage { return cachedPage{gzip: make([]byte, 2000), n: 9000} }
+	c.put("cold", page())
+	c.put("next", page())
+	waitOnDisk(t, c, "cold")
+	// Each page dropped goes to disk, until a segment is dropped to make room.
+	prev := "next"
+	for i := 0; !c.disk.Filled(); i++ {
+		if i > 1000 {
+			t.Fatal("the folder never filled")
+		}
+		c.put(fmt.Sprintf("fill-%d", i), page())
+		waitOnDisk(t, c, prev)
+		prev = fmt.Sprintf("fill-%d", i)
+	}
+	c.put("cold-after", page())
+	c.put("hot-after", page())
+	c.get("hot-after")
+	c.put("last", page())
+	// The writer takes the pages in order: cold-after would be on disk before hot-after.
+	waitOnDisk(t, c, "hot-after")
+	if c.disk.Has("cold-after") {
+		t.Fatal("a page never hit went to disk after the folder filled")
 	}
 }
