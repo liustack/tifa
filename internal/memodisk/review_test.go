@@ -282,3 +282,33 @@ func TestAFolderThatCannotBeMadeTurnsTheStoreOff(t *testing.T) {
 		t.Fatalf("stats %+v", st)
 	}
 }
+
+// A cleaner that opened the lock file of a folder another cleaner deleted, and that a process of
+// its build made again, leaves the new folder alone.
+func TestACleanerLocksOnlyTheLockFileThePathNames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows deletes no open lock file, so the folder cannot go while a cleaner has it open")
+	}
+	dir := memoDir(t)
+	o := testOptions(dir)
+	first := open(t, o)
+	waitReady(t, first)
+	first.Close()
+	var p *Store
+	onTake(t, "clean", func() {
+		// Another cleaner deletes the folder, and a process of the build makes it again.
+		if err := os.RemoveAll(first.dir); err != nil {
+			t.Fatal(err)
+		}
+		p = open(t, o)
+		waitReady(t, p)
+		put(t, p, "a", 100)
+		p.flushNow()
+	})
+	open(t, Options{Dir: dir, Build: "new", Size: 4 << 16, SegmentSize: 1 << 16, BufferSize: 8 << 10})
+	for _, name := range []string{segmentName(1), "lock"} {
+		if _, err := os.Stat(filepath.Join(p.dir, name)); err != nil {
+			t.Fatalf("the cleaner deleted %s of a folder a process holds: %v", name, err)
+		}
+	}
+}

@@ -265,12 +265,7 @@ func (s *Store) lockFolder() (*os.File, error) {
 			f.Close()
 			return nil, err
 		}
-		locked, err := f.Stat()
-		if err != nil {
-			f.Close()
-			return nil, err
-		}
-		if named, err := os.Stat(path); err == nil && os.SameFile(locked, named) {
+		if names(path, f) {
 			return f, nil
 		}
 		f.Close()
@@ -280,6 +275,16 @@ func (s *Store) lockFolder() (*os.File, error) {
 	}
 	// Another build deleted the folder three times in a row: try again later.
 	return nil, nil
+}
+
+// names reports whether path names the open file f.
+func names(path string, f *os.File) bool {
+	locked, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	named, err := os.Stat(path)
+	return err == nil && os.SameFile(locked, named)
 }
 
 // openSegments opens the segments of the folder, oldest first. Only names that segmentName makes
@@ -374,7 +379,10 @@ func (s *Store) removeOthers() {
 		if err != nil {
 			continue
 		}
-		if ok, _ := tryLock(f); !ok {
+		hook("clean")
+		// Another cleaner may have deleted the folder since the open, and a process of that build
+		// made it again: the lock counts only on the file the path names.
+		if ok, _ := tryLock(f); !ok || !names(filepath.Join(dir, "lock"), f) {
 			f.Close()
 			continue
 		}
