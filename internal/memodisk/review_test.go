@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Two Close calls at once close the store once.
@@ -65,4 +66,37 @@ func TestAFileCutAfterTheScanIsAMiss(t *testing.T) {
 	if s.Has("a") {
 		t.Fatal("a cut from its file stays in the index")
 	}
+}
+
+// A write that fails turns the store off before a reader can miss the entries of the buffer that
+// did not go out.
+func TestAFailedWriteLeavesNoEntryToRead(t *testing.T) {
+	s, err := Open(testOptions(memoDir(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitReady(t, s)
+	put(t, s, "x", 100)
+	s.flushNow()
+	put(t, s, "a", 100)
+	s.breakWrites()
+	hooked := make(chan any, 1)
+	s.afterFlush = func() {
+		s.afterFlush = nil
+		defer func() { hooked <- recover() }()
+		if got := get(s, "a"); got != nil {
+			t.Errorf("a read %d bytes after its write failed", len(got))
+		}
+	}
+	go s.flushNow()
+	select {
+	case p := <-hooked:
+		if p != nil {
+			// The panic left the lock of the store held: the store cannot close.
+			t.Fatalf("a read after a failed write: %v", p)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the flusher never wrote")
+	}
+	s.Close()
 }

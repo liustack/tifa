@@ -101,6 +101,9 @@ type Store struct {
 	fill, flushing *buffer
 
 	hits, writes, dropped, reinserted, removed, errs atomic.Uint64
+
+	// afterFlush runs after the flusher dealt with a buffer, in the tests.
+	afterFlush func()
 }
 
 type item struct {
@@ -722,11 +725,14 @@ func (s *Store) flush(buffers <-chan *buffer) {
 		s.mu.Lock()
 		if err == nil {
 			seg.written = b.base + int64(len(b.data))
+		} else {
+			// Off before the buffer goes, so no reader looks for its entries in the file.
+			s.failLocked(err)
 		}
 		s.flushing = nil
 		s.mu.Unlock()
-		if err != nil {
-			s.fail(err)
+		if s.afterFlush != nil {
+			s.afterFlush()
 		}
 		s.release(seg)
 		s.flushed <- b
