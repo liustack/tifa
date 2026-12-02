@@ -112,6 +112,10 @@ func TestChecksSpeakOnlyPastTheirThresholds(t *testing.T) {
 func liveApp(t *testing.T, home string, s tifa.ServerStats) {
 	t.Helper()
 	writeFile(t, filepath.Join(home, ".config", "systemd", "user", "tifa-shop.service"), unitsOf("shop", 9531, "", false, false).service)
+	// The service runs, unless the test said otherwise.
+	if _, err := os.Stat(filepath.Join(home, ".run", "show")); err != nil {
+		writeFile(t, filepath.Join(home, ".run", "show"), activeShow)
+	}
 	sock := filepath.Join(home, ".run", "tifa-shop", "debug.sock")
 	writeFile(t, sock, "")
 	writeFile(t, filepath.Join(home, "shop", "shared", ".env"), "# mine\nSERVER_DEBUG_SOCKET="+sock+"\n")
@@ -332,5 +336,24 @@ func TestDeployStatsRunsOnlyTifasStats(t *testing.T) {
 		if !runs && (err == nil || !strings.Contains(out, "not read: the release that runs was built with a Tifa older than v0.10.3")) {
 			t.Errorf("%q: %v\n%s", version, err, out)
 		}
+	}
+}
+
+// stats says what status says: an app set up without a release has no release yet, and a service
+// that does not run does not run, whatever its .env sets.
+func TestDeployStatsNoReleaseAndStopped(t *testing.T) {
+	root, home := statusApp(t, "ActiveState=inactive\nActiveEnterTimestamp=\nMainPID=0\n")
+	liveApp(t, home, healthyStats())
+	writeFile(t, filepath.Join(home, "shop", "shared", ".env"), "SERVER_DEBUG_SOCKET=\n")
+	out, _, err := run(t, "deploy", "stats", "--dir", root)
+	if err == nil || !strings.Contains(out, "shop on vps: not read: the service does not run\n") {
+		t.Errorf("stopped: %v\n%s", err, out)
+	}
+	if err := os.Remove(filepath.Join(home, "shop", "current")); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = run(t, "deploy", "stats", "--dir", root)
+	if err == nil || !strings.Contains(out, "shop on vps: not read: the app has no release yet: run go tool tifa deploy\n") {
+		t.Errorf("no release: %v\n%s", err, out)
 	}
 }

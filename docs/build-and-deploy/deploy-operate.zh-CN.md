@@ -2,7 +2,7 @@
 summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status` 和它的检查、`stats`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
 audience: app
 order: 15
-translatedFrom: b34020baed6a
+translatedFrom: 75f9585847f5
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
@@ -179,7 +179,8 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 - `server.debug_socket is empty`：`.env` 和 `tifa.yaml` 都没设它。用旧版 Tifa 配好的应用，运行一次 `go tool tifa deploy setup`，它会把这项设置挪进 `.env`。否则用 `go tool tifa deploy env set SERVER_DEBUG_SOCKET` 设上：这一行会写出该给的路径。
 - `the release that runs was built with a Tifa older than v0.10.3`：重新部署一次。运行 `stats` 之前，Tifa 先用 `version` 问程序它的 Tifa 版本（应用的命令不能叫这个名字），版本更旧就什么都不再运行：那时应用可以有一个自己的命令叫 `stats`。
 - `the program runs but nothing answers on its debug socket`：程序是在 `.env` 写上路径之前启动的，或者它是用旧版 Tifa 构建的。重新部署一次。
-- `the service does not run`。
+- `the service does not run`，不管它的 `.env` 里写了什么。
+- `the app has no release yet`：运行 `go tool tifa deploy`。
 
 `status --json` 把它们放在 `checks` 里：`read` 表示有没有读到程序，`reason` 是没读到时的原因，`found` 在一切正常时为空，每一项有 `kind`、`route`（针对某个路由的检查才有）、`says` 和 `do`。`status --all` 不读程序。
 

@@ -25,14 +25,18 @@ import (
 // statsBody runs as the deploy user. It runs the stats command of the program of the release, in
 // the folder of the service, so the program reads server.debug_socket from the .env there or from
 // tifa.yaml, as the service does, and prints the JSON it answers. When there is nothing to read it
-// prints one line "tifa-stats: <why>" instead: no app, the setting empty (with the path setup
-// would write), a release older than the stats command, or nothing that answers on the socket,
-// with the service running or not. statsGateBody runs stats only in a release that has the
+// prints one line "tifa-stats: <why>" instead: no app, no release, a service that does not run,
+// the setting empty (with the path setup would write), a release older than the stats command,
+// or nothing that answers on the socket of a service that runs. statsGateBody runs stats only in a release that has the
 // command of Tifa. It reads the words of the errors of the program, which
 // server/debugsocket.go writes and tests. Any other failure of the program is its failure.
 const statsBody = `d="$HOME/$app"
 rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-if [ ! -f "$HOME/.config/systemd/user/tifa-$app.service" ] || [ ! -x "$d/current/$app" ]; then echo "tifa-stats: no-app"; exit 0; fi
+if [ ! -f "$HOME/.config/systemd/user/tifa-$app.service" ]; then echo "tifa-stats: no-app"; exit 0; fi
+if [ ! -x "$d/current/$app" ]; then echo "tifa-stats: no-release"; exit 0; fi
+# As status does: a service that does not run has nothing to read, whatever .env says.
+state=$(XDG_RUNTIME_DIR="$rt" systemctl --user show "tifa-$app.service" -p ActiveState 2>/dev/null | sed -n 's/^ActiveState=//p')
+if [ "$state" != active ]; then echo "tifa-stats: stopped"; exit 0; fi
 cd "$d/shared" || exit 1
 ` + statsGateBody + `exec 3>&1
 said=$("$d/current/$app" stats 2>&1 >&3)
@@ -42,12 +46,7 @@ if [ "$code" = 0 ]; then exit 0; fi
 case "$said" in
 *'unknown command "stats"'*) echo "tifa-stats: old-release" ;;
 *'server.debug_socket is empty'*) echo "tifa-stats: off $rt/tifa-$app/debug.sock" ;;
-*'nothing answers on '*)
-	if XDG_RUNTIME_DIR="$rt" systemctl --user is-active --quiet "tifa-$app.service" 2>/dev/null; then
-		echo "tifa-stats: no-socket"
-	else
-		echo "tifa-stats: stopped"
-	fi ;;
+*'nothing answers on '*) echo "tifa-stats: no-socket" ;;
 *) printf '%s\n' "$said" >&2; exit "$code" ;;
 esac
 `
@@ -134,6 +133,8 @@ func notReadText(app, why string) string {
 	switch why {
 	case "no-app":
 		return "the app has no service on this server: run go tool tifa deploy"
+	case "no-release":
+		return "the app has no release yet: run go tool tifa deploy"
 	case "off":
 		return fmt.Sprintf("server.debug_socket is empty for %s, so its program opens no debug socket. An app set up by an older Tifa gets it from go tool tifa deploy setup, run once. Else turn it on: go tool tifa deploy env set SERVER_DEBUG_SOCKET, with the value %s", app, arg)
 	case "old-release":
