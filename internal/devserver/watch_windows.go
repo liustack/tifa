@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +37,14 @@ var notifyBufSize = 64 << 10
 // changes fsnotify asked for.
 const notifyFilter = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME | windows.FILE_NOTIFY_CHANGE_LAST_WRITE
 
+// lostKey is the key of what add posts to the port when the changes of a tree it closed are lost.
+// The key of a tree is never it: they count up from 1.
+const lostKey = ^uintptr(0)
+
+// beforeWait, when set, runs before the reader waits for the next completed read. Tests hold the
+// reader with it.
+var beforeWait func()
+
 // stopWait is how long close waits for the reads it cancelled to end. A read keeps its buffer
 // until then, so past stopWait the buffers are kept for good, see stuck.
 const stopWait = 10 * time.Second
@@ -48,7 +57,10 @@ var (
 )
 
 // treeWatcher is the system watcher on Windows. One goroutine reads the completed reads of every
-// tree from an I/O completion port. add and remove never wait for it.
+// tree from an I/O completion port. add and remove never wait for it. It sends the events and
+// errors in the order they happened, and pump keeps that order and keeps the reader from waiting
+// for the watcher: while it waits, the changes of a tree pile up in a buffer of the system that
+// holds a few hundred, and the ones past it are lost.
 type treeWatcher struct {
 	port   windows.Handle
 	events chan fsnotify.Event
@@ -94,16 +106,17 @@ func covers(dir, name string) bool {
 }
 
 func newSystemWatcher() (*systemWatcher, error) {
-	port, err := windows.CreateIoCompletionPort(windows.InvalidHandle, 0, 0, 1)
+	port, err := windows.CreateIoCompletionPort(windows.InvalidHandle, 0, 0, 0)
 	if err != nil {
 		return nil, os.NewSyscallError("CreateIoCompletionPort", err)
 	}
 	w := &treeWatcher{
-		port: port, events: make(chan fsnotify.Event), errs: make(chan error, 1), done: make(chan struct{}), read: make(chan struct{}),
+		port: port, events: make(chan fsnotify.Event), errs: make(chan error), done: make(chan struct{}), read: make(chan struct{}),
 		dirs: map[string]*watchedDir{}, trees: map[uintptr]*tree{},
 	}
 	go w.readEvents()
-	return &systemWatcher{add: w.add, remove: w.remove, close: w.close, events: w.events, errors: w.errs}, nil
+	events, errs := pump(w.events, w.errs)
+	return &systemWatcher{add: w.add, remove: w.remove, close: w.close, events: events, errors: errs}, nil
 }
 
 // add watches the directory name: through the tree that covers it, or a tree of its own.
@@ -131,11 +144,17 @@ func (w *treeWatcher) add(name string) error {
 	if err != nil {
 		return &os.PathError{Op: "watch", Path: name, Err: err}
 	}
-	// It may cover trees added before, such as the target of a link and then its parent.
+	// It may cover trees added before, such as the target of a link and then its parent. The
+	// changes such a tree had not passed on yet go with its handle, so they are reported lost.
+	tookIn := false
 	for _, o := range w.trees {
 		if o != t && o.open() && covers(t.folded, o.folded) {
 			w.closeTree(o)
+			tookIn = true
 		}
+	}
+	if tookIn {
+		_ = windows.PostQueuedCompletionStatus(w.port, 0, lostKey, nil)
 	}
 	for k, d := range w.dirs {
 		if !d.tree.open() && covers(t.folded, k) {
@@ -242,8 +261,17 @@ type notice struct {
 // to end.
 func (w *treeWatcher) readEvents() {
 	defer close(w.read)
+	defer close(w.errs)
+	defer close(w.events)
+	// A port lets as many of the threads that waited on it run as it allows, and a thread that
+	// waited counts until it waits again: the reader keeps to one.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	stopping, sending := false, true
 	for {
+		if beforeWait != nil {
+			beforeWait()
+		}
 		wait := uint32(windows.INFINITE)
 		if stopping {
 			if w.idle() {
@@ -259,6 +287,10 @@ func (w *treeWatcher) readEvents() {
 			switch {
 			case err == nil && key == 0: // close's wake up
 				stopping = true
+			case err == nil && key == lostKey:
+				if sending && !stopping {
+					sending = w.sendError(fsnotify.ErrEventOverflow)
+				}
 			case stopping: // such as the wait for the cancelled reads timing out
 				w.keepBuffers()
 				return
@@ -316,11 +348,7 @@ func (w *treeWatcher) readEvents() {
 			}
 		}
 		if lost && sending {
-			// One is enough for a rescan, so another waiting to be read takes its place.
-			select {
-			case w.errs <- fsnotify.ErrEventOverflow:
-			default:
-			}
+			sending = w.sendError(fsnotify.ErrEventOverflow)
 		}
 		if fail != nil && sending {
 			sending = w.sendError(fail)
@@ -350,10 +378,12 @@ func (w *treeWatcher) idle() bool {
 	return len(w.trees) == 0
 }
 
-// keepBuffers keeps the trees whose read did not end, see stuck.
+// keepBuffers keeps the trees whose read did not end, see stuck, as the reader stops. add opens
+// no tree after it.
 func (w *treeWatcher) keepBuffers() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.closed = true
 	stuckMu.Lock()
 	defer stuckMu.Unlock()
 	for _, t := range w.trees {

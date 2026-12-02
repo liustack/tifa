@@ -8,6 +8,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 - On Windows, `tifa dev` no longer stops seeing changes when many files change at once, such as in a `git checkout` that adds a folder. Its file watcher could wait for itself and hang.
 - On Windows, `tifa dev` no longer keeps the folders inside the app root open to watch them, so removing a folder while it runs, with `rm -rf` or a code generator that rebuilds its output, no longer fails with "The directory is not empty", and making a file or folder of the same name right after no longer fails with "Access is denied". One watch now covers the whole app root.
+- When so many files change at once that `tifa dev` loses track of some, such as during a `git checkout` or `pnpm install`, a page loaded right then waits until it has looked at every file again. It could be answered before, from the build of before the change.
 - When `tifa dev` is killed, the app finishes `OnShutdown` even if it prints while it stops. Writing to the output that `tifa dev` no longer read used to end the app at once.
 - `tifa build` and `tifa dev` no longer warn about an image of `public/` that an `og:image` or `twitter:image` meta tag names: cards shared before keep the address of their image.
 

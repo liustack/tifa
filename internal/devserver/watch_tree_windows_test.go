@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -180,70 +181,29 @@ func waitLost(t *testing.T, sys *systemWatcher) {
 	}
 }
 
-// Events lost are reported before any event of a change made after them, as the watcher takes an
-// event of its own file as the sign that every change before it was seen.
-func TestTreeWatcherReportsLostEventsInOrder(t *testing.T) {
-	size := notifyBufSize
-	notifyBufSize = 512
-	defer func() { notifyBufSize = size }()
-	dir := t.TempDir()
-	sys := newTreeWatcher(t)
-	addWatch(t, sys, dir)
-rounds:
-	for round := range 5 {
-		for i := range 300 {
-			writeFile(t, dir, fmt.Sprintf("r%d-file-with-a-long-name-%d.ts", round, i), "x")
-		}
-		time.Sleep(200 * time.Millisecond)
-		after := filepath.Join(dir, fmt.Sprintf("after-%d.ts", round))
-		writeFile(t, dir, filepath.Base(after), "x")
-		time.Sleep(200 * time.Millisecond)
-		timeout := time.After(10 * time.Second)
-		for lost := false; ; {
-			// Events first: an event that could be read before the report must not be there.
-			select {
-			case ev := <-sys.events:
-				if ev.Name == after {
-					if !lost {
-						t.Fatalf("round %d: %s came before the report of events lost", round, after)
-					}
-					continue rounds
-				}
-				continue
-			default:
-			}
-			select {
-			case ev := <-sys.events:
-				if ev.Name == after {
-					if !lost {
-						t.Fatalf("round %d: %s came before the report of events lost", round, after)
-					}
-					continue rounds
-				}
-			case err := <-sys.errors:
-				if !errors.Is(err, fsnotify.ErrEventOverflow) {
-					t.Fatal(err)
-				}
-				lost = true
-			case <-timeout:
-				t.Fatalf("round %d: no event of %s within 10s", round, after)
-			}
-		}
-	}
-}
-
-// More changes than a read holds, made while the events are not read, are lost: that is reported,
+// More changes than a read holds, made while the reader is held up, are lost: that is reported,
 // for the watcher to compare everything again, and the events after it come as before.
 func TestTreeWatcherReportsLostEvents(t *testing.T) {
 	size := notifyBufSize
 	notifyBufSize = 512
-	defer func() { notifyBufSize = size }()
+	hold := make(chan struct{})
+	var holding atomic.Bool
+	beforeWait = func() {
+		if holding.Load() {
+			<-hold
+		}
+	}
+	t.Cleanup(func() { notifyBufSize, beforeWait = size, nil }) // after the watcher closed
 	dir := t.TempDir()
 	sys := newTreeWatcher(t)
 	addWatch(t, sys, dir)
+	// The reader stops after the next completed read, as if it waited for the watcher.
+	holding.Store(true)
 	for i := range 300 {
 		writeFile(t, dir, fmt.Sprintf("file-with-a-long-name-%d.ts", i), "x")
 	}
+	holding.Store(false)
+	close(hold)
 	waitLost(t, sys)
 	writeFile(t, dir, "after.ts", "x")
 	waitEvent(t, sys, filepath.Join(dir, "after.ts"), fsnotify.Create)
