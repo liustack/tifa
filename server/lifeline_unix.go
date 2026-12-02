@@ -5,6 +5,7 @@ package server
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"syscall"
 )
 
@@ -19,6 +20,11 @@ func watchLifeline(fd int, stop func()) error {
 	}
 	// What the app starts does not need it.
 	syscall.CloseOnExec(fd)
+	// tifa dev reads the output of the app through pipes, which break when it ends. Go ends a
+	// program that writes to a broken pipe on its standard output or error, so a line printed while
+	// the app stops would end it before OnShutdown is done. With SIGPIPE caught, the write just
+	// fails. Caught and not ignored: the programs the app starts get it back as it was.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	f := os.NewFile(uintptr(fd), "tifa dev lifeline")
 	go func() {
 		defer stop()
