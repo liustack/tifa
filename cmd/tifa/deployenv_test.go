@@ -263,3 +263,37 @@ func TestEnvNeedsTheApp(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// set refuses a name the units of the app set, which would win over the line, before it reads a
+// value or logs in, and names what to change instead. unset still removes such a line.
+func TestEnvSetRefusesWhatTheUnitSets(t *testing.T) {
+	root, home, calls := envApp(t, "200")
+	for _, name := range []string{"SERVER_ADDR", "SERVER_TLS_DOMAINS"} {
+		out, err := runEnv(t, "x\n", false, "deploy", "env", "set", name, "--dir", root)
+		if name == "SERVER_TLS_DOMAINS" {
+			// shop serves no HTTPS itself: the unit does not set it.
+			if err != nil {
+				t.Errorf("%s: %v\n%s", name, err, out)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "the systemd socket of shop sets where it listens, and wins over .env: where shop listens comes from deploy.front in tifa.yaml, and server.addr with front external. Change it there, then run go tool tifa deploy setup") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	writeFile(t, filepath.Join(root, "tifa.yaml"), "site:\n  url: https://shop.example.com\ndeploy:\n  front: none\n")
+	before := calls()
+	for _, name := range []string{"SERVER_TLS_DOMAINS", "SERVER_TLS_CACHE", "SERVER_TLS_CERT", "SERVER_TLS_KEY", "SERVER_HTTP_ADDR"} {
+		_, err := runEnv(t, "x\n", false, "deploy", "env", "set", name, "--dir", root)
+		if err == nil || !strings.Contains(err.Error(), "the service unit of shop sets "+name+" for the HTTPS it serves itself, and wins over .env: HTTPS comes from site.url in tifa.yaml, and your own certificate from TIFA_DEPLOY_TLS_CERT and TIFA_DEPLOY_TLS_KEY on your machine. Change those, then run go tool tifa deploy setup") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if calls() != before {
+		t.Errorf("logged in:\n%s", strings.TrimPrefix(calls(), before))
+	}
+	writeFile(t, filepath.Join(home, "shop", "shared", ".env"), "SERVER_ADDR=:80\n")
+	if out, err := runEnv(t, "", false, "deploy", "env", "unset", "SERVER_ADDR", "--dir", root); err != nil {
+		t.Errorf("unset: %v\n%s", err, out)
+	}
+}

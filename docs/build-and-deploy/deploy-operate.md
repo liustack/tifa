@@ -31,6 +31,13 @@ Without a terminal, a pipe or a file, such as the `/dev/null` a coding agent usu
 
 To turn off a setting that [setup wrote into `.env`](deploy-setup.md#the-settings-setup-writes-into-env), remove its line: `go tool tifa deploy env unset SSR_MEMO_DISK` turns off the disk tier of the render memo, and `env unset SERVER_DEBUG_SOCKET` the debug socket. When `tifa.yaml` sets the same key, remove it there too, or set it empty in `.env`, which wins: `printf '' | go tool tifa deploy env set SSR_MEMO_DISK`.
 
+`env set` refuses the names the units of the app set, since a variable of the unit wins over `.env` and the line would change nothing. It changes nothing and names what to change instead:
+
+- `SERVER_ADDR`: where the app listens comes from `deploy.front`, and `server.addr` with `front: external`, in `tifa.yaml`.
+- `SERVER_TLS_DOMAINS`, `SERVER_TLS_CACHE`, `SERVER_TLS_CERT`, `SERVER_TLS_KEY` and `SERVER_HTTP_ADDR`, for an app that serves HTTPS itself (`front: none` with a domain in `site.url`): HTTPS comes from `site.url`, and your own certificate from `TIFA_DEPLOY_TLS_CERT` and `TIFA_DEPLOY_TLS_KEY` on your machine (see [Your own certificate](deploy-setup.md#the-app-serves-visitors-itself)).
+
+Then run `go tool tifa deploy setup`. `env unset` of these names works, to clean up a line that was there before.
+
 ## Secrets without a terminal
 
 A coding agent runs commands without a terminal, and a secret must not pass through it: not its chat, its input or its output. So Tifa asks for the secret on a page in your browser:

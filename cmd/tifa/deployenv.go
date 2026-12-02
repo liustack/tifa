@@ -260,6 +260,19 @@ func changeEnv(ctx context.Context, t deployTarget, s serverState, old, next, su
 
 var errRestartFailed = errors.New("the app failed its health check")
 
+// unitSets refuses name when the units of the app set it, as tifa.yaml has setup write them: a
+// variable of the unit wins over .env, so the line would change nothing. It says what to change
+// instead. See deployenvdefaults.go for what the units hold.
+func (t deployTarget) unitSets(name string) error {
+	switch {
+	case name == "SERVER_ADDR":
+		return fmt.Errorf("the systemd socket of %[1]s sets where it listens, and wins over .env: where %[1]s listens comes from deploy.front in tifa.yaml, and server.addr with front external. Change it there, then run go tool tifa deploy setup", t.app)
+	case t.front == "none" && t.own != "" && slices.Contains([]string{"SERVER_TLS_DOMAINS", "SERVER_TLS_CACHE", "SERVER_TLS_CERT", "SERVER_TLS_KEY", "SERVER_HTTP_ADDR"}, name):
+		return fmt.Errorf("the service unit of %s sets %s for the HTTPS it serves itself, and wins over .env: HTTPS comes from site.url in tifa.yaml, and your own certificate from %s and %s on your machine. Change those, then run go tool tifa deploy setup", t.app, name, ownCertEnv, ownKeyEnv)
+	}
+	return nil
+}
+
 func newDeployEnvCmd(dir *string, host *[]string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "env",
@@ -316,7 +329,12 @@ old file comes back.`,
 		Long: `set reads the value from a hidden prompt on a terminal, else from a pipe or a file on the
 standard input, empty or not. With neither, such as /dev/null, which is what an agent gives, it
 opens a page on 127.0.0.1 in the browser and prints its URL: the value is typed there and never
-passes through the agent. An app on several servers gets the value on each, one at a time.`,
+passes through the agent. An app on several servers gets the value on each, one at a time.
+
+An empty input sets an empty value, which turns off a setting that tifa.yaml turns on. set refuses
+the names the units of the app set, which would win over .env: SERVER_ADDR, and with HTTPS
+served by the app itself SERVER_TLS_DOMAINS, SERVER_TLS_CACHE, SERVER_TLS_CERT, SERVER_TLS_KEY
+and SERVER_HTTP_ADDR.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkName(args[0]); err != nil {
@@ -324,6 +342,9 @@ passes through the agent. An app on several servers gets the value on each, one 
 			}
 			ts, err := load(cmd)
 			if err != nil {
+				return err
+			}
+			if err := ts[0].unitSets(args[0]); err != nil {
 				return err
 			}
 			page := ts[0]
