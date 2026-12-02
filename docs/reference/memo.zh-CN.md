@@ -2,7 +2,7 @@
 summary: '渲染记忆是什么，以及它和 Cache 有什么不同：`ssr.memo_size`、它在磁盘上的文件夹、ETag、查询参数、登录后的页面、每次请求都变的数据'
 audience: app
 order: 2
-translatedFrom: b31f92a056ea
+translatedFrom: 1503904171f1
 read_when:
   - '想知道为什么叫记忆而不叫缓存，或者它会不会显示旧页面'
   - '想知道 `/sitemap.xml`、`/llms.txt` 或 `.md` 文件是不是每个请求都重新生成'
@@ -109,6 +109,8 @@ memo 为一个输入保存输出。下一个请求来了，它比较输入。输
 把 `ssr.memo_disk` 设成一个文件夹后，memo 从内存里丢掉的页面会写进那里的文件，再有请求要这个页面时，大约一毫秒就从文件读回来，不用重新渲染。程序启动后，内存丢掉的每个页面都写进这个文件夹，直到它装满 `ssr.memo_disk_size`（默认 1 GiB）。从那以后只写在内存里被命中过的页面，最旧的文件给新的腾地方。同一个构建重启后，文件夹里已有的页面直接可用。里面的东西都是渲染结果的副本，所以丢了这个文件夹或其中的文件，代价只是重新渲染。
 
 它省下的是程序的内存，不是整台机器的内存：系统会把最近读过的文件留在内存里，在容器里这部分内存也算进容器的上限。两个写缓冲区占 `ssr.memo_size` 里的 2 MiB，所以这时 `ssr.memo_size` 必须大于 2 MiB。程序以 `0700` 权限创建这个文件夹，别人能读它时程序不会启动。同一个构建的第二个程序（比如部署时启动的那个）在第一个退出之前不用这个文件夹，其他构建的、没有程序占着的文件夹会被删掉。磁盘出错会让这个文件夹停用到程序重启，并且只记一次日志。在 memo 里超过 1 MiB 的页面不会写进去。`tifa dev` 不用这个文件夹。见[设置](settings.zh-CN.md)。
+
+不设 `ssr.memo_disk` 时它是关着的。[`tifa deploy setup`](../build-and-deploy/deploy-setup.zh-CN.md#the-settings-setup-writes-into-env) 新建应用时会打开它：往应用的 `.env` 里写 `SSR_MEMO_DISK=/srv/tifa/<app>/memo`，这个文件夹和 `shared/` 并排，不在它里面，所以这些页面不算在你要备份的数据里。`tifa.yaml` 设了 `ssr.memo_disk`，或者把 `ssr.memo_size` 设成 2 MiB 或更小时，setup 不写这一行。要在服务器上关掉它，运行 `go tool tifa deploy env unset SSR_MEMO_DISK`。`tifa.yaml` 也设了它时，改用 `printf '' | go tool tifa deploy env set SSR_MEMO_DISK`。`tifa deploy remove` 会和应用一起删掉这个文件夹。在容器里，给这个文件夹挂一个卷并设 `SSR_MEMO_DISK`（见[容器](../build-and-deploy/containers.zh-CN.md)）。
 
 ## 限制 {#limits}
 

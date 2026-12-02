@@ -29,6 +29,8 @@ These edit `/srv/tifa/<app>/shared/.env` over ssh as `tifa`, the file the app re
 
 Without a terminal, a pipe or a file, such as the `/dev/null` a coding agent usually gives, `env set` asks on a page (see below).
 
+To turn off a setting that [setup wrote into `.env`](deploy-setup.md#the-settings-setup-writes-into-env), remove its line: `go tool tifa deploy env unset SSR_MEMO_DISK` turns off the disk tier of the render memo, and `env unset SERVER_DEBUG_SOCKET` the debug socket. When `tifa.yaml` sets the same key, remove it there too, or set it empty in `.env`, which wins: `printf '' | go tool tifa deploy env set SSR_MEMO_DISK`.
+
 ## Secrets without a terminal
 
 A coding agent runs commands without a terminal, and a secret must not pass through it: not its chat, its input or its output. So Tifa asks for the secret on a page in your browser:
@@ -131,7 +133,7 @@ Like setup, remove prints a plan first. On a terminal it then asks you to type t
 
 ## What the program says about itself
 
-When something goes wrong on the live site, `status` and `stats` say which part of Tifa is the cause and which setting to change. They ask the program of the app on each server, over ssh as `tifa`, with its own `stats` command, which reads its [debug socket](monitoring.md#reading-a-running-program-on-its-machine). Visitors never reach these numbers.
+When something goes wrong on the live site, `status` and `stats` say which part of Tifa is the cause and which setting to change. They ask the program of the app on each server, over ssh as `tifa`, with its own `stats` command run in `shared/`, as the service runs. It reads the path of its [debug socket](monitoring.md#reading-a-running-program-on-its-machine) from `SERVER_DEBUG_SOCKET` in `.env`, which setup writes there, or from `tifa.yaml`. Visitors never reach these numbers.
 
 ### The checks of status
 
@@ -164,8 +166,9 @@ A route whose memo seldom hits for no reason of these, such as product pages eac
 
 When the program cannot be read, the checks say why in one line, and `status` exits as it did:
 
-- `the service has no debug socket yet`: the app was set up by a Tifa from before the debug socket. `go tool tifa deploy setup` writes its service unit again and restarts it.
-- `the release that runs opens no debug socket, it was built with an older Tifa`: deploy again.
+- `server.debug_socket is empty`: neither `.env` nor `tifa.yaml` sets it. For an app set up by an older Tifa, run `go tool tifa deploy setup` once, which moves it into `.env`. Otherwise set it with `go tool tifa deploy env set SERVER_DEBUG_SOCKET`: the line names the path to give it.
+- `the release that runs was built with a Tifa older than v0.10.3`: deploy again.
+- `the program runs but nothing answers on its debug socket`: it started before `.env` set the path, or it was built with an older Tifa. Deploy again.
 - `the service does not run`.
 
 `status --json` has them as `checks`: `read`, whether the program was read, `reason`, why not when it was not, and `found`, empty when all is well, each with `kind`, `route` (for a check of one route), `says` and `do`. `status --all` does not read the programs.

@@ -130,7 +130,8 @@ func TestDebugSocketRefusesAPathInUse(t *testing.T) {
 }
 
 // stats prints what the debug socket answers, and says what to do when the setting is empty or
-// nothing answers.
+// nothing answers. tifa deploy stats tells those two apart by these words (statsBody in
+// cmd/tifa/deploystats.go), from releases of v0.10.3 on: keep them.
 func TestStatsCommandPrintsTheSocket(t *testing.T) {
 	path := socketPath(t)
 	ln, err := net.Listen("unix", path)

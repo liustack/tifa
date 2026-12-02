@@ -94,7 +94,7 @@ func TestSetupServesVisitorsOverHTTP(t *testing.T) {
 	}
 	for _, want := range []string{
 		"change  server: let the systemd of tifa open ports 80 and 443, with net.ipv4.ip_unprivileged_port_start = 80 (now 1024) in /etc/sysctl.d/60-tifa-ports.conf, as root",
-		"add     app: /srv/tifa/shop with an empty shared/.env, serving visitors itself on port 80, over plain HTTP since site.url names no domain, the systemd socket and service tifa-shop",
+		"add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, serving visitors itself on port 80, over plain HTTP since site.url names no domain, the systemd socket and service tifa-shop",
 		"Visitors need port 80 of the server open. Tifa does not change your provider's firewall or security groups: if they block it, open it there.",
 		"shop serves visitors itself on port 80 of the server. If the firewall or a security group of your provider blocks it, open it there: Tifa does not change those.",
 	} {
@@ -120,7 +120,7 @@ func TestSetupServesVisitorsOverHTTPS(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"add     app: /srv/tifa/shop with an empty shared/.env, serving visitors itself on ports 80 and 443, with HTTPS for shop.example.com and its certificate from Let's Encrypt kept in /srv/tifa/shop/certs, the systemd sockets and service tifa-shop",
+		"add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, serving visitors itself on ports 80 and 443, with HTTPS for shop.example.com and its certificate from Let's Encrypt kept in /srv/tifa/shop/certs, the systemd sockets and service tifa-shop",
 		"Visitors need ports 80 and 443 of the server open. Tifa does not change your provider's firewall or security groups: if they block them, open them there.",
 	} {
 		if !strings.Contains(out, want) {
@@ -172,7 +172,7 @@ func TestSetupMovesTheLoopbackApp(t *testing.T) {
 
 	// The script itself: the old socket stops before the units change, and the app restarts on the
 	// new one and passes its check.
-	body := appScript("shop", httpPort, "", "", false, false, true, true, 30)
+	body := appScript("shop", httpPort, "", "", false, false, true, true, 30, nil)
 	stop, write := strings.Index(body, `systemctl --user stop $old`), strings.Index(body, `printf '%s' "$socket_unit"`)
 	if stop < 0 || write < 0 || stop > write || !strings.Contains(body, `systemctl --user restart "$unit.service"`) || !strings.Contains(body, "if check; then exit 0; fi") {
 		t.Errorf("app script:\n%s", body)

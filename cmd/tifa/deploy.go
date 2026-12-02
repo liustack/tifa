@@ -97,6 +97,11 @@ type deployTarget struct {
 	// never ask for a password: a login that proves the keys work must not ride on one that is
 	// there already, or on a password typed.
 	newConn bool
+	// yamlKeys are the settings tifa.yaml sets that the program reads, by key, and memoSize is
+	// ssr.memo_size as tifa.yaml leaves it: what setup leaves out of the .env it fills, see
+	// deployenvdefaults.go.
+	yamlKeys map[string]string
+	memoSize int64
 }
 
 // machineTunnel says this machine reaches the server through the Cloudflare Tunnel, and ciTunnel
@@ -316,7 +321,7 @@ func loadDeployTargets(dir string, hostFlags []string, notice io.Writer) ([]depl
 	if err != nil {
 		return nil, err
 	}
-	settings, err := codegen.ProjectSettings(root)
+	settings, yamlKeys, err := codegen.ProjectWithKeys(root)
 	if err != nil {
 		return nil, err
 	}
@@ -366,7 +371,8 @@ func loadDeployTargets(dir string, hostFlags []string, notice io.Writer) ([]depl
 	for i, h := range hosts {
 		ts[i] = deployTarget{root: root, app: app, host: h.addr(), dest: h, domain: domain, front: d.Front, own: own,
 			connectMode: d.Connect, ciConnect: d.CIConnect(), startTimeout: d.StartTimeout, releaseCmd: d.ReleaseCommand, github: d.Auto.On, auto: d.Auto,
-			index: i, count: len(hosts), open: d.Front == "external", fixedPort: fixedPort, listenIP: listenIP}
+			index: i, count: len(hosts), open: d.Front == "external", fixedPort: fixedPort, listenIP: listenIP,
+			yamlKeys: yamlKeys, memoSize: settings.SSR.MemoSize}
 	}
 	return ts, nil
 }
@@ -699,10 +705,15 @@ func (t deployTarget) createApp(ctx context.Context, s serverState, stdout, stde
 		}
 		return s, needSetup(fmt.Sprintf("%s serves visitors on %s itself, which only root may open on %s yet", t.app, portsText(port), t.host), "")
 	}
-	if err := t.ssh(ctx, deployUser, appScript(t.app, port, t.ownFor(port), t.listenIP, t.open, false, false, false, t.healthWait()), nil, io.Discard, stderr); err != nil {
+	envAdd := t.envToAdd(s)
+	if err := t.ssh(ctx, deployUser, appScript(t.app, port, t.ownFor(port), t.listenIP, t.open, false, false, false, t.healthWait(), envAdd), nil, io.Discard, stderr); err != nil {
 		return s, err
 	}
-	fmt.Fprintf(stdout, "created %s on %s: %s/%s, %s, empty shared/.env\n", t.app, t.host, s.Home, t.app, t.portsText(port))
+	env := "empty shared/.env"
+	if len(envAdd) > 0 {
+		env = "shared/.env with " + strings.Join(envAdd, " and ")
+	}
+	fmt.Fprintf(stdout, "created %s on %s: %s/%s, %s, %s\n", t.app, t.host, s.Home, t.app, t.portsText(port), env)
 	return t.state(ctx, stderr)
 }
 

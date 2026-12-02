@@ -184,9 +184,9 @@ func TestDeployUnits(t *testing.T) {
 	for _, want := range []string{
 		"Requires=tifa-shop.socket\nAfter=tifa-shop.socket\n",
 		"WorkingDirectory=%h/shop/shared\n",
-		// The debug socket, in a folder of the app that systemd makes for the service alone and
-		// removes when it stops.
-		"RuntimeDirectory=tifa-shop\nRuntimeDirectoryMode=0700\nEnvironment=SERVER_DEBUG_SOCKET=%t/tifa-shop/debug.sock\n",
+		// The folder of the debug socket, which systemd makes for the service alone and removes
+		// when it stops. The path is in .env, which the unit must not override.
+		"RuntimeDirectory=tifa-shop\nRuntimeDirectoryMode=0700\nExecStart=",
 		"ExecStart=%h/shop/current/shop\n",
 		"Restart=on-failure\nRestartSec=2s\n",
 		// Without this, systemd stops restarting after 5 starts in 10 seconds and leaves the unit
@@ -580,7 +580,7 @@ func prepareFakeServer(t *testing.T, home string) {
 }
 
 // On a prepared server that has no folder for the app yet, tifa deploy makes it as tifa, with no
-// root: the folder, an empty .env, the port and the units. With deploy.front none the app serves
+// root: the folder, the .env setup would write, the port and the units. With deploy.front none the app serves
 // visitors itself on port 80, which the deploy user may open there.
 func TestDeployCreatesTheApp(t *testing.T) {
 	root := t.TempDir()
@@ -603,8 +603,8 @@ func TestDeployCreatesTheApp(t *testing.T) {
 	if port, _ := os.ReadFile(filepath.Join(home, "shop", "port")); string(port) != "80\n" {
 		t.Errorf("port %q", port)
 	}
-	if st, err := os.Stat(filepath.Join(home, "shop", "shared", ".env")); err != nil || st.Size() != 0 {
-		t.Errorf(".env: %v", err)
+	if env, err := os.ReadFile(filepath.Join(home, "shop", "shared", ".env")); err != nil || !strings.HasPrefix(string(env), "SERVER_DEBUG_SOCKET=") {
+		t.Errorf(".env: %q %v", env, err)
 	}
 	socket, _ := os.ReadFile(filepath.Join(home, ".config", "systemd", "user", "tifa-shop.socket"))
 	if string(socket) != unitsOf("shop", 80, "", false, false).socket {

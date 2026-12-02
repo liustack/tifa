@@ -79,7 +79,7 @@ func TestSetupUploadsOwnCertificate(t *testing.T) {
 	until := time.Now().AddDate(1, 0, 0).UTC().Format(time.DateOnly)
 	for _, want := range []string{
 		"add     tls: your certificate for shop.example.com, *.shop.example.com, valid until " + until + ", in /srv/tifa/shop/shared/tls",
-		"add     app: /srv/tifa/shop with an empty shared/.env, serving visitors itself on ports 80 and 443, with HTTPS for shop.example.com and your certificate in /srv/tifa/shop/shared/tls",
+		"add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, serving visitors itself on ports 80 and 443, with HTTPS for shop.example.com and your certificate in /srv/tifa/shop/shared/tls",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)

@@ -24,7 +24,7 @@ Setup compares `tifa.yaml` with the server, Cloudflare and GitHub and prints a p
 ```
 Plan for shop on vps
 
-  add     app: /srv/tifa/shop with an empty shared/.env, port 9527, the systemd socket and service tifa-shop
+  add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, port 9527, the systemd socket and service tifa-shop
   add     cloudflare: the tunnel of the server, tifa-vps-1234
   add     server: install cloudflared when missing and run the tunnel as the service tifa-tunnel, as root
   add     cloudflare: route shop.example.com -> http://127.0.0.1:9527
@@ -76,7 +76,7 @@ The layers of the plan:
 | Layer | What | Needs |
 | --- | --- | --- |
 | server | The user `tifa`, which owns and runs every app of the server and may log in with the keys of root, or of the user in front of the host (home `/srv/tifa`), and linger, so its systemd runs at boot | `ssh root@<TIFA_DEPLOY_HOST>`, the first time only, or the user in front of the host with sudo (see [When root cannot log in](deploy.md#when-root-cannot-log-in)) |
-| app | `/srv/tifa/<app>`, its empty `shared/.env`, the data folder `shared`, its port in `port` (80, or 443 with HTTPS, for `front: none`, the port of `server.addr` for `front: external`, else the first free one from 9527 to 9999 on the loopback), and the user units `tifa-<app>.socket` and `.service`, with HTTPS also `tifa-<app>-http.socket`. The service opens the debug socket of the app, which `tifa deploy stats` reads, at `/run/user/<uid of tifa>/tifa-<app>/debug.sock`, in a folder that systemd makes for it alone. For `front: none`, once per server as root, the setting that lets the systemd of `tifa` open ports 80 and 443 | ssh as `tifa`, and root once |
+| app | `/srv/tifa/<app>`, its `shared/.env` with the [settings Tifa recommends](#the-settings-setup-writes-into-env), the data folder `shared`, the folder `memo` (mode `0700`) for the pages the render memo keeps on disk, its port in `port` (80, or 443 with HTTPS, for `front: none`, the port of `server.addr` for `front: external`, else the first free one from 9527 to 9999 on the loopback), and the user units `tifa-<app>.socket` and `.service`, with HTTPS also `tifa-<app>-http.socket`. systemd makes the folder `/run/user/<uid of tifa>/tifa-<app>` for the service alone, where the program opens its debug socket. For `front: none`, once per server as root, the setting that lets the systemd of `tifa` open ports 80 and 443 | ssh as `tifa`, and root once |
 | front: cloudflare | The Cloudflare Tunnel, cloudflared on the server, the route, the proxied DNS record and the cache rules of the host of `site.url`, and on the server the token that clears its cache | cf |
 | front: nginx | As root: nginx, and for an app with a domain certbot with its nginx plugin, installed with apt, `/etc/tifa/nginx` to mark that nginx as Tifa's, the site of the app in `/etc/nginx/conf.d/tifa-<app>.conf`, its certificate, and ports 80 and 443 in ufw (see [Behind nginx](deploy-proxy.md#behind-nginx)) | `ssh root@<TIFA_DEPLOY_HOST>`, or the user in front of the host with sudo |
 | auto | A key for the repository, the secrets (where CI logs in, the host keys), and the workflow | gh or `TIFA_DEPLOY_GITHUB_TOKEN` |
@@ -84,7 +84,23 @@ The layers of the plan:
 | auto.connect: cloudflare | The same ssh host name and Access application, and a service token with its policy for the repository, whose ID and secret go into secrets of the repository | cf, gh |
 | auto.connect: tailscale | The variables of the Tailscale identity the runner joins your tailnet with | the client ID of the identity, gh |
 
-`<app>` is the last part of the module path in `go.mod`, the name `tifa build` gives the program. Fill `.env` on the server, as `tifa` or root: the app reads it at each start.
+`<app>` is the last part of the module path in `go.mod`, the name `tifa build` gives the program. Fill `.env` on the server with [`tifa deploy env`](deploy-operate.md#settings-and-secrets-on-the-server), or as `tifa` or root: the app reads it at each start.
+
+### The settings setup writes into .env
+
+When setup makes a new app, it writes two lines into `shared/.env`:
+
+```sh
+SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-<app>/debug.sock
+SSR_MEMO_DISK=/srv/tifa/<app>/memo
+```
+
+The first opens the [debug socket](monitoring.md#reading-a-running-program-on-its-machine) that `tifa deploy stats` and the checks of `tifa deploy status` read. The second keeps the pages the render memo drops from memory [in a folder on disk](../reference/memo.md#a-folder-on-disk), outside `shared/`, so they are not part of the data you back up.
+
+- **The lines are yours.** Change or remove them with `tifa deploy env`, as any other line. Setup writes them once and never puts one back.
+- **tifa.yaml goes first.** Setup leaves out a setting that `tifa.yaml` sets (`server.debug_socket`, `ssr.memo_disk`): the program has it already, and a line in `.env` would win over it. It leaves out `SSR_MEMO_DISK` too when `tifa.yaml` sets `ssr.memo_size` to 2 MiB or less, which leaves the disk no room for its write buffers, or when `.env` sets `SSR_MEMO_SIZE`.
+- **The units hold only what the deploy owns:** the sockets, and with HTTPS by itself `SERVER_TLS_DOMAINS` and `SERVER_TLS_CACHE`, or `SERVER_TLS_CERT` and `SERVER_TLS_KEY`. A variable of the unit wins over `.env`.
+- **An app set up by Tifa v0.10.3 to v0.11.1** has `SERVER_DEBUG_SOCKET` in its service unit. The next setup moves it into `.env`, adds `SSR_MEMO_DISK` with the same rules, writes the unit without it and restarts the app. The plan says so. This happens once: a line you remove later stays removed.
 
 **Cloudflare Tunnel** (`front: cloudflare`). The server opens no port: cloudflared on the server connects out to Cloudflare, and one tunnel serves every app of the server. Setup uses your login of cf. The Cloudflare tokens Tifa uses stay on your server: the token of the tunnel goes from cf to the server only, and the token that clears the cache goes from your paste to the server only.
 

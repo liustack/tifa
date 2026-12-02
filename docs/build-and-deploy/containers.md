@@ -98,6 +98,13 @@ These steps run in a separate container from the one that serves, and Fly.io, Ra
 
 - **SQLite** needs a persistent volume, mounted on the folder of the file (`/data` in the image above), and exactly one instance. Two instances would each write their own file, and the platforms agree: a Fly.io volume attaches to one Machine, a Railway service has one volume and cannot have replicas with it, and a Render service with a disk cannot be scaled out. A redeploy of a service with a volume stops the old instance first, so each deploy has a short pause. Turn on [`db.backup`](../guides/database.md#back-it-up) so that a lost volume does not lose the data.
 - **Several instances** need a database server such as Postgres, and sessions kept in it (see [Where to store sessions](../pages-and-data/sessions.md#where-to-store-sessions) and [Postgres](../guides/database.md#postgres)). The render memo and a background loop started in `OnStart` live in each instance, so write the loop so that two instances can run it at once.
+- **The render memo on disk** is off unless `SSR_MEMO_DISK` names a folder (see [A folder on disk](../reference/memo.md#a-folder-on-disk)). Point it at a folder inside a volume of its own, kept apart from the data you back up, so the pages survive a new container:
+
+  ```sh
+  docker run -v shop-data:/data -v shop-memo:/memo -e SSR_MEMO_DISK=/memo/pages shop
+  ```
+
+  Name a folder inside the volume, not the volume itself: the program makes the folder with mode `0700` and does not start when others may read it, as they may read the root of most volumes. Without a volume it works too, and starts empty in each new container. The files the system keeps in memory count toward the memory limit of the container.
 - **A volume owned by root.** When the app fails to open the database with "permission denied", the volume is owned by root while the image runs as user 65532. Run the container as root on that platform, or use a setting of the platform that mounts the volume for that user, if it has one. On Railway, set `RAILWAY_RUN_UID=0` on the service ([Volumes](https://docs.railway.com/volumes)).
 
 ## Each platform

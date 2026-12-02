@@ -2,7 +2,7 @@
 summary: '用 `tifa deploy setup` 配好服务器、Cloudflare 和 GitHub：计划、用 --plan 只看计划及其退出码和 JSON、每种 `front` 改了什么、在没有 gh 的机器上运行 setup'
 audience: app
 order: 11
-translatedFrom: 9971b603bff9
+translatedFrom: d6ddd3b8942b
 read_when:
   - '在没有 gh 的机器上运行 tifa deploy setup 或 remove，用 TIFA_DEPLOY_GITHUB_TOKEN 里的细粒度令牌'
   - '`front: none` 的已部署应用从外面访问不到，setup 因为 80 或 443 端口被占而停下，你想知道每种 front 下应用监听哪里、`server.addr` 怎么用，你想知道要开放哪些端口，或者想知道 setup 和 remove 在 ufw 里改了什么'
@@ -25,7 +25,7 @@ setup 把 `tifa.yaml` 和服务器、Cloudflare、GitHub 做比较，并打印�
 ```
 Plan for shop on vps
 
-  add     app: /srv/tifa/shop with an empty shared/.env, port 9527, the systemd socket and service tifa-shop
+  add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, port 9527, the systemd socket and service tifa-shop
   add     cloudflare: the tunnel of the server, tifa-vps-1234
   add     server: install cloudflared when missing and run the tunnel as the service tifa-tunnel, as root
   add     cloudflare: route shop.example.com -> http://127.0.0.1:9527
@@ -77,7 +77,7 @@ setup 只删除 Tifa 自己创建并做了标记的东西（它没法删掉你�
 | 层 | 内容 | 需要 |
 | --- | --- | --- |
 | server | 用户 `tifa`，它拥有并运行服务器上的每个应用，可以用 root 的密钥登录，或者用主机前面那个用户的密钥登录（home 是 `/srv/tifa`），以及 linger，让它的 systemd 在开机时运行 | `ssh root@<TIFA_DEPLOY_HOST>`，只在第一次，或者用主机前面那个用户加 sudo（见[root 登录不了时](deploy.zh-CN.md#when-root-cannot-log-in)） |
-| app | `/srv/tifa/<app>`、它空的 `shared/.env`、数据文件夹 `shared`、它在 `port` 里的端口（`front: none` 时是 80，有 HTTPS 时是 443，`front: external` 时是 `server.addr` 里的端口，否则是回环地址上从 9527 到 9999 的第一个空闲端口），以及用户单元 `tifa-<app>.socket` 和 `.service`，有 HTTPS 时还有 `tifa-<app>-http.socket`。服务会在 `/run/user/<tifa 的 uid>/tifa-<app>/debug.sock` 打开应用的调试 socket，供 `tifa deploy stats` 读取，它所在的文件夹由 systemd 专门为这个服务建。`front: none` 时，每台服务器还要以 root 做一次设置，让 `tifa` 的 systemd 能打开 80 和 443 端口 | 以 `tifa` 身份 ssh，以及一次 root |
+| app | `/srv/tifa/<app>`、写好 [Tifa 推荐的设置](#the-settings-setup-writes-into-env)的 `shared/.env`、数据文件夹 `shared`、存放渲染缓存落盘页面的文件夹 `memo`（权限 `0700`）、它在 `port` 里的端口（`front: none` 时是 80，有 HTTPS 时是 443，`front: external` 时是 `server.addr` 里的端口，否则是回环地址上从 9527 到 9999 的第一个空闲端口），以及用户单元 `tifa-<app>.socket` 和 `.service`，有 HTTPS 时还有 `tifa-<app>-http.socket`。systemd 专门为这个服务建文件夹 `/run/user/<tifa 的 uid>/tifa-<app>`，程序在里面打开调试 socket。`front: none` 时，每台服务器还要以 root 做一次设置，让 `tifa` 的 systemd 能打开 80 和 443 端口 | 以 `tifa` 身份 ssh，以及一次 root |
 | front: cloudflare | Cloudflare Tunnel、服务器上的 cloudflared、`site.url` 主机的路由、被代理的 DNS 记录和缓存规则，以及服务器上清除这些缓存的令牌 | cf |
 | front: nginx | 以 root 用 apt 安装的 nginx，有域名的应用还有 certbot 和它的 nginx 插件，用来标记这个 nginx 是 Tifa 的 `/etc/tifa/nginx`，应用在 `/etc/nginx/conf.d/tifa-<app>.conf` 里的站点，它的证书，以及 ufw 里的 80 和 443 端口（见[在 nginx 后面](deploy-proxy.zh-CN.md#behind-nginx)） | `ssh root@<TIFA_DEPLOY_HOST>`，或者用主机前面那个用户加 sudo |
 | auto | 仓库的一把密钥、secret（CI 在哪里登录、主机密钥），以及工作流 | gh 或 `TIFA_DEPLOY_GITHUB_TOKEN` |
@@ -85,7 +85,23 @@ setup 只删除 Tifa 自己创建并做了标记的东西（它没法删掉你�
 | auto.connect: cloudflare | 同一个 ssh 主机名和 Access 应用，以及给仓库的一个 service token 和它的策略，它的 ID 和密钥放进仓库的 secret | cf、gh |
 | auto.connect: tailscale | runner 用来加入你的 tailnet 的 Tailscale 身份的变量 | 这个身份的 client ID、gh |
 
-`<app>` 是 `go.mod` 里模块路径的最后一段，也就是 `tifa build` 给程序起的名字。在服务器上以 `tifa` 或 root 填好 `.env`：应用每次启动时都会读它。
+`<app>` 是 `go.mod` 里模块路径的最后一段，也就是 `tifa build` 给程序起的名字。用 [`tifa deploy env`](deploy-operate.zh-CN.md#settings-and-secrets-on-the-server) 填好服务器上的 `.env`，或者以 `tifa` 或 root 身份直接改：应用每次启动时都会读它。
+
+### setup 写进 .env 的设置 {#the-settings-setup-writes-into-env}
+
+setup 新建应用时，会往 `shared/.env` 里写两行：
+
+```sh
+SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-<app>/debug.sock
+SSR_MEMO_DISK=/srv/tifa/<app>/memo
+```
+
+第一行打开[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)，`tifa deploy stats` 和 `tifa deploy status` 的检查都读它。第二行把渲染缓存从内存里丢掉的页面存进[磁盘上的文件夹](../reference/memo.zh-CN.md#a-folder-on-disk)，这个文件夹在 `shared/` 外面，所以不算在你要备份的数据里。
+
+- **这两行归你。** 用 `tifa deploy env` 改或删，和别的行一样。setup 只写一次，之后不会再加回来。
+- **tifa.yaml 优先。** `tifa.yaml` 已经设了的（`server.debug_socket`、`ssr.memo_disk`），setup 不写：程序已经有这个值，`.env` 里再写一行反而会盖过它。`tifa.yaml` 把 `ssr.memo_size` 设成 2 MiB 或更小时，磁盘没地方放写缓冲，setup 也不写 `SSR_MEMO_DISK`。`.env` 里已经设了 `SSR_MEMO_SIZE` 时同样不写。
+- **单元里只放部署自己管的东西：** socket，以及应用自己做 HTTPS 时的 `SERVER_TLS_DOMAINS` 和 `SERVER_TLS_CACHE`，或者 `SERVER_TLS_CERT` 和 `SERVER_TLS_KEY`。单元里的变量会盖过 `.env`。
+- **用 Tifa v0.10.3 到 v0.11.1 配好的应用**，服务单元里写着 `SERVER_DEBUG_SOCKET`。下次 setup 会把它挪进 `.env`，按同样的规则加上 `SSR_MEMO_DISK`，重写不带它的单元，然后重启应用。计划里会写明。这只发生一次：之后你删掉的行不会再回来。
 
 **Cloudflare Tunnel**（`front: cloudflare`）。服务器不开任何端口：服务器上的 cloudflared 主动连出到 Cloudflare，一个 tunnel 服务服务器上的每个应用。setup 用你的 cf 登录。Tifa 用到的 Cloudflare 令牌都留在你的服务器上：tunnel 的令牌只从 cf 到服务器，清除缓存的令牌只从你的粘贴到服务器。
 

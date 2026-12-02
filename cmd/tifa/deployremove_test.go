@@ -58,12 +58,13 @@ func TestDeployRemoveServer(t *testing.T) {
 	root, home, calls := removeApp(t)
 	shop := filepath.Join(home, "shop")
 	units := filepath.Join(home, ".config", "systemd", "user")
+	writeFile(t, filepath.Join(shop, "memo", "page"), "x")
 
 	out, _, err := runRemove(t, root, false, "")
 	if err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("no terminal, no --yes: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Plan to remove shop from vps", "remove  server: stop and disable tifa-shop.socket and tifa-shop.service"} {
+	for _, want := range []string{"Plan to remove shop from vps", "remove  server: stop and disable tifa-shop.socket and tifa-shop.service", "shared/.env, the data in shared/, the pages the render memo kept in memo/ and deploys.log"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plan lacks %q:\n%s", want, out)
 		}

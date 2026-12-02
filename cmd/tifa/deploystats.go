@@ -22,26 +22,33 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// statsBody runs as the deploy user and prints the JSON the program of the app answers on its
-// debug socket, or one line "tifa-stats: <why>" when there is nothing to ask: no app, a service
-// unit without the socket (set up by an older Tifa), a service that does not run, or a release
-// that opens no socket (built with an older Tifa). The program runs in the folder of the service,
-// with its .env, and is given the path of the socket.
+// statsBody runs as the deploy user. It runs the stats command of the program of the release, in
+// the folder of the service, so the program reads server.debug_socket from the .env there or from
+// tifa.yaml, as the service does, and prints the JSON it answers. When there is nothing to read it
+// prints one line "tifa-stats: <why>" instead: no app, the setting empty (with the path setup
+// would write), a release older than the stats command, or nothing that answers on the socket,
+// with the service running or not. It reads the words of the errors of the program, which
+// server/debugsocket.go writes and tests. Any other failure of the program is its failure.
 const statsBody = `d="$HOME/$app"
 rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-sock="$rt/tifa-$app/debug.sock"
-u="$HOME/.config/systemd/user/tifa-$app.service"
-if [ ! -f "$u" ]; then echo "tifa-stats: no-app"; exit 0; fi
-if ! grep -q '^Environment=SERVER_DEBUG_SOCKET=' "$u"; then echo "tifa-stats: no-setting"; exit 0; fi
-if [ ! -e "$sock" ]; then
+if [ ! -f "$HOME/.config/systemd/user/tifa-$app.service" ] || [ ! -x "$d/current/$app" ]; then echo "tifa-stats: no-app"; exit 0; fi
+cd "$d/shared" || exit 1
+exec 3>&1
+said=$("$d/current/$app" stats 2>&1 >&3)
+code=$?
+exec 3>&-
+if [ "$code" = 0 ]; then exit 0; fi
+case "$said" in
+*'unknown command "stats"'*) echo "tifa-stats: old-release" ;;
+*'server.debug_socket is empty'*) echo "tifa-stats: off $rt/tifa-$app/debug.sock" ;;
+*'nothing answers on '*)
 	if XDG_RUNTIME_DIR="$rt" systemctl --user is-active --quiet "tifa-$app.service" 2>/dev/null; then
 		echo "tifa-stats: no-socket"
 	else
 		echo "tifa-stats: stopped"
-	fi
-	exit 0
-fi
-cd "$d/shared" && exec "$d/current/$app" stats --server-debug-socket "$sock"
+	fi ;;
+*) printf '%s\n' "$said" >&2; exit "$code" ;;
+esac
 `
 
 func statsScript(app string) string { return script(statsBody, "app", app) }
@@ -92,12 +99,22 @@ type liveRead struct {
 	err     error  // a failure: ssh, or a program that answered wrong
 }
 
-// The reasons of statsBody, and what to do about each.
-var notReadText = map[string]string{
-	"no-app":     "the app has no service on this server: run go tool tifa deploy",
-	"no-setting": "the service has no debug socket yet: go tool tifa deploy setup adds it, and restarts the app",
-	"stopped":    "the service does not run",
-	"no-socket":  "the release that runs opens no debug socket, it was built with an older Tifa: deploy again",
+// notReadText says why statsBody read nothing, and what to do about it, for the app.
+func notReadText(app, why string) string {
+	why, arg, _ := strings.Cut(why, " ")
+	switch why {
+	case "no-app":
+		return "the app has no service on this server: run go tool tifa deploy"
+	case "off":
+		return fmt.Sprintf("server.debug_socket is empty for %s, so its program opens no debug socket. An app set up by an older Tifa gets it from go tool tifa deploy setup, run once. Else turn it on: go tool tifa deploy env set SERVER_DEBUG_SOCKET, with the value %s", app, arg)
+	case "old-release":
+		return "the release that runs was built with a Tifa older than v0.10.3, which has no debug socket: deploy again"
+	case "no-socket":
+		return "the program runs but nothing answers on its debug socket: it started before .env set server.debug_socket, or it was built with a Tifa older than v0.10.3. Deploy again"
+	case "stopped":
+		return "the service does not run"
+	}
+	return strings.TrimSpace(why + " " + arg)
 }
 
 // readLive asks the server of t for the stats of the program of its app.
@@ -110,11 +127,7 @@ func readLive(ctx context.Context, t deployTarget) liveRead {
 		return liveRead{err: err}
 	}
 	if why, ok := strings.CutPrefix(strings.TrimSpace(out.String()), "tifa-stats: "); ok {
-		text := notReadText[why]
-		if text == "" {
-			text = why
-		}
-		return liveRead{notRead: text}
+		return liveRead{notRead: notReadText(t.app, why)}
 	}
 	s, err := parseLiveStats(out.Bytes())
 	if err != nil {
@@ -512,8 +525,9 @@ the renders and the VMs, the render memo with its routes, the Go runtime and the
 app added with tifa.AddStats. With several servers it adds up the renders, the VMs and the memo.
 --json prints one object, with the stats of each server as the program wrote them.
 
-It reads the debug socket of the program (server.debug_socket), which tifa deploy setup turns on.
-A server whose program cannot be read is an error, after the others printed.`,
+It runs the stats command of the program in the folder of the service, so the program reads
+server.debug_socket from the .env there, where tifa deploy setup turns it on. A server whose
+program cannot be read is an error, after the others printed.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ts, err := loadDeployTargets(*dir, *host, cmd.ErrOrStderr())

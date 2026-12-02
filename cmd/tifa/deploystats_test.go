@@ -105,15 +105,16 @@ func TestChecksSpeakOnlyPastTheirThresholds(t *testing.T) {
 }
 
 // liveApp makes the app of the fake server at home answer stats as a program of this Tifa does:
-// its service unit has the debug socket, the socket file is there and the program of the release
-// prints s, and writes its arguments into .run/stats-args.
+// its .env sets the debug socket as setup writes it, the socket file is there, and the program of
+// the release prints s, and writes the folder it runs in and its arguments into .run/stats-args.
+// Like the real program, it reads the path from the .env of the folder it runs in, and says that
+// the setting is empty or that nothing answers in the words of server/debugsocket.go.
 func liveApp(t *testing.T, home string, s tifa.ServerStats) {
 	t.Helper()
 	writeFile(t, filepath.Join(home, ".config", "systemd", "user", "tifa-shop.service"), unitsOf("shop", 9531, "", false, false).service)
-	writeFile(t, filepath.Join(home, ".run", "tifa-shop", "debug.sock"), "")
-	if err := os.MkdirAll(filepath.Join(home, "shop", "shared"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	sock := filepath.Join(home, ".run", "tifa-shop", "debug.sock")
+	writeFile(t, sock, "")
+	writeFile(t, filepath.Join(home, "shop", "shared", ".env"), "# mine\nSERVER_DEBUG_SOCKET="+sock+"\n")
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +124,15 @@ func liveApp(t *testing.T, home string, s tifa.ServerStats) {
 		t.Fatal(err)
 	}
 	program := filepath.Join(current, "shop")
-	writeFile(t, program, fmt.Sprintf("#!/bin/sh\necho \"$PWD $*\" > %s\ncat <<'EOF'\n%s\nEOF\n", shellQuote(filepath.Join(home, ".run", "stats-args")), data))
+	writeFile(t, program, fmt.Sprintf(`#!/bin/sh
+echo "$PWD $*" > %s
+sock=$(sed -n 's/^SERVER_DEBUG_SOCKET=//p' .env)
+if [ -z "$sock" ]; then echo "server.debug_socket is empty, so the program opens no debug socket: set it" >&2; exit 1; fi
+if [ ! -e "$sock" ]; then echo "nothing answers on $sock: the program does not run, or runs with another server.debug_socket (connect: no such file or directory)" >&2; exit 1; fi
+cat <<'EOF'
+%s
+EOF
+`, shellQuote(filepath.Join(home, ".run", "stats-args")), data))
 	if err := os.Chmod(program, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +150,7 @@ func TestDeployStatusChecks(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	args, _ := os.ReadFile(filepath.Join(home, ".run", "stats-args"))
-	if want := filepath.Join(home, "shop", "shared") + " stats --server-debug-socket " + filepath.Join(home, ".run", "tifa-shop", "debug.sock") + "\n"; string(args) != want {
+	if want := filepath.Join(home, "shop", "shared") + " stats\n"; string(args) != want {
 		t.Errorf("the program ran as %q, want %q", args, want)
 	}
 
@@ -160,27 +169,37 @@ func TestDeployStatusChecks(t *testing.T) {
 	}
 }
 
-// Without a socket to read, status says why in one line and does not fail: a unit from an older
-// setup, a release from an older Tifa, a service that does not run.
+// Without a socket to read, status says why in one line and does not fail: no app, the setting
+// empty, a release from an older Tifa, a service that does not run, a program that opens no socket.
 func TestDeployStatusChecksNotRead(t *testing.T) {
 	root, home := statusApp(t, activeShow)
 	out, _, err := run(t, "deploy", "status", "--dir", root)
 	if err != nil || !strings.HasSuffix(out, "  checks   not read: the app has no service on this server: run go tool tifa deploy\n") {
 		t.Errorf("no unit: %v\n%s", err, out)
 	}
-	unit := filepath.Join(home, ".config", "systemd", "user", "tifa-shop.service")
-	writeFile(t, unit, "[Service]\nExecStart=%h/shop/current/shop\n")
+	liveApp(t, home, healthyStats())
+	env := filepath.Join(home, "shop", "shared", ".env")
+	writeFile(t, env, "# mine\nSERVER_DEBUG_SOCKET=\n")
 	out, _, err = run(t, "deploy", "status", "--dir", root)
-	if err != nil || !strings.Contains(out, "  checks   not read: the service has no debug socket yet: go tool tifa deploy setup adds it") {
-		t.Errorf("old unit: %v\n%s", err, out)
+	if want := "  checks   not read: server.debug_socket is empty for shop, so its program opens no debug socket. An app set up by an older Tifa gets it from go tool tifa deploy setup, run once. Else turn it on: go tool tifa deploy env set SERVER_DEBUG_SOCKET, with the value " + filepath.Join(home, ".run", "tifa-shop", "debug.sock") + "\n"; err != nil || !strings.HasSuffix(out, want) {
+		t.Errorf("empty: %v\n%s\nwant %s", err, out, want)
 	}
-	writeFile(t, unit, unitsOf("shop", 9531, "", false, false).service)
+	current, _ := filepath.EvalSymlinks(filepath.Join(home, "shop", "current"))
+	writeFile(t, filepath.Join(current, "shop"), "#!/bin/sh\necho 'unknown command \"stats\" for \"shop\"' >&2\nexit 1\n")
 	out, _, err = run(t, "deploy", "status", "--json", "--dir", root)
 	var got struct{ Checks checksReport }
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Checks.Read || !strings.Contains(got.Checks.Reason, "older Tifa: deploy again") || got.Checks.Found == nil {
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Checks.Read || !strings.Contains(got.Checks.Reason, "older than v0.10.3") || got.Checks.Found == nil {
 		t.Errorf("old release: %v %+v\n%s", err, got, out)
 	}
-	root, _ = statusApp(t, "ActiveState=failed\nActiveEnterTimestamp=\nMainPID=0\n")
+	liveApp(t, home, healthyStats())
+	if err := os.Remove(filepath.Join(home, ".run", "tifa-shop", "debug.sock")); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = run(t, "deploy", "status", "--dir", root)
+	if err != nil || !strings.HasSuffix(out, "  checks   not read: the program runs but nothing answers on its debug socket: it started before .env set server.debug_socket, or it was built with a Tifa older than v0.10.3. Deploy again\n") {
+		t.Errorf("no socket: %v\n%s", err, out)
+	}
+	writeFile(t, filepath.Join(home, ".run", "show"), "ActiveState=failed\nActiveEnterTimestamp=\nMainPID=0\n")
 	out, _, err = run(t, "deploy", "status", "--dir", root)
 	if err != nil || !strings.HasSuffix(out, "  checks   not read: the service does not run\n") {
 		t.Errorf("stopped: %v\n%s", err, out)
@@ -265,7 +284,7 @@ func TestDeployStatsSeveralServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err = run(t, "deploy", "stats", "--dir", root)
-	if err == nil || !strings.Contains(err.Error(), "vps2: the release that runs opens no debug socket") || !strings.Contains(out, "shop on vps2: not read: ") || !strings.Contains(out, "shop on 1 of 2 servers, summed") {
+	if err == nil || !strings.Contains(err.Error(), "vps2: the program runs but nothing answers on its debug socket") || !strings.Contains(out, "shop on vps2: not read: ") || !strings.Contains(out, "shop on 1 of 2 servers, summed") {
 		t.Errorf("%v\n%s", err, out)
 	}
 }

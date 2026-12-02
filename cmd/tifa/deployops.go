@@ -88,7 +88,7 @@ func deployStatus(ctx context.Context, t deployTarget, asJSON bool, stdout, stde
 // socket would not start it, but there is nothing to read from a program that does not run.
 func statusChecks(ctx context.Context, t deployTarget, s serverState) checksReport {
 	if s.Active != "active" {
-		return checksReport{Reason: notReadText["stopped"], Found: []finding{}}
+		return checksReport{Reason: notReadText(t.app, "stopped"), Found: []finding{}}
 	}
 	return checksReportOf(readLive(ctx, t))
 }
