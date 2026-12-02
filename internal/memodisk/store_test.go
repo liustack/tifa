@@ -482,3 +482,32 @@ func TestFolderModeRefused(t *testing.T) {
 
 // memoDir is a folder for a store that does not exist yet, in one only the user may read.
 func memoDir(t *testing.T) string { return filepath.Join(t.TempDir(), "memo") }
+
+// BenchmarkGet reads a value of 32 KiB from a segment the page cache holds.
+func BenchmarkGet(b *testing.B) {
+	o := testOptions(filepath.Join(b.TempDir(), "memo"))
+	o.Size, o.SegmentSize, o.BufferSize = 1<<30, 64<<20, 1<<20
+	s, err := Open(o)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer s.Close()
+	for !s.Stats().Ready {
+		time.Sleep(time.Millisecond)
+	}
+	keys := make([]string, 256)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("%034d", i)
+		for !s.Put(keys[i], bytesValue(valueOf(keys[i], 32<<10))) {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	s.flushNow()
+	b.SetBytes(32 << 10)
+	b.ResetTimer()
+	for i := range b.N {
+		if !s.Get(keys[i%len(keys)], func([]byte) error { return nil }) {
+			b.Fatal("miss")
+		}
+	}
+}
