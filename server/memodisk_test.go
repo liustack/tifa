@@ -190,3 +190,28 @@ func TestTheMemoFillsTheDiskBeforeItWritesOnlyHitPages(t *testing.T) {
 		t.Fatal("a page never hit went to disk after the folder filled")
 	}
 }
+
+// A page the disk has but cannot read back is rendered, and the request counts as the miss it is.
+func TestADiskReadThatFailsCountsAsAMiss(t *testing.T) {
+	c := diskMemo(t, 30)
+	c.put("hot", cachedPage{html: "0123456789", n: 10})
+	for i := range 4 {
+		c.put(fmt.Sprintf("new-%d", i), cachedPage{html: "xxxxxxxxxx", n: 10})
+	}
+	waitOnDisk(t, c, "hot")
+	// A store that turns off between the lookup and the read reads nothing.
+	c.diskReading = func() { c.disk.Close() }
+	got, err := c.fetch(context.Background(), "hot", "/hot", c.route("/"), func(error) {}, func(context.Context) (cachedPage, keep, error) {
+		return cachedPage{html: "rendered", n: 8}, keepPage, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.how != "vm" || got.page.html != "rendered" {
+		t.Fatalf("came %s as %+v, want a render", got.how, got.page)
+	}
+	render, _ := c.stats()
+	if render.Hits != 0 || render.Misses != 1 {
+		t.Fatalf("hits %d misses %d, want the render counted as a miss", render.Hits, render.Misses)
+	}
+}

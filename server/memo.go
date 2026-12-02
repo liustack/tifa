@@ -404,7 +404,7 @@ func (c *renderMemo) fetch(ctx context.Context, key, url string, route *routeCou
 		c.flights[key] = f
 		if d := c.disk; d != nil && d.Has(key) {
 			// The requests that miss it meanwhile share the read, as they share a render. A read
-			// that finds the entry torn renders, though it counts as a hit.
+			// that fails renders, and the request counts as a miss once it knows.
 			how, counter = "disk", &route.hits
 			rendering := render
 			render = func(ctx context.Context) (cachedPage, keep, error) {
@@ -422,11 +422,23 @@ func (c *renderMemo) fetch(ctx context.Context, key, url string, route *routeCou
 	}
 	f.waiters++
 	c.mu.Unlock()
-	counter.Add(1)
+	reading := how == "disk"
+	if !reading {
+		counter.Add(1)
+	}
 	select {
 	case <-f.done:
+		if reading {
+			if !f.disk {
+				how, counter = "vm", &route.misses
+			}
+			counter.Add(1)
+		}
 		return fetched{page: f.page, how: how}, f.err
 	case <-ctx.Done():
+		if reading {
+			counter.Add(1)
+		}
 		c.mu.Lock()
 		f.waiters--
 		if f.waiters == 0 {
