@@ -3,6 +3,7 @@ package memodisk
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -310,5 +311,43 @@ func TestACleanerLocksOnlyTheLockFileThePathNames(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(p.dir, name)); err != nil {
 			t.Fatalf("the cleaner deleted %s of a folder a process holds: %v", name, err)
 		}
+	}
+}
+
+// A store that turns off while it reads its segments keeps none of their entries.
+func TestAStoreThatTurnsOffAsItScansKeepsNoEntries(t *testing.T) {
+	dir := memoDir(t)
+	s := open(t, testOptions(dir))
+	waitReady(t, s)
+	for i := range 20 {
+		put(t, s, fmt.Sprintf("key-%d", i), 1000)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	scanned, goOn := make(chan struct{}), make(chan struct{})
+	onTake(t, "scan", func() {
+		close(scanned)
+		<-goOn
+	})
+	s = open(t, testOptions(dir))
+	<-scanned
+	s.fail(errors.New("the disk is gone"))
+	close(goOn)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s.mu.Lock()
+		done := s.ready
+		s.mu.Unlock()
+		if done {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the scan did not end")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if st := s.Stats(); st.Entries != 0 || !st.Off {
+		t.Fatalf("stats %+v, want an off store with no entries", st)
 	}
 }

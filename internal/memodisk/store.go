@@ -404,8 +404,8 @@ func (s *Store) removeOthers() {
 	}
 }
 
-// scanAll reads the segments a store found at start, newest first, into the index. An entry
-// already there, written later, stays.
+// scanAll reads the segments a store found at start, newest first, into the index, and stops when
+// the store turns off. An entry already there, written later, stays.
 func (s *Store) scanAll(segs []*segment) {
 	for _, seg := range slices.Backward(segs) {
 		select {
@@ -434,7 +434,14 @@ func (s *Store) scanAll(segs []*segment) {
 			s.fail(err)
 			return
 		}
+		hook("scan")
 		s.mu.Lock()
+		if s.off {
+			// The index of a store that is off stays empty.
+			s.ready = true
+			s.mu.Unlock()
+			return
+		}
 		if !seg.removed {
 			for _, key := range order {
 				if _, ok := s.index[key]; !ok {
