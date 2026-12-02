@@ -147,12 +147,10 @@ func TestCollectionWithoutLanguages(t *testing.T) {
 	if p, err := notes.Get("", "x"); err != nil || p.Title != "X" {
 		t.Errorf("Get = %+v, %v", p, err)
 	}
-	defer func() {
-		if r := recover(); r != `content: Get on collection testnotes, which has no languages, with language "en": pass ""` {
-			t.Errorf("panic = %v", r)
-		}
-	}()
-	notes.Get("en", "x")
+	// A language in a collection without languages finds nothing, as In does.
+	if _, err := notes.Get("en", "x"); !errors.Is(err, tifa.ErrNotFound) {
+		t.Errorf("Get with a language = %v, want tifa.ErrNotFound", err)
+	}
 }
 
 func TestNoDataPanicsWithAHint(t *testing.T) {
@@ -208,7 +206,6 @@ func TestDefinePanicsOnWhatItSees(t *testing.T) {
 		{"UnmarshalJSONFrom", func() { Define[ownFrom](Source{Dir: "x8"}) }, "content.Define: content.ownFrom reads its own JSON"},
 		{"Entry deeper", func() { Define[deepEntry](Source{Dir: "x5"}) }, "content.Define: content.deepEntry embeds content.Entry more than once: a schema embeds it once, as its own field"},
 		{"bad Dir", func() { Define[post](Source{Dir: "a/b"}) }, `Dir "a/b" must be the name of one folder`},
-		{"language twice", func() { Define[post](Source{Dir: "x3", Languages: []string{"en", "en"}}) }, `Languages has "en" twice`},
 		{"Dir twice", func() { Define[post](Source{Dir: "testblog"}) }, "two collections read content/testblog"},
 	} {
 		func() {
@@ -252,5 +249,13 @@ func TestDevShowsFutureEntriesAndDrafts(t *testing.T) {
 	}
 	if got := clock.pending(); len(got) != 0 {
 		t.Errorf("timers %v, want none", got)
+	}
+}
+
+// A language listed twice counts once.
+func TestDefineTakesALanguageListedTwiceOnce(t *testing.T) {
+	c := Define[post](Source{Dir: "x3", Languages: []string{"en", "fr", "en"}})
+	if got := content.Lookup(c).Source.Languages; !slices.Equal(got, []string{"en", "fr"}) {
+		t.Errorf("Languages = %v, want [en fr]", got)
 	}
 }

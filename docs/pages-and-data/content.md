@@ -214,7 +214,7 @@ tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover m
 | --- | --- |
 | `All() []T` | The entries of every language that can be seen now, sorted by ID and, for one ID, in the order of `Languages`. Each call returns a new slice the caller may sort or change. |
 | `In(language string) []T` | The entries of one language, sorted by ID. `nil` for a language the collection does not have. For a collection without languages, `In("")` is `All()`. |
-| `Get(language, id string) (T, error)` | One entry. `tifa.ErrNotFound` when there is none or it cannot be seen yet, so a `Load` can return the error as it is. For a collection without languages, `language` is `""`, and anything else panics. |
+| `Get(language, id string) (T, error)` | One entry. `tifa.ErrNotFound` when there is none or it cannot be seen yet, so a `Load` can return the error as it is. For a collection without languages, `language` is `""`, and another one finds nothing, as with `In`. |
 | `Languages() []string` | The declared languages, the default first. |
 
 Sorting by date or by an `order` field, and finding by slug or tag, are a few lines of Go in the domain (`app/blog/post.go`):
@@ -535,5 +535,4 @@ When the program starts:
 ```text
 tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover must start with https://static.example.com/
 content: collection blog has no data yet: read it from OnStart on, not while packages are initialized
-content: Get on collection docs, which has no languages, with language "en": pass ""
 ```
