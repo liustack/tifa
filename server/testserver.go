@@ -130,7 +130,10 @@ func StartTest(ctx context.Context, app App, srv *http.Server, log TestLog) (sto
 			return nil, fmt.Errorf("OnStart: %w", err)
 		}
 	}
-	root, release := core.SealHTTPHandler(s)
+	root, release, err := core.SealHTTPHandler(s)
+	if err != nil {
+		return nil, err
+	}
 	undo = append(undo, release)
 	s.root = root
 	s.startSitemap()
