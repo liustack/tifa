@@ -37,10 +37,6 @@ var notifyBufSize = 64 << 10
 // changes fsnotify asked for.
 const notifyFilter = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME | windows.FILE_NOTIFY_CHANGE_LAST_WRITE
 
-// lostKey is the key of what add posts to the port when the changes of a tree it closed are lost.
-// The key of a tree is never it: they count up from 1.
-const lostKey = ^uintptr(0)
-
 // beforeWait, when set, runs before the reader waits for the next completed read. Tests hold the
 // reader with it.
 var beforeWait func()
@@ -92,6 +88,7 @@ type tree struct {
 	buf     []byte
 	dirs    int  // the directories added that it covers, its own included
 	reading bool // a read is under way: it owns ov and buf
+	takenIn bool // closed by a tree added that covers it
 }
 
 func (t *tree) open() bool { return t.h != windows.InvalidHandle }
@@ -145,16 +142,13 @@ func (w *treeWatcher) add(name string) error {
 		return &os.PathError{Op: "watch", Path: name, Err: err}
 	}
 	// It may cover trees added before, such as the target of a link and then its parent. The
-	// changes such a tree had not passed on yet go with its handle, so they are reported lost.
-	tookIn := false
+	// changes such a tree had not passed on yet go with its handle: the end of its read reports
+	// them lost, in its place among the reads that ended.
 	for _, o := range w.trees {
 		if o != t && o.open() && covers(t.folded, o.folded) {
 			w.closeTree(o)
-			tookIn = true
+			o.takenIn = true
 		}
-	}
-	if tookIn {
-		_ = windows.PostQueuedCompletionStatus(w.port, 0, lostKey, nil)
 	}
 	for k, d := range w.dirs {
 		if !d.tree.open() && covers(t.folded, k) {
@@ -287,10 +281,6 @@ func (w *treeWatcher) readEvents() {
 			switch {
 			case err == nil && key == 0: // close's wake up
 				stopping = true
-			case err == nil && key == lostKey:
-				if sending && !stopping {
-					sending = w.sendError(fsnotify.ErrEventOverflow)
-				}
 			case stopping: // such as the wait for the cancelled reads timing out
 				w.keepBuffers()
 				return
@@ -299,6 +289,8 @@ func (w *treeWatcher) readEvents() {
 				if sending {
 					w.sendError(os.NewSyscallError("GetQueuedCompletionStatus", err))
 				}
+				// The channels stay open until close, so that pump hands the error on.
+				<-w.done
 				return
 			}
 			continue
@@ -312,6 +304,7 @@ func (w *treeWatcher) readEvents() {
 		switch {
 		case !t.open():
 			delete(w.trees, key)
+			lost = t.takenIn
 		case err == windows.ERROR_ACCESS_DENIED:
 			fail = err
 			w.closeTree(t)

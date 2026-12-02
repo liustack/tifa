@@ -26,15 +26,17 @@ func TestPumpKeepsTheOrder(t *testing.T) {
 	in <- fsnotify.Event{Name: "a"}
 	inErrs <- failed
 	in <- fsnotify.Event{Name: "b"}
-	for i := range 20 { // a pump that offers both at once is caught by chance
-		ev, err := nextOf(t, out, errs)
-		if i == 0 && ev.Name != "a" || i == 1 && err != failed || i == 2 && ev.Name != "b" {
-			t.Fatalf("item %d: %v %v", i, ev, err)
-		}
-		if i == 2 {
-			break
-		}
+	// A pump that offers both at once is caught by chance.
+	if ev, err := nextOf(t, out, errs); ev.Name != "a" {
+		t.Fatalf("first came %v %v", ev, err)
 	}
+	if ev, err := nextOf(t, out, errs); err != failed {
+		t.Fatalf("then came %v %v", ev, err)
+	}
+	if ev, err := nextOf(t, out, errs); ev.Name != "b" {
+		t.Fatalf("last came %v %v", ev, err)
+	}
+	close(in)
 }
 
 // Events lost come before any event after them, and the events before them go: the watcher looks

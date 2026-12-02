@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -199,11 +200,15 @@ func TestTreeWatcherReportsLostEvents(t *testing.T) {
 	addWatch(t, sys, dir)
 	// The reader stops after the next completed read, as if it waited for the watcher.
 	holding.Store(true)
+	release := sync.OnceFunc(func() {
+		holding.Store(false)
+		close(hold)
+	})
+	defer release() // before the watcher closes, should the test fail
 	for i := range 300 {
 		writeFile(t, dir, fmt.Sprintf("file-with-a-long-name-%d.ts", i), "x")
 	}
-	holding.Store(false)
-	close(hold)
+	release()
 	waitLost(t, sys)
 	writeFile(t, dir, "after.ts", "x")
 	waitEvent(t, sys, filepath.Join(dir, "after.ts"), fsnotify.Create)
