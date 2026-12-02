@@ -13,6 +13,8 @@ package main
 //	<app>/releases/<id>/<app>  each uploaded program, <id> the UTC time of the deploy
 //	<app>/current           link to releases/<id>, the program systemd starts
 //	<app>/shared/           the folder the app runs in: its .env and its data
+//	<app>/memo/             the pages the render memo keeps on disk, which setup points
+//	                        SSR_MEMO_DISK at in .env
 //	<app>/deploys.log       one line per deploy or rollback: time, id, commit, action, result
 //	.config/systemd/user/tifa-<app>.socket and .service, and tifa-<app>-http.socket with HTTPS
 //	.config/tifa/cloudflare-purge  the purge token of each zone, see deploypurge.go
@@ -163,7 +165,10 @@ type serverState struct {
 	GitHubKeys []string
 	// AppDir says the folder of the app is there. Others are the other apps of the deploy user.
 	AppDir bool
-	Others []string
+	// MemoDir says the app has the folder memo, where setup points the disk tier of its render
+	// memo (ssr.memo_disk).
+	MemoDir bool
+	Others  []string
 	// CloudflaredByTifa says setup installed cloudflared: it wrote the apt setting that keeps it
 	// current.
 	CloudflaredByTifa bool
@@ -194,9 +199,14 @@ type serverState struct {
 	// UFW is "on" when ufw is installed and on at boot, "off" when it is installed and off, and
 	// empty without it. Only root reads its rules: see deployufw.go.
 	UFW string
-	// EnvServerAddr says the .env of the app on the server sets SERVER_ADDR, which the socket of
-	// systemd overrides.
-	EnvServerAddr bool
+	// EnvNames are the names the .env of the app on the server sets, in order, never a value.
+	EnvNames []string
+	// UnitEnv are the names the service unit of the app sets in Environment=. UnitDebugSocket says
+	// SERVER_DEBUG_SOCKET is one, as an older setup wrote it: setup moves the setting into .env.
+	UnitEnv         []string
+	UnitDebugSocket bool
+	// EnvDebugSocket is the value the .env of the app gives SERVER_DEBUG_SOCKET, as written there.
+	EnvDebugSocket string
 	// Listen are the TCP ports something listens on, with the programs ss names: all of them as
 	// root, only those of the deploy user as the deploy user. UserSockets are the sockets the
 	// systemd of the deploy user holds, with the service each one starts.
@@ -345,8 +355,18 @@ func parseServerState(out string) (serverState, error) {
 			s.LowPort = p
 		case "ports-conf":
 			s.PortsConf = true
-		case "env-server-addr":
-			s.EnvServerAddr = true
+		case "env":
+			s.EnvNames = append(s.EnvNames, strings.TrimSpace(value))
+		case "unit-env":
+			name := strings.TrimSpace(value)
+			s.UnitEnv = append(s.UnitEnv, name)
+			if name == "SERVER_DEBUG_SOCKET" {
+				s.UnitDebugSocket = true
+			}
+		case "env-debug-socket":
+			s.EnvDebugSocket = strings.TrimSpace(value)
+		case "memo-dir":
+			s.MemoDir = true
 		case "ufw":
 			if v := strings.TrimSpace(value); v == "on" || v == "off" {
 				s.UFW = v
@@ -542,9 +562,10 @@ type appUnits struct{ socket, http, service string }
 //
 // The sockets hold the ports while the program restarts, see docs/build-and-deploy/deploy-by-hand.md. With
 // HTTPS the program gets two, each named by the setting it serves, and the settings of the
-// built-in HTTPS in its environment: the certificates stay in certs, next to the releases. The
-// program opens its debug socket, which tifa deploy stats reads, in a folder of the run folder of
-// the user that systemd makes, 0700, for the service and removes when it stops.
+// built-in HTTPS in its environment: the certificates stay in certs, next to the releases. systemd
+// makes a folder of the run folder of the user, 0700, for the service and removes it when it
+// stops: the debug socket that setup puts into .env goes there (see deployenvdefaults.go). The
+// unit sets nothing else: a variable of the unit would beat the .env of the app.
 func unitsOf(app string, port int, domain string, open, cert bool) appUnits {
 	return unitsAt(app, port, domain, open, cert, "")
 }
@@ -609,7 +630,6 @@ After=%[2]s
 WorkingDirectory=%%h/%[1]s/shared
 RuntimeDirectory=tifa-%[1]s
 RuntimeDirectoryMode=0700
-Environment=SERVER_DEBUG_SOCKET=%%t/tifa-%[1]s/debug.sock
 ExecStart=%%h/%[1]s/current/%[1]s
 %[3]sRestart=on-failure
 RestartSec=2s
@@ -757,8 +777,8 @@ func serverScript(admin string) string {
 }
 
 // appBody runs as the deploy user, on a server that serverBody prepared. It makes the folder of
-// the app, its settings file, its port and its systemd units, and opens the sockets. Each step
-// leaves what is already there, so it can run again.
+// the app, its settings file with the names of $env_add (see envAddBody), its port and its systemd
+// units, and opens the sockets. Each step leaves what is already there, so it can run again.
 //
 // With $move the sockets listen elsewhere than before: the app and its old sockets stop first,
 // since a socket opens its new address only when it starts again. With $restart the units changed.
@@ -770,7 +790,8 @@ unit="tifa-$app"
 install -d -m 755 "$d" "$d/releases"
 install -d -m 750 "$d/shared"
 if [ ! -e "$d/shared/.env" ]; then (umask 077; : > "$d/shared/.env"); fi
-printf '%s\n' "$port" > "$d/port"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+` + envAddBody + `printf '%s\n' "$port" > "$d/port"
 # The one address the socket listens on, for the health check: none means every address, which
 # the loopback reaches too.
 if [ -n "$ip" ]; then printf '%s\n' "$ip" > "$d/ip"; else rm -f "$d/ip"; fi
@@ -782,7 +803,6 @@ else
 fi
 units="$HOME/.config/systemd/user"
 install -d -m 755 "$HOME/.config" "$HOME/.config/systemd" "$units"
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 if [ -n "$move" ]; then
 	# All at once: a service stopped alone while its sockets stay gets a warning.
 	old=""
@@ -815,11 +835,12 @@ exit 3
 
 // appScript is appBody for app on port, with domain for HTTPS, and with open on every address of
 // the server, or on ip only. move says its sockets listen elsewhere than before, restart that its units changed. It
-// checks the restarted app for up to wait seconds.
-func appScript(app string, port int, domain, ip string, open, cert, move, restart bool, wait int) string {
+// checks the restarted app for up to wait seconds. envAdd are the names of recommendedEnv to add
+// to its .env, see envToAdd.
+func appScript(app string, port int, domain, ip string, open, cert, move, restart bool, wait int, envAdd []string) string {
 	u := unitsAt(app, port, domain, open, cert, ip)
 	flag := map[bool]string{true: "1"}
-	return script(appBody, "app", app, "port", strconv.Itoa(port), "domain", domain, "ip", ip,
+	return script(appBody, "app", app, "port", strconv.Itoa(port), "domain", domain, "ip", ip, "env_add", strings.Join(envAdd, " "),
 		"move", flag[move], "restart", flag[restart], "health", healthPath, "wait", strconv.Itoa(wait),
 		"socket_unit", u.socket, "http_unit", u.http, "service_unit", u.service)
 }
@@ -836,8 +857,14 @@ echo "home $HOME"
 if [ -e "$rt/bus" ]; then echo "bus yes"; fi
 echo "linger $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)"
 if [ -d "$d" ]; then echo "appdir yes"; fi
+if [ -d "$d/memo" ]; then echo "memo-dir yes"; fi
 if [ -f "$d/port" ]; then echo "port $(cat "$d/port")"; fi
-if [ -f "$d/shared/.env" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?SERVER_ADDR=' "$d/shared/.env"; then echo "env-server-addr yes"; fi
+# The names the .env of the app sets, never a value.
+if [ -f "$d/shared/.env" ]; then
+	{ cat "$d/shared/.env"; echo; } | sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)[[:space:]]*=.*/env \2/p'
+	# The value of the debug socket, a path and no secret, which a migration of the unit replaces.
+	{ cat "$d/shared/.env"; echo; } | sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}SERVER_DEBUG_SOCKET[[:space:]]*=[[:space:]]*\(.*\)/env-debug-socket \2/p' | tail -n 1
+fi
 for f in "$HOME"/*/port; do
 	if [ -f "$f" ] && [ "$f" != "$d/port" ]; then
 		echo "taken $(cat "$f")"
@@ -883,6 +910,11 @@ for n in socket service; do
 	if [ -f "$u/tifa-$app.$n" ]; then echo "unit-$n $(sha256sum < "$u/tifa-$app.$n" | cut -d' ' -f1)"; fi
 done
 if [ -f "$u/tifa-$app-http.socket" ]; then echo "unit-http $(sha256sum < "$u/tifa-$app-http.socket" | cut -d' ' -f1)"; fi
+# The names the service unit sets in Environment=, which win over .env: those of HTTPS, and the
+# debug socket of an older setup, which setup moves into .env.
+if [ -f "$u/tifa-$app.service" ]; then
+	sed -n 's/^Environment=//p' "$u/tifa-$app.service" | tr ' ' '\n' | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/unit-env \1/p'
+fi
 if c=$(readlink "$d/current" 2>/dev/null); then echo "current ${c#releases/}"; fi
 for r in "$d"/releases/*/; do
 	if [ -d "$r" ]; then echo "release $(basename "$r")"; fi

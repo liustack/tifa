@@ -176,7 +176,11 @@ func buildRemovePlan(ctx context.Context, t deployTarget, stdout, stderr io.Writ
 		if st.HTTPSum != "" {
 			units = fmt.Sprintf("tifa-%[1]s.socket, tifa-%[1]s-http.socket and tifa-%[1]s.service", app)
 		}
-		text := fmt.Sprintf("server: stop and disable %[3]s, delete their unit files and %[2]s/%[1]s with its releases, shared/.env, the data in shared/ and deploys.log", app, st.Home, units)
+		memo := ""
+		if st.MemoDir {
+			memo = ", the pages the render memo kept in memo/"
+		}
+		text := fmt.Sprintf("server: stop and disable %[3]s, delete their unit files and %[2]s/%[1]s with its releases, shared/.env, the data in shared/%[4]s and deploys.log", app, st.Home, units, memo)
 		if st.HTTPS != "" {
 			text += ", and its certificates in certs/"
 		}
@@ -503,7 +507,7 @@ func newDeployRemoveCmd(dir *string, host *[]string) *cobra.Command {
 		Use:   "remove",
 		Short: "Take the app off the server, and take back what tifa made for it",
 		Long: `remove stops the app and deletes its units and its folder on the server, with its releases,
-its .env and its data. With deploy.front cloudflare it deletes the route, the DNS record and the
+its .env, its data and the pages its render memo kept on disk. With deploy.front cloudflare it deletes the route, the DNS record and the
 rules of its domain and the Access of the repository, and the tunnel, cloudflared and the cache
 tokens on the server once no other app of the server uses them. With deploy.front nginx it deletes
 its nginx site and certificate, and nginx and certbot once no other app has a site. With deploy.auto it deletes the key of the repository on the

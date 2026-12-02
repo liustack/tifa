@@ -229,7 +229,7 @@ SERVER_DEBUG_SOCKET=/run/shop/debug.sock ./shop stats
 ```
 
 - It is off by default: a program run by hand or in a container opens nothing it was not asked to.
-- [`tifa deploy setup`](deploy-setup.md) turns it on for the service of the app, at `/run/user/<uid of tifa>/tifa-<app>/debug.sock`, and [`tifa deploy status` and `tifa deploy stats`](deploy-operate.md#what-the-program-says-about-itself) read it over ssh: the checks of `status` say what to change, and `stats` shows every number.
+- [`tifa deploy setup`](deploy-setup.md#the-settings-setup-writes-into-env) turns it on in the `.env` of the app, with `SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-<app>/debug.sock`. [`tifa deploy status` and `tifa deploy stats`](deploy-operate.md#what-the-program-says-about-itself) run `stats` over ssh in the folder of the service, so it reads the same `.env`: the checks of `status` say what to change, and `stats` shows every number. To turn it off there, `go tool tifa deploy env unset SERVER_DEBUG_SOCKET`.
 - It only reads, and answers nothing else. It has no route under the address of the site and no port, so visitors never reach it. Who can read it is who can log in as the user of the program.
 - At start, a socket file that a program left when it died is removed. When another program answers on the path, or the path is a file that is not a socket, the program does not start and says why. The file goes when the program stops.
 - It works on Windows 10 and later too.

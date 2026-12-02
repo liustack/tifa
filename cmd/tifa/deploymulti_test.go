@@ -533,7 +533,7 @@ func TestSetupSeveralServersLoadBalancer(t *testing.T) {
 		"Plan for shop on vps (1 of 2)",
 		"Plan for shop on vps2 (2 of 2)",
 		"app: write the systemd units of shop again",
-		"app: /srv/tifa/shop with an empty shared/.env, port 9527 on every address of the server, for the load balancer or proxy in front",
+		"app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, port 9527 on every address of the server, for the load balancer or proxy in front",
 		"load balancer or proxy: send plain HTTP to these targets",
 		"vps:9527", "203.0.113.8:9527",
 		"Let only it reach port 9527",

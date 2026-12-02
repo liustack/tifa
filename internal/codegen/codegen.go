@@ -72,6 +72,12 @@ func ProjectSettings(root string) (tifaconfig.Config, error) {
 	return cfg, err
 }
 
+// ProjectWithKeys is ProjectSettings with the settings tifa.yaml sets that the program reads, by
+// key, as written in the file.
+func ProjectWithKeys(root string) (tifaconfig.Config, map[string]string, error) {
+	return project(root)
+}
+
 // project reads tifa.yaml in the application root, see tifaconfig.Project. Without one it gives
 // the defaults.
 func project(root string) (tifaconfig.Config, map[string]string, error) {

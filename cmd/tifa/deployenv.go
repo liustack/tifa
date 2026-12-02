@@ -260,6 +260,24 @@ func changeEnv(ctx context.Context, t deployTarget, s serverState, old, next, su
 
 var errRestartFailed = errors.New("the app failed its health check")
 
+// unitSets refuses name when the units of the app on the server s set it: a variable of the unit
+// wins over .env, so the line would change nothing. It says what to change instead. Every unit
+// of an app listens on server.addr, the socket of port 80 of an app that serves HTTPS itself on
+// server.http_addr, and the service unit sets the names the probe read from it.
+func (s serverState) unitSets(app, name string) error {
+	switch {
+	case name == "SERVER_ADDR" && s.SocketSum != "":
+		return fmt.Errorf("the systemd socket of %[1]s sets where it listens, and wins over .env: where %[1]s listens comes from deploy.front in tifa.yaml, and server.addr with front external. Change it there, then run go tool tifa deploy setup", app)
+	case name == "SERVER_HTTP_ADDR" && s.HTTPSum != "", strings.HasPrefix(name, "SERVER_TLS_") && slices.Contains(s.UnitEnv, name):
+		return fmt.Errorf("the service unit of %s sets %s for the HTTPS it serves itself, and wins over .env: HTTPS comes from site.url in tifa.yaml, and your own certificate from %s and %s on your machine. Change those, then run go tool tifa deploy setup", app, name, ownCertEnv, ownKeyEnv)
+	case name == "SERVER_DEBUG_SOCKET" && s.UnitDebugSocket:
+		return fmt.Errorf("the service unit of %s sets SERVER_DEBUG_SOCKET, as an older tifa deploy setup wrote it, and wins over .env: run go tool tifa deploy setup once, which moves it into .env, then set it", app)
+	case slices.Contains(s.UnitEnv, name):
+		return fmt.Errorf("the service unit of %s sets %s, and wins over .env: run go tool tifa deploy setup, which writes the unit as tifa.yaml says", app, name)
+	}
+	return nil
+}
+
 func newDeployEnvCmd(dir *string, host *[]string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "env",
@@ -316,7 +334,12 @@ old file comes back.`,
 		Long: `set reads the value from a hidden prompt on a terminal, else from a pipe or a file on the
 standard input, empty or not. With neither, such as /dev/null, which is what an agent gives, it
 opens a page on 127.0.0.1 in the browser and prints its URL: the value is typed there and never
-passes through the agent. An app on several servers gets the value on each, one at a time.`,
+passes through the agent. An app on several servers gets the value on each, one at a time.
+
+An empty input sets an empty value, which turns off a setting that tifa.yaml turns on. set refuses,
+before it asks for the value, the names the units of the app on each server set, which would win
+over .env: SERVER_ADDR, and with HTTPS served by the app itself SERVER_HTTP_ADDR and the
+SERVER_TLS_ names its service unit sets.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkName(args[0]); err != nil {
@@ -325,6 +348,16 @@ passes through the agent. An app on several servers gets the value on each, one 
 			ts, err := load(cmd)
 			if err != nil {
 				return err
+			}
+			// Each server first, before a value is asked for: a name its units set is refused.
+			for _, t := range ts {
+				s, _, err := state(cmd.Context(), t, cmd.ErrOrStderr())
+				if err == nil {
+					err = s.unitSets(t.app, args[0])
+				}
+				if err != nil {
+					return pickErr(t.several(), fmt.Errorf("%s: %w", t.host, err), err)
+				}
 			}
 			page := ts[0]
 			page.host = hostNames(ts)

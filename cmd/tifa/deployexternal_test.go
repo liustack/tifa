@@ -30,7 +30,7 @@ func TestSetupDeployPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(out, "add     app: /srv/tifa/shop with an empty shared/.env, port 8080 on every address of the server, for the load balancer or proxy in front") {
+	if !strings.Contains(out, "add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, port 8080 on every address of the server, for the load balancer or proxy in front") {
 		t.Errorf("output:\n%s", out)
 	}
 	if strings.Contains(out, "ip_unprivileged_port_start") || strings.Contains(srv.calls(), "ports root") {

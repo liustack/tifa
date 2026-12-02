@@ -277,7 +277,7 @@ func TestSetupSaysServerAddrIsNotUsed(t *testing.T) {
 // A SERVER_ADDR in the .env of the server does not move the app: the socket systemd passes wins.
 func TestSetupSaysEnvServerAddrIsNotUsed(t *testing.T) {
 	root := setupApp(t, "deploy:\n  front: none\n", nil)
-	newSetupServer(t, "", factsOf("shop", 80, "env-server-addr yes\n"))
+	newSetupServer(t, "", factsOf("shop", 80, "env SERVER_ADDR\n"))
 	out, _ := runSetup(t, root, false, "")
 	if !strings.Contains(out, "SERVER_ADDR is set in /srv/tifa/shop/shared/.env on vps") || !strings.Contains(out, "The systemd socket of the app wins and the value is not used") {
 		t.Errorf("output:\n%s", out)
@@ -289,14 +289,25 @@ func TestSetupSaysEnvServerAddrIsNotUsed(t *testing.T) {
 	}
 }
 
-// The probe reads whether the .env of the app sets SERVER_ADDR.
-func TestProbeReadsEnvServerAddr(t *testing.T) {
-	s, err := parseServerState("env-server-addr yes\n")
-	if err != nil || !s.EnvServerAddr {
+// The probe reads the names the .env of the app sets, and no value.
+func TestProbeReadsEnvNames(t *testing.T) {
+	s, err := parseServerState("env SERVER_ADDR\nenv A\n")
+	if err != nil || !s.envSets("SERVER_ADDR") || s.envSets("B") {
 		t.Errorf("%+v, %v", s, err)
 	}
-	if !strings.Contains(probeBody, "SERVER_ADDR") {
-		t.Error("the probe does not ask")
+	root, home, _ := envApp(t, "200")
+	writeFile(t, filepath.Join(home, "shop", "shared", ".env"), "# A=no\nA=1\n  export B_2 = x # y\nC\n9D=1\nE=s3cr3t\n")
+	tg, err := loadDeployTarget(root, nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := tg.ssh(context.Background(), deployUser, probeScript("shop"), nil, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	s, err = parseServerState(out.String())
+	if err != nil || strings.Join(s.EnvNames, " ") != "A B_2 E" || strings.Contains(out.String(), "s3cr3t") {
+		t.Errorf("%v %v\n%s", s.EnvNames, err, out.String())
 	}
 }
 
@@ -348,11 +359,11 @@ func TestHealthCheckAsksTheListenAddress(t *testing.T) {
 
 // Setup writes the address next to the port, and takes the file away when server.addr names none.
 func TestAppScriptWritesTheListenAddress(t *testing.T) {
-	with := appScript("shop", 9531, "", "10.0.0.5", true, false, false, false, 30)
+	with := appScript("shop", 9531, "", "10.0.0.5", true, false, false, false, 30, nil)
 	if !strings.Contains(with, "ip='10.0.0.5'") {
 		t.Errorf("no ip:\n%s", with)
 	}
-	if without := appScript("shop", 9531, "", "", true, false, false, false, 30); !strings.Contains(without, "ip=''") {
+	if without := appScript("shop", 9531, "", "", true, false, false, false, 30, nil); !strings.Contains(without, "ip=''") {
 		t.Errorf("no empty ip:\n%s", without)
 	}
 	if !strings.Contains(appBody, `"$d/ip"`) {

@@ -639,11 +639,13 @@ func (r *setupRun) appSteps(ctx context.Context, p *setupPlan) error {
 	had := r.st.SocketSum != ""
 	move := had && (r.st.SocketSum != sha(u.socket) || r.st.HTTPSum != httpSum)
 	restart := had && (move || r.st.ServiceSum != sha(u.service))
+	envAdd := t.envToAdd(r.st)
 	apply := func(ctx context.Context) (string, error) {
 		if !r.haveServer {
 			if err := r.refresh(ctx); err != nil {
 				return "", err
 			}
+			envAdd = t.envToAdd(r.st)
 		}
 		if !r.st.Prepared() {
 			return "", fmt.Errorf("the systemd of %s does not run on %s", deployUser, t.host)
@@ -654,7 +656,7 @@ func (r *setupRun) appSteps(ctx context.Context, p *setupPlan) error {
 		}
 		r.port = port
 		var out strings.Builder
-		if err := t.ssh(ctx, deployUser, appScript(app, port, t.ownFor(port), t.listenIP, t.open, r.cert != nil, move, restart, t.healthWait()), nil, &out, r.stderr); err != nil {
+		if err := t.ssh(ctx, deployUser, appScript(app, port, t.ownFor(port), t.listenIP, t.open, r.cert != nil, move, restart, t.healthWait(), envAdd), nil, &out, r.stderr); err != nil {
 			return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(out.String()))
 		}
 		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -664,9 +666,14 @@ func (r *setupRun) appSteps(ctx context.Context, p *setupPlan) error {
 	if port == httpsPort && !t.open {
 		r.ownCertSteps(ctx, p)
 	}
+	env := "an empty shared/.env"
+	if len(envAdd) > 0 {
+		env = envValuesText(app, envAdd) + " in shared/.env"
+	}
+	moved := envMoveText(app, r.st, envAdd)
 	switch {
 	case r.st.Port == 0:
-		p.add(opAdd, fmt.Sprintf("app: %s/%s with an empty shared/.env, %s, the systemd %s and service tifa-%s", deployHome, app, serves, pick(u.http != "", "sockets", "socket"), app), apply)
+		p.add(opAdd, fmt.Sprintf("app: %s/%s with %s, %s, the systemd %s and service tifa-%s", deployHome, app, env, serves, pick(u.http != "", "sockets", "socket"), app), apply)
 	case port != r.st.Port:
 		was := fmt.Sprintf("port %d", r.st.Port)
 		switch {
@@ -675,13 +682,13 @@ func (r *setupRun) appSteps(ctx context.Context, p *setupPlan) error {
 		case r.st.SocketSum != sha(unitsOf(app, r.st.Port, "", true, false).socket) && !servesVisitors(r.st.Port):
 			was = fmt.Sprintf("127.0.0.1:%d, which only the server reaches,", r.st.Port)
 		}
-		p.add(opChange, fmt.Sprintf("app: move %s from %s to %s. New systemd %s, and the app restarts on %s", app, was, serves, pick(u.http != "", "sockets", "socket"), pick(u.http != "", "them", "it")), apply)
+		p.add(opChange, fmt.Sprintf("app: move %s from %s to %s. New systemd %s, and the app restarts on %s%s", app, was, serves, pick(u.http != "", "sockets", "socket"), pick(u.http != "", "them", "it"), moved), apply)
 	case restart && port == httpsPort && r.cert != nil && r.st.TLSCertSum == "":
-		p.add(opChange, fmt.Sprintf("app: serve HTTPS for %s with your certificate in %s/%s/%s, in place of one from Let's Encrypt. New service unit, and the app restarts", domain, deployHome, app, tlsDir), apply)
+		p.add(opChange, fmt.Sprintf("app: serve HTTPS for %s with your certificate in %s/%s/%s, in place of one from Let's Encrypt. New service unit, and the app restarts%s", domain, deployHome, app, tlsDir, moved), apply)
 	case restart && port == httpsPort && r.cert == nil && r.st.TLSCertSum != "":
-		p.add(opChange, fmt.Sprintf("app: serve HTTPS for %s with a certificate from Let's Encrypt kept in %s/%s/certs, in place of yours. New service unit, and the app restarts", domain, deployHome, app), apply)
+		p.add(opChange, fmt.Sprintf("app: serve HTTPS for %s with a certificate from Let's Encrypt kept in %s/%s/certs, in place of yours. New service unit, and the app restarts%s", domain, deployHome, app, moved), apply)
 	case restart || !had:
-		p.add(opChange, fmt.Sprintf("app: write the systemd units of %s again", app), apply)
+		p.add(opChange, fmt.Sprintf("app: write the systemd units of %s again%s", app, moved), apply)
 	default:
 		p.ok(fmt.Sprintf("app: %s/%s, %s, systemd units", deployHome, app, t.portsText(port)))
 	}
@@ -712,7 +719,7 @@ func (r *setupRun) printVisitors(ctx context.Context, w io.Writer) {
 	if r.haveServer && r.st.SSHPassword {
 		fmt.Fprintln(w, "The server accepts ssh passwords. go tool tifa deploy harden turns that off.")
 	}
-	if r.haveServer && r.st.EnvServerAddr {
+	if r.haveServer && r.st.envSets("SERVER_ADDR") {
 		fmt.Fprintf(w, "SERVER_ADDR is set in %s/%s/shared/.env on %s. The systemd socket of the app wins and the value is not used: where the app listens comes from deploy.front and server.addr in tifa.yaml. Remove it from that file.\n", deployHome, r.t.app, r.t.host)
 	}
 	switch {

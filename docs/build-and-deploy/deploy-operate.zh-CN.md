@@ -2,7 +2,7 @@
 summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置密钥、`logs`、`status` 和它的检查、`stats`、`run`、`remove`，以及应用在服务器上把文件放在哪里'
 audience: app
 order: 15
-translatedFrom: a3efa04f6159
+translatedFrom: 622a24035f7c
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
@@ -29,6 +29,18 @@ go tool tifa deploy env list                               # names only
 这些命令通过 ssh 以 `tifa` 身份编辑 `/srv/tifa/<app>/shared/.env`，也就是应用从它运行所在文件夹里读的那个文件（见 [.env](config.zh-CN.md#env)）。值在终端里从隐藏的提示读取，否则从标准输入的管道或文件读取（空的输入会把值设为空），从不从参数读取，所以它不会出现在你的 shell 历史和进程列表里。什么也不会打印值。文件保持 600 权限，你的其他行和注释保持原样。改动之后，应用通过它的 socket 重启，并且必须通过部署的健康检查。如果没通过，旧文件会恢复，应用再重启一次，命令会说明这一点，并以 1 退出。这个文件只作为配置被应用读取：它不会放进进程或 systemd 的环境里，所以服务器上的每个应用保留它自己的。
 
 没有终端、管道或文件时，比如编码 agent 通常给的 `/dev/null`，`env set` 会在一个页面上询问（见下）。
+
+要关掉 [setup 写进 `.env`](deploy-setup.zh-CN.md#the-settings-setup-writes-into-env) 的某项设置，删掉那一行就行：`go tool tifa deploy env unset SSR_MEMO_DISK` 关掉渲染缓存的磁盘层，`env unset SERVER_DEBUG_SOCKET` 关掉调试 socket。`tifa.yaml` 也设了同一个键时，要么在那里也删掉，要么在 `.env` 里把它设成空值，`.env` 优先：`printf '' | go tool tifa deploy env set SSR_MEMO_DISK`。
+
+`env set` 会拒绝那台服务器上应用的单元已经设了的名字，因为单元里的变量会盖过 `.env`，写这一行什么也改变不了。它在问值之前先读单元，不做任何改动，并说出该改什么：
+
+- `SERVER_ADDR`：应用监听在哪里，由 `tifa.yaml` 里的 `deploy.front` 决定，`front: external` 时还有 `server.addr`。
+- 应用自己做 HTTPS 时（`front: none` 且 `site.url` 里有域名），`SERVER_HTTP_ADDR`，证书来自 Let's Encrypt 时还有 `SERVER_TLS_DOMAINS` 和 `SERVER_TLS_CACHE`，用你自己的证书时还有 `SERVER_TLS_CERT` 和 `SERVER_TLS_KEY`：HTTPS 来自 `site.url`，你自己的证书来自你机器上的 `TIFA_DEPLOY_TLS_CERT` 和 `TIFA_DEPLOY_TLS_KEY`（见[你自己的证书](deploy-setup.zh-CN.md#the-app-serves-visitors-itself)）。
+- `SERVER_DEBUG_SOCKET`，旧版 setup 写的服务单元还设着它时：先运行 `go tool tifa deploy setup`，它会把这项设置挪进 `.env`。
+
+改完之后运行 `go tool tifa deploy setup`。这些名字仍然可以 `env unset`，用来清掉以前留下的行。
+
+`tifa.yaml` 和服务器上的 `.env` 设了同一项设置时（比如 `ssr.memo_disk` 和 `SSR_MEMO_DISK`），每次 `tifa deploy` 都会给出警告：服务器上以 `.env` 里的那一行为准。想用 `tifa.yaml` 的值，就用 `env unset` 删掉那一行。部署只读 `.env` 里的名字，从不读值。
 
 ## 没有终端时的 secret {#secrets-without-a-terminal}
 
@@ -132,7 +144,7 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 
 ## 程序对自己的说法 {#what-the-program-says-about-itself}
 
-线上站点出问题时，`status` 和 `stats` 会说出是 Tifa 的哪一部分造成的，以及该改哪个设置。它们通过 ssh 以 `tifa` 身份，用应用程序自己的 `stats` 命令去问每台服务器上的程序，这个命令读的是程序的[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)。访客永远碰不到这些数。
+线上站点出问题时，`status` 和 `stats` 会说出是 Tifa 的哪一部分造成的，以及该改哪个设置。它们通过 ssh 以 `tifa` 身份，在 `shared/` 里运行应用程序自己的 `stats` 命令去问每台服务器上的程序，和服务运行时一样。程序从 `.env` 的 `SERVER_DEBUG_SOCKET`（setup 写在那里）或者从 `tifa.yaml` 读到[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine) 的路径。访客永远碰不到这些数。
 
 ### status 的检查 {#the-checks-of-status}
 
@@ -165,9 +177,11 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 
 读不到程序时，检查用一行说明原因，`status` 的退出方式不变：
 
-- `the service has no debug socket yet`：应用是由调试 socket 出现之前的 Tifa 设置的。`go tool tifa deploy setup` 会重新写它的服务单元并重启它。
-- `the release that runs opens no debug socket, it was built with an older Tifa`：重新部署一次。
-- `the service does not run`。
+- `server.debug_socket is empty`：`.env` 和 `tifa.yaml` 都没设它。用旧版 Tifa 配好的应用，运行一次 `go tool tifa deploy setup`，它会把这项设置挪进 `.env`。否则用 `go tool tifa deploy env set SERVER_DEBUG_SOCKET` 设上：这一行会写出该给的路径。
+- `the release that runs was built with a Tifa older than v0.10.3`：重新部署一次。运行 `stats` 之前，Tifa 先用 `version` 问程序它的 Tifa 版本（应用的命令不能叫这个名字），版本更旧就什么都不再运行：那时应用可以有一个自己的命令叫 `stats`。
+- `the program runs but nothing answers on its debug socket`：程序是在 `.env` 写上路径之前启动的，或者它是用旧版 Tifa 构建的。重新部署一次。
+- `the service does not run`，不管它的 `.env` 里写了什么。
+- `the app has no release yet`：运行 `go tool tifa deploy`。
 
 `status --json` 把它们放在 `checks` 里：`read` 表示有没有读到程序，`reason` 是没读到时的原因，`found` 在一切正常时为空，每一项有 `kind`、`route`（针对某个路由的检查才有）、`says` 和 `do`。`status --all` 不读程序。
 
