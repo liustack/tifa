@@ -6,15 +6,10 @@ import (
 	"time"
 )
 
-// The sections tifa.AddStats added in the OnStart of the server that runs, by name, with the place
-// of the call. They sit beside wiring, under its lock, but SaveWiring does not keep them: each
-// start begins with none (StartStats).
-var sections map[string]section
-
-type section struct {
-	read func(context.Context) (any, error)
-	at   string // file:line of the call to tifa.AddStats
-}
+// The functions of the sections tifa.AddStats added in the OnStart of the server that runs, by
+// name. They sit beside wiring, under its lock, but SaveWiring does not keep them: each start
+// begins with none (StartStats).
+var sections map[string]func(context.Context) (any, error)
 
 // tifaSections are the names of the sections of tifa.Stats that Tifa fills itself.
 var tifaSections = map[string]bool{"ssr": true, "memo": true, "runtime": true, "process": true}
@@ -22,32 +17,30 @@ var tifaSections = map[string]bool{"ssr": true, "memo": true, "runtime": true, "
 // sectionTimeout is how long ReadSections waits for the functions of the sections.
 var sectionTimeout = time.Second
 
-// AddStats adds the section name, read by calling read, to what ReadSections returns. at is where
-// the app called tifa.AddStats. It panics for a name added twice since the last StartStats, a name
-// of Tifa's, a name that is not lowercase letters, digits, '-', '_' and '.' starting with a
-// letter, a nil function, and while a server listens.
-func AddStats(name string, read func(context.Context) (any, error), at string) {
+// AddStats adds the section name, read by calling read, to what ReadSections returns. A name added
+// again replaces the section, and a nil read removes it. It panics for a name of Tifa's, a name
+// that is not lowercase letters, digits, '-', '_' and '.' starting with a letter, and while a
+// server listens.
+func AddStats(name string, read func(context.Context) (any, error)) {
 	if tifaSections[name] {
 		panic(fmt.Sprintf("tifa: AddStats: %q is a section of Tifa's own (ssr, memo, runtime, process), pick another name", name))
 	}
 	if !sectionName(name) {
 		panic(fmt.Sprintf("tifa: AddStats: the name %q is not a section name: use lowercase letters, digits, '-', '_' and '.', starting with a letter", name))
 	}
-	if read == nil {
-		panic(fmt.Sprintf("tifa: AddStats: the function of %q is nil", name))
-	}
 	wiring.mu.Lock()
 	defer wiring.mu.Unlock()
 	if wiring.active > 0 {
 		panic("tifa: AddStats must be called in OnStart, before the server listens")
 	}
-	if s, ok := sections[name]; ok {
-		panic(fmt.Sprintf("tifa: AddStats: the section %q is added twice, at %s and at %s", name, s.at, at))
+	if read == nil {
+		delete(sections, name)
+		return
 	}
 	if sections == nil {
-		sections = map[string]section{}
+		sections = map[string]func(context.Context) (any, error){}
 	}
-	sections[name] = section{read: read, at: at}
+	sections[name] = read
 }
 
 func sectionName(name string) bool {
@@ -87,7 +80,7 @@ type SectionResult struct {
 // at the deadline: a function still running then is left to finish and gets an error.
 func ReadSections() map[string]SectionResult {
 	wiring.mu.Lock()
-	added := make(map[string]section, len(sections))
+	added := make(map[string]func(context.Context) (any, error), len(sections))
 	for name, s := range sections {
 		added[name] = s
 	}
@@ -102,8 +95,8 @@ func ReadSections() map[string]SectionResult {
 		SectionResult
 	}
 	answers := make(chan answer, len(added)) // buffered, so a late function does not block
-	for name, s := range added {
-		go func() { answers <- answer{name, callSection(ctx, s.read)} }()
+	for name, read := range added {
+		go func() { answers <- answer{name, callSection(ctx, read)} }()
 	}
 	out := make(map[string]SectionResult, len(added))
 wait:

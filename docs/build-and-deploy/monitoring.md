@@ -136,9 +136,10 @@ func OnStart(ctx context.Context) error {
 - **Tifa calls the function only when the stats are read,** never for a request, with a context that ends after about a second. An error, a panic or a missed deadline shows in that section as `tifa.StatsError{Error: "..."}`, and the other sections still come back. Return quickly: no query that can wait on a lock.
 - **One section per library,** named after it, with the numbers of the whole process. Sections of your own code take names of your own, such as `cache-users` and `cache-orders`. A name is lowercase letters, digits, `-`, `_` and `.`, and starts with a letter.
 - **Return a plain struct.** The section is written with `encoding/json`, so its fields keep their Go names: give them no json tags. Say the unit in the type and the name: a `time.Duration` named `...Time` or `...Duration` (written in nanoseconds), a byte count named `...Bytes`, a moment as a `time.Time`. Counters only grow from the start of the process, and every other number is its value now.
-- **What `OnStart` adds lasts until the server stops.** Tifa removes the sections before `OnStart` runs and when the server stops, so a test that starts the app twice adds the same names again.
+- **What `OnStart` adds lasts until the server stops.** Tifa removes the sections before `OnStart` runs and when the server stops.
+- **A name added again replaces its section,** so a test can call `OnStart` as often as it likes. A nil function removes the section.
 
-`AddStats` panics, when the program starts, for a name added twice (it says where both calls are), one of Tifa's sections (`ssr`, `memo`, `runtime`, `process`), a name with other characters, a nil function, and a call once the server listens.
+`AddStats` panics, when the program starts, for one of Tifa's sections (`ssr`, `memo`, `runtime`, `process`), a name with other characters, and a call once the server listens.
 
 In Go, the section is `tifa.Stats().App["sqlite"]`, the value your function returned. In JSON, `tifa.Stats()` has one key for each section: `ssr`, `memo` (with `MemoBytes` and `MemoSize`), `runtime`, `process`, then your sections by name:
 

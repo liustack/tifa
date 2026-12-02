@@ -2,7 +2,7 @@
 summary: '用 `tifa.Stats()` 观察运行中的应用：VM 池、渲染记忆 memo、Go 运行时和进程的每个数是什么意思，哪个不对劲时该做什么，每个路由的计数，用 `tifa.AddStats` 加上某个库或应用自己的统计，给 Prometheus 的指标路由，多久读一次合适'
 audience: app
 order: 25
-translatedFrom: 516cd68c030d
+translatedFrom: 417b9260806c
 read_when:
   - '用 Prometheus 或其他监控系统观察上线应用的 VM 池和渲染记忆 memo'
   - '根据这些数判断机器是否需要更多 CPU、更大的 `ssr.memo_size` 或更多 `ssr.vm_memory`'
@@ -137,9 +137,10 @@ func OnStart(ctx context.Context) error {
 - **Tifa 只在读统计时调用这个函数，** 从不为某个请求调用，给它的 context 大约一秒后结束。出错、panic 或没在时限内返回，只会显示在这一组里，写成 `tifa.StatsError{Error: "..."}`，其他组照常返回。要快速返回：不要做可能等锁的查询。
 - **一个库一组，** 用库的名字，里面是整个进程的数。你自己代码的统计用你自己起的名字，比如 `cache-users` 和 `cache-orders`。名字只能有小写字母、数字、`-`、`_` 和 `.`，并以字母开头。
 - **返回普通的 struct。** 这一组用 `encoding/json` 写出，字段保留 Go 的名字：不要加 json tag。单位写在类型和名字里：`time.Duration` 的字段叫 `...Time` 或 `...Duration`（写成纳秒），字节数叫 `...Bytes`，时刻用 `time.Time`。计数从进程启动起只增不减，其他数都是现在的值。
-- **`OnStart` 加的只管到服务器停止。** Tifa 在 `OnStart` 运行之前和服务器停止时清掉所有组，所以一个启动两次应用的测试可以再加一次同样的名字。
+- **`OnStart` 加的只管到服务器停止。** Tifa 在 `OnStart` 运行之前和服务器停止时清掉所有组。
+- **同一个名字再加一次，就替换掉原来那组，** 所以测试想调几次 `OnStart` 都行。函数传 nil 就删掉这一组。
 
-下面这些情况 `AddStats` 会在程序启动时 panic：同一个名字加了两次（会说出两次调用的位置），用了 Tifa 自己的名字（`ssr`、`memo`、`runtime`、`process`），名字里有别的字符，函数是 nil，以及服务器开始监听之后才调用。
+下面这些情况 `AddStats` 会在程序启动时 panic：用了 Tifa 自己的名字（`ssr`、`memo`、`runtime`、`process`），名字里有别的字符，以及服务器开始监听之后才调用。
 
 在 Go 里，这一组就是 `tifa.Stats().App["sqlite"]`，即你的函数返回的值。写成 JSON 时，`tifa.Stats()` 每组一个键：`ssr`、`memo`（带 `MemoBytes` 和 `MemoSize`）、`runtime`、`process`，然后按名字排你加的组：
 

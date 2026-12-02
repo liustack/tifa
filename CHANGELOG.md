@@ -9,6 +9,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 - `tifa.Redirect` with a status that is not 3xx returns an ordinary error that says so, answered with 500, instead of panicking.
 - `Get` of a content collection without languages, called with a language, returns `tifa.ErrNotFound`, as `In` returns nothing, instead of panicking. `content.Define` takes a language listed twice in `Languages` once (`tifa build` still reports it).
 - A `tifa.SetHTTPHandler` wrapper that panics or returns nil makes the start return an error instead of panicking.
+- `tifa.AddStats` with a name added before replaces that section, and with a nil function removes it, instead of panicking. A test that calls `OnStart` twice without a server no longer panics.
+- `tifa new` pins `github.com/liustack/sqlite` v0.3.1, and its `OnStart` adds the stats of the driver with `tifa.AddStats("sqlite", ...)`, so `<program> stats` and `tifa deploy stats` show the commits, lock waits, `database is locked` errors, WAL and memory of each database file. A second process that writes the same file, such as a `migrate` run while the app serves, now waits for the lock in steps of 1 ms. Upgrading: `go get github.com/liustack/sqlite@v0.3.1`, and to see its stats, add `tifa.AddStats("sqlite", func(context.Context) (any, error) { return sqlite.Stats(), nil })` to `OnStart` in `app/hooks.go`.
 
 ## [0.11.0] - 2026-12-02
 
