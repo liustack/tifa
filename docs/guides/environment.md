@@ -61,7 +61,7 @@ Vite still fills `import.meta.env` with these values:
 
 - `MODE`, `DEV` and `PROD`: `production`, `false` and `true` in `tifa build`, in the browser bundle and in the server render. `development`, `true` and `false` in `tifa dev`, in the browser modules and in the server render alike.
 - `SSR`: `true` in the server render and `false` in the browser.
-- `BASE_URL`: `/` in `tifa build`, and `/__tifa/vite/` in `tifa dev`, where Vite's dev server serves the browser modules, in the server render too.
+- `BASE_URL`: `/`, in `tifa build` and in `tifa dev` alike, in the browser and in the server render. Vite's own modules keep their prefix under `tifa dev`, so a library that builds URLs of the app from `BASE_URL` gets the right ones.
 
 The server render of `tifa dev` still runs the production build of React and of other libraries: `process.env.NODE_ENV` is `production` there.
 

@@ -2,7 +2,7 @@
 summary: '环境里的值怎样到达页面：Load、`import.meta.env.VITE_*`、`process.env`'
 audience: app
 order: 10
-translatedFrom: 94c12524fdaa
+translatedFrom: 9261f464b5ea
 read_when:
   - '你来自 Next.js 或 Vite，在页面里习惯性地用 `import.meta.env.VITE_*`、`NEXT_PUBLIC_*` 或 `process.env`'
   - '构建警告说 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -62,7 +62,7 @@ Vite 仍然会用下面这些值填充 `import.meta.env`：
 
 - `MODE`、`DEV` 和 `PROD`：在 `tifa build` 里，无论是浏览器包还是服务端渲染，分别是 `production`、`false` 和 `true`。在 `tifa dev` 里，无论是浏览器模块还是服务端渲染，分别是 `development`、`true` 和 `false`。
 - `SSR`：在服务端渲染里是 `true`，在浏览器里是 `false`。
-- `BASE_URL`：在 `tifa build` 里是 `/`，在 `tifa dev` 里是 `/__tifa/vite/`（浏览器模块由 Vite 的开发服务器提供，服务端渲染里也是这个值）。
+- `BASE_URL`：在 `tifa build` 和 `tifa dev` 里都是 `/`，浏览器和服务端渲染里一样。`tifa dev` 下 Vite 自己的模块仍带前缀，所以拿 `BASE_URL` 拼应用地址的库拼出来的地址是对的。
 
 `tifa dev` 的服务端渲染仍然运行 React 和其他库的生产版本：那里的 `process.env.NODE_ENV` 是 `production`。
 
