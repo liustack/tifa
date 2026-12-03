@@ -452,7 +452,9 @@ func (s *Store) scanAll(segs []*segment) {
 		s.mu.Unlock()
 		found := map[string]loc{}
 		var order []string
-		err := scan(io.NewSectionReader(seg.r, 0, seg.written), s.o.SegmentSize, func(e scanned) {
+		// No entry is longer than the file, which a crash may have left shorter than the length a
+		// header names: nothing is allocated past the bytes there are.
+		err := scan(io.NewSectionReader(seg.r, 0, seg.written), min(s.o.SegmentSize, seg.written), func(e scanned) {
 			if _, ok := found[e.key]; !ok {
 				order = append(order, e.key)
 			}

@@ -2,7 +2,11 @@ package memodisk
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -56,6 +60,33 @@ func TestScanStopsAtAHoleAndAtZeros(t *testing.T) {
 		if got := scanKeys(t, torn, 1<<20); len(got) != 1 {
 			t.Fatalf("a torn entry filled with %#x: found %q", fill, got)
 		}
+	}
+}
+
+// A header that checks out but names more bytes than the file has asks for no memory.
+func TestScanTakesNoMemoryForALengthPastTheFile(t *testing.T) {
+	e := appendEntry(nil, "key", bytesValue(make([]byte, 100)))
+	binary.LittleEndian.PutUint32(e[8:], 60<<20)
+	binary.LittleEndian.PutUint32(e[12:], entryCRC(e))
+	o := testOptions(memoDir(t))
+	o.SegmentSize, o.Size = 64<<20, 256<<20
+	folder := filepath.Join(o.Dir, folderName(o.Build))
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, segmentName(1)), e, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	s := open(t, o)
+	waitReady(t, s)
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
+		t.Fatalf("start allocated %d MiB for a file of %d bytes", got>>20, len(e))
+	}
+	if st := s.Stats(); st.Entries != 0 || st.Off {
+		t.Fatalf("stats %+v", st)
 	}
 }
 
