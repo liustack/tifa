@@ -1,8 +1,9 @@
 ---
 summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、队列里的一条消息、同一个事务'
+description: '通过 SMTP 发送欢迎邮件、收据和重置链接，访客不用等待，邮件服务器宕机时邮件也不会丢。'
 audience: app
 order: 5
-translatedFrom: 7748ff66cd3c
+translatedFrom: d3576dfbd759
 read_when:
   - '从 Tifa 应用发欢迎邮件、收据、密码重置或其他任何邮件'
   - '添加 SMTP 设置，或者不让 SMTP 密码出现在代码里'

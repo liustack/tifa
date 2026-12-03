@@ -1,8 +1,9 @@
 ---
 summary: '由程序自己提供 HTTPS：自动申请的证书、你自己的证书、80 端口和 HSTS、1024 以下的端口、HTTP/2'
+description: '前面没有代理或 CDN 时，让程序自己提供 HTTPS，用自动申请的免费证书或你自己的证书。'
 audience: app
 order: 19
-translatedFrom: 03c210e385ee
+translatedFrom: 5342afbb0aa4
 read_when:
   - '由程序自己提供 HTTPS，用 Let''s Encrypt 或你自己的证书，或者在决定要不要这样做'
   - '程序无法监听 80 或 443 端口，或者拿不到证书'

@@ -1,5 +1,6 @@
 ---
 summary: 'Sign users in and out with Tifa sessions: argon2id, SetSession, guarding pages, signing out'
+description: 'Add e-mail and password sign-in, keep private pages from signed-out visitors, and send people back to the page they asked for once signed in.'
 audience: app
 order: 3
 read_when:

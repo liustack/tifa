@@ -1,8 +1,9 @@
 ---
 summary: '在 Tifa 应用前面放负载均衡器、CDN、你自己的 Cloudflare、反向代理或 Tifa 的可选 nginx：`deploy.front: external` 加 `server.addr`、`nginx`、CDN 的设置，以及代理后面的跨站 403'
+description: '让应用跑在服务商的负载均衡器、CDN、你自己的 Cloudflare 或 nginx 后面，设置正确，也不会冒出意外的跨站 403。'
 audience: app
 order: 14
-translatedFrom: e1b90139b2db
+translatedFrom: af827e89f5a6
 read_when:
   - '不用 Cloudflare，用可选的 `deploy.front: nginx` 把几个 Tifa 应用放在同一台服务器上，或者 setup 因为服务器上有一个不是 Tifa 装的 nginx 而停下'
   - '用 `deploy.front: external` 和 `server.addr` 在 Tifa 应用前面放服务商的负载均衡器或你自己的代理，并把目标和健康检查填进去'

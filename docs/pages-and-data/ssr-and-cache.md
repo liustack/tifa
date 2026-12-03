@@ -1,5 +1,6 @@
 ---
 summary: 'How a page is rendered and kept: SSR, Memo, Cache, Cache-Control, CDN, private pages'
+description: 'Decide for each page whether it renders on the server and whether a CDN may keep it, without showing one visitor''s private data to another.'
 audience: app
 order: 13
 read_when:

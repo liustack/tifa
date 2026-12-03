@@ -1,5 +1,6 @@
 ---
 summary: 'Do work outside a request in a Tifa app: the sqlite queue, publish, retries, dead messages, schedules'
+description: 'Move slow work out of the request, keep it through restarts with retries, run tasks on a schedule, and stop cleanly on deploy, with no queue service.'
 audience: app
 order: 6
 read_when:

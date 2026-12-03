@@ -1,8 +1,9 @@
 ---
 summary: '用 app/hooks.go 里的 OnCommand 给应用的程序加命令，比如填入示例数据、把用户设为管理员，并在本机、在测试里用 tifatest.Command、在服务器上用 tifa deploy run 运行它们'
+description: '把填示例数据、设管理员这类一次性的活写成程序自己的命令，在本机、测试里或服务器上运行。'
 audience: app
 order: 19
-translatedFrom: cc108ff9223a
+translatedFrom: a9dc92f253b2
 read_when:
   - '给应用的程序加一个命令，比如往数据库里填示例数据，或者把一个用户设为管理员'
   - '在服务器上手动或由 agent 改一次数据'

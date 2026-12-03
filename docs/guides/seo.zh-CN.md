@@ -1,8 +1,9 @@
 ---
 summary: '搜索引擎和语言模型怎样找到 Tifa 站点：site.url、sitemap.xml、robots.txt、llms.txt、og 标签'
+description: '让搜索引擎通过 sitemap 找到每个公开页面，让 ChatGPT、Claude 以 Markdown 读到你的文章，分享出去的链接带上卡片。'
 audience: app
 order: 8
-translatedFrom: 09ded1111938
+translatedFrom: 9533e6715663
 read_when:
   - '设置页面的标题、描述或分享卡片（`og:title`、`og:image`、`twitter:card`），或者站点链接在聊天或信息流里不显示图片'
   - '让搜索引擎收录 Tifa 站点，或者添加 sitemap 或 robots.txt'

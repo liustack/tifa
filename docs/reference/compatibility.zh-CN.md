@@ -1,8 +1,9 @@
 ---
 summary: 'Tifa v0.1 对应用保持稳定的东西，以及哪些可能变：包、文件约定、命令'
+description: '升级前先看清 Tifa 哪些部分只在 minor 版本里改变并附升级说明，哪些名字在任何版本里都可能变。'
 audience: app
 order: 4
-translatedFrom: ea325daa46e8
+translatedFrom: 27e94f3f84ff
 read_when:
   - '判断升级 Tifa 会不会弄坏你的应用'
   - '在 Tifa 程序前面放 CDN、代理或监控'

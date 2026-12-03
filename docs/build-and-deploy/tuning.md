@@ -1,5 +1,6 @@
 ---
 summary: 'Tune the render queue, long requests and the VM stack: what a rejected render is, timeouts for uploads and streams, stack depth'
+description: 'Keep uploads and streams from being cut off after 10 seconds, decide what visitors see when renders pile up, and render pages that nest very deep.'
 audience: app
 order: 18
 read_when:

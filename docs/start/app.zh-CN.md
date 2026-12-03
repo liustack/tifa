@@ -1,8 +1,9 @@
 ---
 summary: '怎样开始写一个 Tifa 应用：route.go、page.tsx、layout.tsx、URL、`public/`、Next.js 或 Remix 代码'
+description: '知道页面、Layout 和 API 路由该放进哪个文件夹，图片和字体放哪里，以及 Next.js 或 Remix 的老写法在 Tifa 里怎么写。'
 audience: app
 order: 2
-translatedFrom: d53b7426b80d
+translatedFrom: 056950f3958e
 read_when:
   - '新建 Tifa 应用，或给应用加页面、布局或 API 路由'
   - '往应用里放图片、字体或图标，或者在导入和 `public/` 里的文件之间做选择'

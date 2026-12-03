@@ -1,8 +1,9 @@
 ---
 summary: '升级 Tifa，并让 agent 读的文件保持最新：`tifa upgrade`、`tifa agents`、AGENTS.md 里由 Tifa 管理的那一块、`tifa docs`'
+description: '用一条命令把应用升到新版 Tifa，在 git diff 里看清改了什么，并让编程 agent 读的说明和文档跟上版本。'
 audience: app
 order: 9
-translatedFrom: 08e6da3b3956
+translatedFrom: 46ebdeb1d6d9
 read_when:
   - '修改 `tifa upgrade`，或者把应用升级到更新的 Tifa'
   - '修改 `tifa docs` 或 `tifa new` 写出的 `AGENTS.md`，或者其中由 Tifa 管理的那一块'

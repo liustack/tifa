@@ -1,8 +1,9 @@
 ---
 summary: '应用的设置从哪里来：tifa.yaml、参数、环境变量、.env、PORT、应用的选项、值的格式、配置错误'
+description: '知道 tifa.yaml、命令行参数、环境变量和 .env 谁优先，加上应用自己的选项，并修好因配置错误起不来的程序。'
 audience: app
 order: 17
-translatedFrom: d4c2b22b6359
+translatedFrom: 49fcc62c78f2
 read_when:
   - '用 tifa.String 之类的函数定义应用的选项，或者在 OnStart 里读取它'
   - '浏览器需要一个只有程序运行时才知道的值（比如公钥或 API 基础地址），而 `import.meta.env.VITE_*` 在构建时就固定了'

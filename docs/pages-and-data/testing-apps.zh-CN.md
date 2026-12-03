@@ -1,8 +1,9 @@
 ---
 summary: '怎样用 go test 测试应用：tifatest.NewCtx、tifatest.Start、tifatest.Command、Load、OnRequest、时钟'
+description: '用普通的 go test 测试 Load、处理函数，或者整个登录加跳转的流程，不用手动启动服务器。'
 audience: app
 order: 14
-translatedFrom: 05c0a0a27807
+translatedFrom: e3d439e6d66c
 read_when:
   - '为 Load、布局函数、方法处理函数或 OnRequest 写 Go 测试'
   - '在 go test 里用 tifatest.Start 或 tifatest.StartPages 测试一次完整的请求，比如登录后跟随重定向'

@@ -1,8 +1,9 @@
 ---
 summary: '在 Kubernetes 上运行 Tifa 应用：带探针和停止时间的 Deployment、Service 和 Ingress、用 Job 或在启动时做迁移、SQLite 或 Postgres 的存储'
+description: '在 Kubernetes 上运行应用，配好适合 Tifa 的探针、停止时间、迁移和存储，也先判断你是否真的需要集群。'
 audience: app
 order: 21
-translatedFrom: 0a966b8b216a
+translatedFrom: 861b42d6d6ad
 read_when:
   - '把 Tifa 应用打进容器镜像，或者在 Kubernetes、k3s、托管集群上运行它'
   - '在 `tifa deploy` 和 Kubernetes 之间做选择'

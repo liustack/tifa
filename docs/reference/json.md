@@ -1,5 +1,6 @@
 ---
 summary: 'Go types Load and handlers may take and return, and their TypeScript types'
+description: 'Pick Go types that Load and handlers may take and return, see the TypeScript type each one becomes, and fix a build that rejects one.'
 audience: app
 order: 6
 read_when:

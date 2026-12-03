@@ -1,8 +1,9 @@
 ---
 summary: '怎样在 app/hooks.go 和 app/setup.ts 里设置整个应用：OnStart、OnShutdown、OnRequest、OnError、OnCommand、中间件'
+description: '在程序启动时打开数据库、停止时干净地关闭，并给整个应用一个统一的地方做请求检查、错误上报和中间件。'
 audience: app
 order: 11
-translatedFrom: 343f7a5f8993
+translatedFrom: 319167b4e7b4
 read_when:
   - '在程序启动时打开数据库、开始工作或设置日志，或者让程序干净地停下'
   - '编写 `OnRequest` 或 `OnError`，或者用 `tifa.SetHTTPHandler` 给应用包一层 `net/http` 中间件'

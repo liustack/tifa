@@ -1,5 +1,6 @@
 ---
 summary: 'Reset a forgotten password in a Tifa app: a mailed single-use link, a limit on mails, ending every old session with a number the session carries'
+description: 'Let people who forgot their password set a new one from a mailed link, sign them out everywhere else, and keep the form from flooding inboxes.'
 audience: app
 order: 14
 read_when:

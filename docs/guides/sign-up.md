@@ -1,5 +1,6 @@
 ---
 summary: 'Add sign-up and e-mail confirmation to a Tifa app: single-use tokens kept as hashes, an answer that does not tell which addresses have an account, a link that opens a page and a button that spends it'
+description: 'Let people register and confirm their e-mail address without telling strangers who has an account, with links mail scanners cannot use up.'
 audience: app
 order: 13
 read_when:

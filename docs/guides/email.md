@@ -1,5 +1,6 @@
 ---
 summary: 'Send email from a Tifa app over SMTP: SMTP, mail.go, a queue message, same transaction'
+description: 'Send welcome mails, receipts and reset links over SMTP without making visitors wait, and without losing a mail when the mail server is down.'
 audience: app
 order: 5
 read_when:

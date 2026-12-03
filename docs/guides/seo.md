@@ -1,5 +1,6 @@
 ---
 summary: 'How search engines and language models find a Tifa site: site.url, sitemap.xml, robots.txt, llms.txt, og tags'
+description: 'Let search engines find every public page through a sitemap, let ChatGPT and Claude read your posts as Markdown, and make shared links show a card.'
 audience: app
 order: 8
 read_when:

@@ -1,8 +1,9 @@
 ---
 summary: '检查应用，读出 Tifa 对它的了解：`tifa check`、`gen`、`routes`、`version`、`info`'
+description: '用一条命令确认改动是否可以收尾，列出应用的所有路由，并拿到写 bug 报告要贴的版本信息。'
 audience: app
 order: 7
-translatedFrom: cc30ef0bcb4f
+translatedFrom: 975e0350ef7b
 read_when:
   - '修改 `tifa check`，或者想知道它运行哪些步骤、需要什么'
   - '想知道应用用哪个版本的 Tifa、Go、Node 或 pnpm 构建，或者要写 bug 报告'

@@ -1,8 +1,9 @@
 ---
 summary: '怎样边生成边发送答复：server-sent events、流式答复、Memo、Cache'
+description: '向打开的页面推送实时更新，或把语言模型的回复逐字显示出来，并弄清应用重启时还开着的流会怎样。'
 audience: app
 order: 9
-translatedFrom: e906725906de
+translatedFrom: cbc7e18af175
 read_when:
   - '向打开的页面推送实时更新，比如时钟、计数器或新订单'
   - '把语言模型的回复一个词一个词地显示出来'

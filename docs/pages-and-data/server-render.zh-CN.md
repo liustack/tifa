@@ -1,8 +1,9 @@
 ---
 summary: '服务端渲染有什么、缺什么：beastjs 的 API、Node 模块、Intl、Temporal、水合'
+description: '知道页面在 Go 里渲染时有哪些浏览器和 Node 的 API，并修好渲染失败或日期水合对不上的页面。'
 audience: app
 order: 12
-translatedFrom: 9c87883659da
+translatedFrom: d121027dccde
 read_when:
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
   - '某个组件在浏览器画出来之前什么都不显示（比如图表或地图），想知道要不要在服务端渲染它'

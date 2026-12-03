@@ -1,5 +1,6 @@
 ---
 summary: 'The render memo and how it differs from Cache: `ssr.memo_size`, its folder on disk, ETag, query parameters, signed-in pages, data that changes on every request'
+description: 'See how Tifa skips rendering a page whose data has not changed, what makes it render again, and when to turn the memo off.'
 audience: app
 order: 2
 read_when:

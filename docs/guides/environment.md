@@ -1,5 +1,6 @@
 ---
 summary: 'How an environment value reaches a page: Load, `import.meta.env.VITE_*`, `process.env`'
+description: 'Get a value that differs per environment, such as an API URL or a public key, into a page on purpose, while secrets stay on the server.'
 audience: app
 order: 10
 read_when:

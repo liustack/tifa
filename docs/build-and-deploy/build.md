@@ -1,5 +1,6 @@
 ---
 summary: 'Build the program with `tifa build`: the steps, languages, debug info, building for another system, notices to ship, go.mod'
+description: 'Turn your app into one executable for your own system or a server''s, with debug info when you need it and the notices to ship with it.'
 audience: app
 order: 8
 read_when:

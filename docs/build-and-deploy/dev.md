@@ -1,5 +1,6 @@
 ---
 summary: 'Run `tifa dev`: what it starts, how Vite fits in, the port, the files it writes, big apps and Windows'
+description: 'Run your app locally with tifa dev, know what it starts and which files it writes, and keep it working on Windows and in large apps.'
 audience: app
 order: 2
 read_when:

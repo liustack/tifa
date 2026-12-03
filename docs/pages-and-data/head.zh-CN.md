@@ -1,8 +1,9 @@
 ---
 summary: '页面的标题、meta 标签、documentHead 和 htmlAttributes'
+description: '让每个页面（包括 404 和错误页）在服务端 HTML 里有自己的标题和 meta 标签，搜索引擎和分享卡片才读得到。'
 audience: app
 order: 6
-translatedFrom: 8addf854f57f
+translatedFrom: 53797fe6b727
 read_when:
   - '设置页面的标题、meta 标签或 `<html>` 属性，或者 404 页面和错误页面的 head'
 ---

@@ -1,5 +1,6 @@
 ---
 summary: 'Keep writing as Markdown under content/: content.go, front matter, slugs, drafts, remark'
+description: 'Run a blog, docs or release notes from Markdown files whose front matter the build checks against a Go struct, and read them in Load like any data.'
 audience: app
 order: 9
 read_when:

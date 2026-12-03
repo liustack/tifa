@@ -1,8 +1,9 @@
 ---
 summary: '在 Fly.io、Railway、Render、Kubernetes 等平台上把 Tifa 应用当容器运行：镜像、端口、健康检查、发布前迁移、SQLite 还是 Postgres，以及哪些平台跑不了'
+description: '把应用做成容器部署到 Fly.io、Railway、Render 等平台，端口、健康检查、迁移和数据存放都配对。'
 audience: app
 order: 24
-translatedFrom: 7d7d284c03c5
+translatedFrom: f495c567ba78
 read_when:
   - '把 Tifa 应用打进容器镜像，或者用 Fly.io、Railway、Render 等容器平台自己的工具部署它'
   - '平台说没有东西在监听它的端口，或者部署后上线的端口不对'

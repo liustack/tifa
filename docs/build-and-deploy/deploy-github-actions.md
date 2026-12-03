@@ -1,5 +1,6 @@
 ---
 summary: 'Deploy from GitHub Actions after CI: `deploy.auto`, the branch and workflow, and how the runner reaches the server with `auto.connect`: `direct`, `cloudflare` or `tailscale`'
+description: 'Have every push to your branch deploy once CI passes, with the runner reaching your server directly, through Cloudflare or through Tailscale.'
 audience: app
 order: 12
 read_when:

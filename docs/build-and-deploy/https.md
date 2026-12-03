@@ -1,5 +1,6 @@
 ---
 summary: 'Serve HTTPS from the program itself: automatic certificates, your own certificate, port 80 and HSTS, ports below 1024, HTTP/2'
+description: 'Serve HTTPS straight from the program, with free automatic certificates or your own, when no proxy or CDN sits in front of it.'
 audience: app
 order: 19
 read_when:

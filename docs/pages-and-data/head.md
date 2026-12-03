@@ -1,5 +1,6 @@
 ---
 summary: 'Title, meta tags, documentHead and htmlAttributes of a page'
+description: 'Give every page, 404 and error pages included, its own title and meta tags in the server HTML, where search engines and share cards read them.'
 audience: app
 order: 6
 read_when:

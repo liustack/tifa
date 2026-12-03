@@ -1,8 +1,9 @@
 ---
 summary: '用 `tifa.Stats()` 观察运行中的应用：VM 池、渲染记忆 memo、Go 运行时和进程的每个数是什么意思，哪个不对劲时该做什么，每个路由的计数，用 `tifa.AddStats` 加上某个库或应用自己的统计，给 Prometheus 的指标路由，多久读一次合适'
+description: '从运行数字判断机器是否需要更多 CPU、内存或更大的渲染记忆，并把它们连同你自己的统计交给 Prometheus。'
 audience: app
 order: 25
-translatedFrom: 4b33d8cc4da9
+translatedFrom: b33149e62d4e
 read_when:
   - '用 Prometheus 或其他监控系统观察上线应用的 VM 池和渲染记忆 memo'
   - '根据这些数判断机器是否需要更多 CPU、更大的 `ssr.memo_size` 或更多 `ssr.vm_memory`'

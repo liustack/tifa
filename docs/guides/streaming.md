@@ -1,5 +1,6 @@
 ---
 summary: 'Send an answer while it is being made: server-sent events, streamed replies, Memo, Cache'
+description: 'Push live updates to open pages or show a language model''s reply word by word, and know what happens to open streams when the app restarts.'
 audience: app
 order: 9
 read_when:

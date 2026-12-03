@@ -1,5 +1,6 @@
 ---
 summary: 'POST and other method handlers: typed input, files, body limit, calling from a page'
+description: 'Take a POST or another write with typed input, files and a body limit, call it from a page, and have the page show what the write changed.'
 audience: app
 order: 4
 read_when:

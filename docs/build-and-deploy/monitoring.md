@@ -1,5 +1,6 @@
 ---
 summary: 'Watch a running app with `tifa.Stats()`: what each count of the VM pool, the render memo, the Go runtime and the process means, what to do when one looks wrong, the counts of each route, adding the stats of a library or of your app with `tifa.AddStats`, a metrics route for Prometheus, how often to read it'
+description: 'Tell from the numbers whether your machine needs more CPU, more memory or a larger render memo, and feed them to Prometheus with stats of your own.'
 audience: app
 order: 25
 read_when:

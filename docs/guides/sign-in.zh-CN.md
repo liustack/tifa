@@ -1,8 +1,9 @@
 ---
 summary: '怎样用 Tifa 会话让用户登录和登出：argon2id、SetSession、保护页面、登出'
+description: '加上邮箱加密码登录，不让未登录的访客看到私密页面，登录后把人带回他原本要去的页面。'
 audience: app
 order: 3
-translatedFrom: 4ec43b27dc64
+translatedFrom: bb44993e6c62
 read_when:
   - '给应用加登录和登出，或者把一些页面放在登录之后'
   - '选择怎样保存和检查密码'

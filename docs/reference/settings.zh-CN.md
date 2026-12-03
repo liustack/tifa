@@ -1,8 +1,9 @@
 ---
 summary: 'Tifa 应用的每一项设置：名称、默认值、参数、环境变量和作用'
+description: '在一张表里查到 Tifa 应用的任何设置，包括默认值、参数、环境变量，以及改了它会怎样。'
 audience: app
 order: 7
-translatedFrom: 410e9ead11ca
+translatedFrom: 334c9c8b0796
 read_when:
   - '修改会话的有效时长、会话 Cookie 名，或者默认会话存储可以用多少内存'
   - '部署 Tifa 应用，或者修改它的端口、请求体上限、读写超时、压缩、虚拟机数量、虚拟机栈深度、渲染超时、渲染队列、渲染记忆和它在磁盘上的文件夹，或者带 `Cache` 的页面发出的 Cache-Control'

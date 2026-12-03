@@ -1,8 +1,9 @@
 ---
 summary: 'layout.tsx 和 Layout、嵌套、tifa.Use、检查访问权限、面包屑和当前位置、layout_.tsx、代替路由分组的写法'
+description: '用共享的框架和数据包住一组页面，挡住未登录的访客，显示面包屑，并让网站的某一部分有自己的框架。'
 audience: app
 order: 2
-translatedFrom: 081b49cac8d9
+translatedFrom: dc69e1330320
 read_when:
   - '编写 layout.tsx 或 route.go 里的 `Layout` 函数，或者用 `tifa.Use` 共享它的数据'
   - '在布局里拒绝访客，比如没登录的访客，或者构建因 "Layout turns visitors away by their session" 失败'

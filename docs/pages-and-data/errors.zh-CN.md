@@ -1,8 +1,9 @@
 ---
 summary: '你返回的错误会变成什么，谁能看到它的文字，404 和 ErrorBoundary'
+description: '放心返回任何错误而不把细节漏给访客，需要时给他们一句看得懂的话，并让 404 和错误显示在该出现的位置。'
 audience: app
 order: 7
-translatedFrom: 8a518d1f3a47
+translatedFrom: 86f66e83b344
 read_when:
   - '想知道访客能不能看到你返回的错误，以及怎么给他们一句话'
   - '从 `Load` 或处理函数返回错误，比如 `tifa.Fields`、`tifa.Redirect` 或 `tifa.ErrNotFound`'

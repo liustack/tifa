@@ -1,5 +1,6 @@
 ---
 summary: 'Where the logs are and how to write them: `tifa dev`, `log/slog`, format, level'
+description: 'Find your app''s logs in tifa dev, on a server or in a container, add your own lines with log/slog, and pick the format and the level.'
 audience: app
 order: 11
 read_when:

@@ -1,8 +1,9 @@
 ---
 summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
+description: '用 tifa dev 在本机运行应用，知道它启动了什么、写出哪些文件，在 Windows 和大型应用里也照样好用。'
 audience: app
 order: 2
-translatedFrom: 16dbb05bc218
+translatedFrom: 524b30e9d460
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'

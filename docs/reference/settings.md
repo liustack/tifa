@@ -1,5 +1,6 @@
 ---
 summary: 'Every setting of a Tifa app: its name, default, flag, environment variable and what it does'
+description: 'Find any setting of a Tifa app in one table, with its default, flag and environment variable, and what changing it does.'
 audience: app
 order: 7
 read_when:

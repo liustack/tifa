@@ -1,5 +1,6 @@
 ---
 summary: 'Test the pages of an app: a page component with Vitest and Testing Library (mocking ./route.gen), and a page in a real browser with Playwright against tifatest.StartPages'
+description: 'Test a page component in Node with the data a Load would return, and a whole page in a real browser with Playwright against your app.'
 audience: app
 order: 15
 read_when:

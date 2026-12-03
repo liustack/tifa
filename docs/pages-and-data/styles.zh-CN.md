@@ -1,8 +1,9 @@
 ---
 summary: '给应用加 CSS、Tailwind、shadcn/ui 或别的 UI 库'
+description: '用 CSS、Tailwind、shadcn/ui 或别的 UI 库给应用加样式，让页面从服务端出来就带好样式，字体和图片也能正常加载。'
 audience: app
 order: 8
-translatedFrom: 573978e757bc
+translatedFrom: 8e31f337ed95
 read_when:
   - '给应用加 CSS、Tailwind CSS 或 shadcn/ui'
   - '选 UI 库，或者 daisyUI、Base UI、React Aria、Mantine、Chakra UI、MUI 这样的库在页面加载完之前没有样式'

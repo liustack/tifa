@@ -1,5 +1,6 @@
 ---
 summary: 'Start a Tifa app: route.go, page.tsx, layout.tsx, URLs, `public/`, Next.js or Remix code'
+description: 'Know which folder a page, Layout or API route goes in, where images and fonts belong, and what to write in place of your Next.js or Remix habits.'
 audience: app
 order: 2
 read_when:

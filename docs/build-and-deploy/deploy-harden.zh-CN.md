@@ -1,8 +1,9 @@
 ---
 summary: '用 `tifa deploy harden` 加固服务器：只许密钥登录 ssh、ufw、自动安装安全更新，它绝不碰什么，怎样避免把你锁在门外，以及怎样撤销'
+description: '给新 VPS 关掉 ssh 密码登录、开启防火墙、自动装安全更新，不会把自己锁在门外，随时可以撤销。'
 audience: app
 order: 22
-translatedFrom: d29ab2cd0014
+translatedFrom: dfe105aa5078
 read_when:
   - '加固 Tifa 应用所在的服务器，或者服务器还接受 ssh 密码登录而你想把它关掉'
   - '运行 `tifa deploy harden`，或者在看它的计划或报告'

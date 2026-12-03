@@ -1,5 +1,6 @@
 ---
 summary: 'Add commands to the program of an app with OnCommand in app/hooks.go, such as seeding sample data or making a user an admin, and run them on your machine, in tests with tifatest.Command and on the server with tifa deploy run'
+description: 'Turn one-off jobs such as seeding sample data or making a user an admin into commands of your program, and run them locally, in tests or on the server.'
 audience: app
 order: 19
 read_when:

@@ -1,8 +1,9 @@
 ---
 summary: '不用 `tifa deploy` 部署：为服务器构建、运行程序、不丢请求地重启、健康检查和指标'
+description: '用你自己的 systemd 服务或容器运行程序，部署时不拒绝连接、不让访客掉登录，页面也不会缺脚本。'
 audience: app
 order: 16
-translatedFrom: cc297960b3b7
+translatedFrom: 9d13cedc92e1
 read_when:
   - '部署之后页面显示旧内容或缺少脚本'
   - '决定 Tifa 应用的 systemd 单元或 Dockerfile 需要什么'

@@ -1,5 +1,6 @@
 ---
 summary: 'The data protocol between the Go server, the render VM and the browser: Load results, navigation requests, build ID and dehydration'
+description: 'Read what Go, the render VM and the browser send each other, so navigation requests and Load results make sense while you debug.'
 audience: app
 order: 12
 read_when:

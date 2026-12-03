@@ -1,8 +1,9 @@
 ---
 summary: '`tifa dev` 在每一种文件改动之后做什么：运行哪些步骤，已打开的页面怎么变'
+description: '改了代码页面却没变？看 tifa dev 对每种文件改动会重建什么，已经打开的页面又会怎样。'
 audience: app
 order: 3
-translatedFrom: 3e90b977a288
+translatedFrom: fa890387d601
 read_when:
   - '`tifa dev` 在文件改动后没有更新页面，或者报出你看不懂的错误'
 ---

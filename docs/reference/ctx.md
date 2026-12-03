@@ -1,5 +1,6 @@
 ---
 summary: 'The methods of *tifa.Ctx'
+description: 'Look up what each method of *tifa.Ctx does, from path parameters and query values to cookies, headers and JSON answers.'
 audience: app
 order: 5
 read_when:

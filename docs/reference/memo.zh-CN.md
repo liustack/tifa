@@ -1,8 +1,9 @@
 ---
 summary: '渲染记忆是什么，以及它和 Cache 有什么不同：`ssr.memo_size`、它在磁盘上的文件夹、ETag、查询参数、登录后的页面、每次请求都变的数据'
+description: '了解 Tifa 怎样在数据没变时跳过渲染、什么情况会重新渲染，以及什么时候该关掉渲染记忆。'
 audience: app
 order: 2
-translatedFrom: 973e5e54e021
+translatedFrom: 63e78e01e093
 read_when:
   - '想知道为什么叫记忆而不叫缓存，或者它会不会显示旧页面'
   - '想知道 `/sitemap.xml`、`/llms.txt` 或 `.md` 文件是不是每个请求都重新生成'

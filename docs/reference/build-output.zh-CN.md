@@ -1,8 +1,9 @@
 ---
 summary: '`tifa build` 往 dist/ 里放什么：浏览器包、SSR 包、source map、公开文件、内容和 build.json'
+description: '知道 tifa build 往 dist/ 写的每个文件装了什么，处理 SSR 包里 require 的警告，让浏览器包支持旧浏览器。'
 audience: app
 order: 9
-translatedFrom: 3223fb785f9a
+translatedFrom: 115533744e75
 read_when:
   - '想知道 `tifa build` 往 `.tifa/dist/` 里写了什么，比如 `ssr.js`、`build.json` 和 `assets/` 里的文件'
   - '构建打印了一条警告，说 SSR 包在运行时可能还会加载某个 `require`'

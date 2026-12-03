@@ -1,5 +1,6 @@
 ---
 summary: 'What Tifa guards by default (cross-site writes, session cookie, limits, headers) and what you must do'
+description: 'Before going live, see which attacks Tifa already blocks, and work through the short list of what is still yours to do.'
 audience: app
 order: 12
 read_when:

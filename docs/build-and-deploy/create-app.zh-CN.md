@@ -1,8 +1,9 @@
 ---
 summary: '用 `tifa new` 创建应用：它写出哪些文件，模块路径和包名的规则，以及怎样安装 `tifa` 命令'
+description: '用 tifa new 建一个能跑的小应用，看懂它写出的每个文件，并直接敲 tifa dev，不必写 go tool tifa dev。'
 audience: app
 order: 1
-translatedFrom: 99fea52e11ac
+translatedFrom: 939aebea04b7
 read_when:
   - '新建 Tifa 应用，或者往 test/apps 里加一个应用'
   - '安装 `tifa` 命令，这样可以直接写 `tifa dev`，不用写 `go tool tifa dev`'

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -217,4 +218,58 @@ func TestDocFrontMatterIsValidYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Every app doc and its Chinese partner have a description: the line tifago.com shows under the
+// title and gives search engines and link previews. It says what the reader can do once they have
+// read the doc, short enough that a search result shows it whole. The summary stays what agents
+// read to find a doc.
+func TestEveryAppDocHasADescription(t *testing.T) {
+	docs, _, err := readDocs(filepath.Join("..", ".."), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range docs {
+		if d.audience != audienceApp {
+			continue
+		}
+		zh := strings.TrimSuffix(d.path, ".md") + ".zh-CN.md"
+		for _, c := range []struct {
+			path     string
+			min, max int
+		}{{d.path, 70, 160}, {zh, 25, 80}} {
+			description := docDescription(t, filepath.Join("..", "..", filepath.FromSlash(c.path)))
+			if description == "" {
+				t.Errorf("%s has no description in its front matter", c.path)
+				continue
+			}
+			if n := utf8.RuneCountInString(description); n < c.min || n > c.max {
+				t.Errorf("%s: the description has %d characters, want %d to %d: %q", c.path, n, c.min, c.max, description)
+			}
+			// The site shows it as plain text, in the page and in search results.
+			if strings.Contains(description, "`") {
+				t.Errorf("%s: the description has a backtick, which the page would show as it is: %q", c.path, description)
+			}
+			if c.path == zh && strings.ContainsAny(description, "；;—–") {
+				t.Errorf("%s: the description has a semicolon or a dash: %q", c.path, description)
+			}
+		}
+	}
+}
+
+// docDescription is the description in the front matter of the doc at path, "" without one.
+func docDescription(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _, _ := strings.Cut(strings.TrimPrefix(string(data), "---\n"), "\n---\n")
+	var meta struct {
+		Description string `yaml:"description"`
+	}
+	if err := yaml.Unmarshal([]byte(block), &meta); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return meta.Description
 }

@@ -1,5 +1,6 @@
 ---
 summary: 'What the server render has and lacks: beastjs APIs, Node modules, Intl, Temporal, hydration'
+description: 'Know which browser and Node APIs a page has while it renders in Go, and fix a page that fails to render or whose dates do not hydrate.'
 audience: app
 order: 12
 read_when:

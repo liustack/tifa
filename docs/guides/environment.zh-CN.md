@@ -1,8 +1,9 @@
 ---
 summary: '环境里的值怎样到达页面：Load、`import.meta.env.VITE_*`、`process.env`'
+description: '把每个环境不同的值（比如 API 地址或公钥）有意识地送进页面，同时让密钥留在服务器上。'
 audience: app
 order: 10
-translatedFrom: 9261f464b5ea
+translatedFrom: 4cbcaddbf299
 read_when:
   - '你来自 Next.js 或 Vite，在页面里习惯性地用 `import.meta.env.VITE_*`、`NEXT_PUBLIC_*` 或 `process.env`'
   - '构建警告说 `import.meta.env.VITE_*` 在构建时就固定了'

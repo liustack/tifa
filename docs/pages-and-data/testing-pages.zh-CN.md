@@ -1,8 +1,9 @@
 ---
 summary: '测试应用的页面：用 Vitest 和 Testing Library 测页面组件（替换 ./route.gen），以及用 Playwright 对着 tifatest.StartPages 在真实浏览器里测页面'
+description: '在 Node 里用 Load 会返回的数据测试页面组件，再用 Playwright 在真实浏览器里对着你的应用测整个页面。'
 audience: app
 order: 15
-translatedFrom: b63db0dd9f36
+translatedFrom: 90c2a47e5400
 read_when:
   - '用 Vitest 和 Testing Library 测试页面组件，或者给页面喂一份 Load 会返回的数据'
   - '用 Playwright 在浏览器里测试页面，或者让 Playwright 对着 Go 测试启动的应用运行'

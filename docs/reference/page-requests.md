@@ -1,5 +1,6 @@
 ---
 summary: 'How the built program answers a page request: static files, the render, the memo and ETag, errors and how the session is sent'
+description: 'Follow a page request through the built program step by step, so you can explain a 304, a rendered page, an error or a session cookie.'
 audience: app
 order: 13
 read_when:

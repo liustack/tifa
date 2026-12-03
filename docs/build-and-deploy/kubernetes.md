@@ -1,5 +1,6 @@
 ---
 summary: 'Run a Tifa app on Kubernetes: a Deployment with probes and a stop time, a Service and an Ingress, migrations as a Job or at start, and storage for SQLite or Postgres'
+description: 'Run your app on Kubernetes with probes, a stop time, migrations and storage that suit Tifa, and decide whether you need a cluster at all.'
 audience: app
 order: 21
 read_when:

@@ -1,5 +1,6 @@
 ---
 summary: 'layout.tsx and Layout, nesting, tifa.Use, checking access, breadcrumbs and the current page, layout_.tsx, instead of route groups'
+description: 'Wrap pages in a shared frame and its data, keep signed-out visitors out, show breadcrumbs, and give one part of the site a frame of its own.'
 audience: app
 order: 2
 read_when:

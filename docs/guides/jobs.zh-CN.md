@@ -1,8 +1,9 @@
 ---
 summary: '在 Tifa 应用里做请求之外的工作：sqlite 队列、发布、重试、死信、定时'
+description: '把慢活挪出请求，重启后接着做、失败自动重试，按时间表运行任务，部署时干净停下，不用另跑队列服务。'
 audience: app
 order: 6
-translatedFrom: f2ca20ac0dc1
+translatedFrom: dec94d7b1162
 read_when:
   - '发邮件、调用慢的服务，或者做任何不该让访客等待的工作'
   - '重启时工作不能丢，失败要重试，或者消息必须在写入保存之后才存在'

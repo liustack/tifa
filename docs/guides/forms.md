@@ -1,5 +1,6 @@
 ---
 summary: 'Build a form: method handler, tifa.Fields errors, useActionState, useOptimistic'
+description: 'Build a form that shows the Go error under each wrong field, cannot be sent twice, and shows the new entry at once while the server saves it.'
 audience: app
 order: 1
 read_when:

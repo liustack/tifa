@@ -1,5 +1,6 @@
 ---
 summary: 'Show a message once after a redirect ("Item saved") in a Tifa app: a short cookie set by the handler, read and cleared by the next page, and what to do on a page with Cache'
+description: 'Show a message such as "Item saved" exactly once after a redirect, also on pages a CDN keeps and after a client-side navigation.'
 audience: app
 order: 16
 read_when:

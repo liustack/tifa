@@ -1,8 +1,9 @@
 ---
 summary: '在 Tifa 应用里重置忘记的密码：邮件里的一次性链接，限制发信数量，用会话里带的一个数字让所有旧会话失效'
+description: '让忘记密码的人凭邮件里的链接设置新密码，同时让其他设备全部退出，也不让重置表单被用来轰炸收件箱。'
 audience: app
 order: 14
-translatedFrom: bf3d4ea26108
+translatedFrom: 3a8a24d88b7c
 read_when:
   - '给应用加「忘记密码」'
   - '重置或修改密码后，要让用户在所有其他设备上都退出登录'

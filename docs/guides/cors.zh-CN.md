@@ -1,8 +1,9 @@
 ---
 summary: '让另一个网站上的页面调用 Tifa 应用的 API：在 OnRequest 里回答 OPTIONS 预检，设置 Access-Control-Allow-*，以及它和 server.trusted_origins 的关系'
+description: '让另一个源上的前端或合作网站在浏览器里调用你的 API，并分清 CORS 报错和 Tifa 的跨站 403。'
 audience: app
 order: 17
-translatedFrom: 8282e8b050d7
+translatedFrom: 2ee8f50a5f23
 read_when:
   - '另一个前端或合作方网站在浏览器里调用应用的 API 路由，控制台说「blocked by CORS policy」，或者调用以「Failed to fetch」失败'
   - '回答 OPTIONS 请求，或者设置 `Access-Control-Allow-Origin`'

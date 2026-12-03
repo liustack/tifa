@@ -1,8 +1,9 @@
 ---
 summary: '用 `tifa deploy setup` 配好服务器、Cloudflare 和 GitHub：计划、用 --plan 只看计划及其退出码和 JSON、每种 `front` 改了什么、在没有 gh 的机器上运行 setup'
+description: '在同意之前看清 tifa deploy setup 会在服务器、Cloudflare 和 GitHub 上改什么，并知道该开放哪些端口。'
 audience: app
 order: 11
-translatedFrom: 5b7902926cf5
+translatedFrom: 1a6ff53422f1
 read_when:
   - '在没有 gh 的机器上运行 tifa deploy setup 或 remove，用 TIFA_DEPLOY_GITHUB_TOKEN 里的细粒度令牌'
   - '`front: none` 的已部署应用从外面访问不到，setup 因为 80 或 443 端口被占而停下，你想知道每种 front 下应用监听哪里、`server.addr` 怎么用，你想知道要开放哪些端口，或者想知道 setup 和 remove 在 ufw 里改了什么'

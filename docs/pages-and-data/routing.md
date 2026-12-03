@@ -1,5 +1,6 @@
 ---
 summary: 'How folders under app/ become URLs: parameters, overlaps, the files of a folder'
+description: 'Turn the URL you want into the right folder, read its parameters in Go and TypeScript, and fix a build that rejects a folder name or overlapping routes.'
 audience: app
 order: 1
 read_when:
