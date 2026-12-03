@@ -6,6 +6,7 @@ import (
 	"errors"
 	"hash/crc32"
 	"io"
+	"math"
 )
 
 // An entry is a header, the key and the value. The header is, little endian: the magic number
@@ -62,6 +63,7 @@ func readHeader(h []byte, limit int64) (keyLen, valueLen int, ok bool) {
 	}
 	// The lengths are bounded as uint64 before they become ints, which have 32 bits on some systems.
 	k, v := uint64(binary.LittleEndian.Uint16(h[6:])), uint64(binary.LittleEndian.Uint32(h[8:]))
+	limit = min(limit, math.MaxInt)
 	if k == 0 || k > maxKey || limit < 0 || headerSize+k+v > uint64(limit) {
 		return 0, 0, false
 	}
@@ -94,10 +96,36 @@ type scanned struct {
 	n   int
 }
 
-// scan reads the entries of a segment from the start, and stops at the first that is cut short
-// or does not check, which a crash leaves at the end of the segment that was written last. What
-// follows a bad entry is lost: the next entry cannot be found without its length.
-func scan(r io.Reader, limit int64, found func(scanned)) error {
+// errReader remembers the first read error of r that is not the end of the file. A bufio.Reader
+// holds back an error that came with bytes, and a scan that stops at those bytes would not see it.
+type errReader struct {
+	r   io.Reader
+	err error
+}
+
+func (e *errReader) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if err != nil && e.err == nil && !errors.Is(err, io.EOF) {
+		e.err = err
+	}
+	return n, err
+}
+
+// scan reads the entries of a segment of size bytes from the start, and stops at the first that is
+// cut short or does not check, which a crash leaves at the end of the segment that was written
+// last. What follows a bad entry is lost: the next entry cannot be found without its length. No
+// entry is longer than maxEntry, the longest the writer makes, so a damaged length costs no memory.
+// A read error is an error of the scan, whatever stopped it.
+func scan(r io.Reader, size, maxEntry int64, found func(scanned)) error {
+	er := &errReader{r: r}
+	err := scanEntries(er, size, maxEntry, found)
+	if er.err != nil {
+		return er.err
+	}
+	return err
+}
+
+func scanEntries(r io.Reader, size, maxEntry int64, found func(scanned)) error {
 	br := bufio.NewReaderSize(r, 1<<20)
 	var buf []byte
 	var off int64
@@ -109,7 +137,7 @@ func scan(r io.Reader, limit int64, found func(scanned)) error {
 			}
 			return err
 		}
-		keyLen, valueLen, ok := readHeader(h, limit-off)
+		keyLen, valueLen, ok := readHeader(h, min(size-off, maxEntry))
 		if !ok {
 			return nil
 		}

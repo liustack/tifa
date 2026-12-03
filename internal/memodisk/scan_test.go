@@ -3,10 +3,12 @@ package memodisk
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 )
 
@@ -26,7 +28,7 @@ func segmentOf(keys []string, sizes []int) (seg []byte, ends []int) {
 func scanKeys(t *testing.T, seg []byte, limit int64) []string {
 	t.Helper()
 	var keys []string
-	if err := scan(bytes.NewReader(seg), limit, func(e scanned) { keys = append(keys, e.key) }); err != nil {
+	if err := scan(bytes.NewReader(seg), int64(len(seg)), limit, func(e scanned) { keys = append(keys, e.key) }); err != nil {
 		t.Fatal(err)
 	}
 	return keys
@@ -119,4 +121,54 @@ func slicesContains(s []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// zeroThenError reads a zero header together with an error, as a read that gets some bytes and then
+// fails does.
+type zeroThenError struct{ done bool }
+
+func (z *zeroThenError) Read(p []byte) (int, error) {
+	if z.done {
+		return 0, syscall.EIO
+	}
+	z.done = true
+	n := min(len(p), 64)
+	clear(p[:n])
+	return n, syscall.EIO
+}
+
+// A read error is an error of the scan, also when the bytes that came with it end the scan.
+func TestScanReportsAReadErrorThatCameWithBytes(t *testing.T) {
+	err := scan(&zeroThenError{}, 1<<20, 1<<20, func(scanned) { t.Error("the scan found an entry") })
+	if !errors.Is(err, syscall.EIO) {
+		t.Fatalf("the scan returned %v, want the read error", err)
+	}
+}
+
+// A corrupt header in a large file names an entry no writer makes: no memory goes to it.
+func TestScanTakesNoMemoryForALengthNoWriterMakes(t *testing.T) {
+	e := appendEntry(nil, "key", bytesValue(make([]byte, 100)))
+	binary.LittleEndian.PutUint32(e[8:], 60<<20)
+	binary.LittleEndian.PutUint32(e[12:], entryCRC(e))
+	o := testOptions(memoDir(t))
+	o.SegmentSize, o.Size, o.BufferSize = 64<<20, 256<<20, 1<<20
+	folder := filepath.Join(o.Dir, folderName(o.Build))
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(folder, segmentName(1))
+	if err := os.WriteFile(path, e, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 64<<20); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	s := open(t, o)
+	waitReady(t, s)
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
+		t.Fatalf("start allocated %d MiB for a header that names an entry of 60 MiB", got>>20)
+	}
 }

@@ -20,7 +20,7 @@ import (
 // The tests here play power losses on the segments of a store. A run of the store is recorded
 // file by file (recorder), and then, for many moments of it, powerloss.Disk builds the files a
 // power loss at that moment could leave. A store starts on them and has to give back only pages
-// that were stored, and give them back whole. The store never syncs a segment before it closes, so
+// that were stored, and give them back whole. The store syncs no segment before it closes, so
 // every kind of loss applies to every segment, and a segment or its name can be lost too.
 //
 // powerloss.Disk is adapted from liustack/sqlite internal/powerloss, and this follows its

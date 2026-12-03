@@ -42,7 +42,7 @@ func TestHugeLengthIsNoEntry(t *testing.T) {
 	binary.LittleEndian.PutUint16(e[6:], 10)
 	binary.LittleEndian.PutUint32(e[8:], 0xffff_fffa)
 	binary.LittleEndian.PutUint32(e[12:], entryCRC(e))
-	if err := scan(bytes.NewReader(e), 64<<20, func(scanned) { t.Error("the scan found an entry") }); err != nil {
+	if err := scan(bytes.NewReader(e), int64(len(e)), 64<<20, func(scanned) { t.Error("the scan found an entry") }); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, ok := checkEntry(e, "keyx"); ok {
