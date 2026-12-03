@@ -7,6 +7,7 @@ read_when:
   - Writing a new test or fixing a bug
   - Writing a test that starts a server or another program that keeps running, or finding a program a killed test run left behind
   - An SSR test shows skip and you want to know how to turn it on
+  - Changing `internal/memodisk`, or checking that the disk tier survives a crash
   - Changing `internal/bundle`, or a bundle test shows skip
   - Changing `tifa deploy` (`cmd/tifa/deploy*.go`), or checking it against a real server
   - Running the end-to-end tests, or changing `internal/codegen`, `test/apps` or `examples/shop`
@@ -183,6 +184,12 @@ loginctl disable-linger tifa
 loginctl terminate-user tifa
 userdel -r tifa   # removes /srv/tifa with every app, its units and its data
 ```
+
+## Disk tier tests (`internal/memodisk`)
+
+The disk tier syncs a segment only when the store closes, not while it runs, so a crash may leave any part of what it wrote. `TestPowerLoss` runs a workload (pages of many sizes, buffer flushes, segment rollover, evictions) and records every create, write, sync and delete of the segments through `createSegment` and `removeFile`, the two file functions of the store that the tests swap. `internal/powerloss` (adapted from `liustack/sqlite`, `internal/powerloss`) then builds the files a power loss at each moment could leave, in the four kinds `None`, `All`, `First` and `Some`, with and without garbage past the data, and names the directory had not written: a create may be lost and a delete undone. Some cases go on, the store starts on the files, removes the segments that are too many, writes more and loses power again. A store starts on each of them within a deadline, and no page it gives may differ from the page that was stored. It must also take new pages and give them back, also after a restart. `TestFaultInjection` fails the first calls of each kind (create, open, stat, a read of the scan, a read of a lookup, write, short write, remove, close and sync of a segment file) and checks that the store turns off and the next start copes with what the call left. `scan_test.go` checks holes, zeros, random bytes and a length past the end of the file.
+
+`go test ./internal/memodisk` takes about 10 s. `TIFA_POWERLOSS=long` plays more moments and seeds (ten minutes on a busy laptop). A failure prints `TIFA_POWERLOSS_CASE=<numbers>`, six for each power loss (pages in the workload, moment, moment the names were on disk, kind, garbage, seed): set it to play that one case again, and the files of the case are kept in a folder it names.
 
 ## Bundle tests (`internal/bundle`)
 

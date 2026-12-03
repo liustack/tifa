@@ -7,7 +7,7 @@
 // full the oldest segment is deleted whole, after the entries read from it are written again at
 // the head. The index is in memory and is rebuilt at start by reading the segments. Every entry
 // carries its key and a CRC, checked on every read: a torn or changed entry is a miss, never
-// another page. Nothing is synced: a crash loses entries, which a cache may.
+// another page. Nothing is synced while the store runs, only the newest segment when it closes: a crash loses entries, which a cache may.
 //
 // One process of a build uses its folder at a time, under a lock. Another process of the same
 // build works without the disk and takes the folder over when the first lets it go.
@@ -95,10 +95,12 @@ type Store struct {
 	ready  bool // and read the segments in it
 	off    bool
 	closed bool
-	lock   *os.File
-	index  map[string]loc
-	segs   []*segment // oldest first
-	byID   map[uint32]*segment
+	// closeErr is what syncing and closing the segments written returned.
+	closeErr error
+	lock     *os.File
+	index    map[string]loc
+	segs     []*segment // oldest first
+	byID     map[uint32]*segment
 	// fill is the buffer the writer appends to, and flushing the one the flusher writes, nil
 	// when it writes none. Readers copy an entry that is in one of them.
 	fill, flushing *buffer
@@ -129,7 +131,7 @@ type segment struct {
 	id   uint32
 	path string
 	// w is the file the flusher writes, r the file readers read, nil before the first write.
-	w, r *os.File
+	w, r segFile
 	// written is the bytes in the file, under mu.
 	written int64
 	// end is the bytes in the file and in the buffers, which only the writer uses.
@@ -306,14 +308,14 @@ func (s *Store) openSegments() ([]*segment, error) {
 	slices.SortFunc(segs, func(a, b *segment) int { return cmp.Compare(a.id, b.id) })
 	if extra := len(segs) - s.max; extra > 0 {
 		for _, seg := range segs[:extra] {
-			if err := os.Remove(seg.path); err != nil {
+			if err := removeFile(seg.path); err != nil {
 				return nil, err
 			}
 		}
 		segs = segs[extra:]
 	}
 	for i, seg := range segs {
-		r, err := os.Open(seg.path)
+		r, err := openSegment(seg.path)
 		var fi os.FileInfo
 		if err == nil {
 			fi, err = r.Stat()
@@ -334,6 +336,34 @@ func (s *Store) openSegments() ([]*segment, error) {
 
 // removeFile deletes a segment, os.Remove outside the tests.
 var removeFile = os.Remove
+
+// segFile is what the store does to a segment file. Outside the tests it is an *os.File: the
+// tests swap createSegment and openSegment to record the changes or to fail them.
+type segFile interface {
+	io.ReaderAt
+	io.Writer
+	io.Closer
+	Sync() error
+	Stat() (os.FileInfo, error)
+}
+
+// createSegment makes the file of a new segment, openSegment opens one to read.
+var (
+	createSegment = func(path string) (segFile, error) {
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		return f, nil
+	}
+	openSegment = func(path string) (segFile, error) {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		return f, nil
+	}
+)
 
 // testHook runs at the steps of take, in the tests.
 var testHook func(step string)
@@ -424,7 +454,9 @@ func (s *Store) scanAll(segs []*segment) {
 		s.mu.Unlock()
 		found := map[string]loc{}
 		var order []string
-		err := scan(io.NewSectionReader(seg.r, 0, seg.written), s.o.SegmentSize, func(e scanned) {
+		// An entry is no longer than the file, which a crash may have left shorter than the length a
+		// header names, nor than a buffer, the most the writer writes at once.
+		err := scan(io.NewSectionReader(seg.r, 0, seg.written), seg.written, int64(s.o.BufferSize), func(e scanned) {
 			if _, ok := found[e.key]; !ok {
 				order = append(order, e.key)
 			}
@@ -563,18 +595,18 @@ func (s *Store) release(seg *segment) {
 // letGoLocked takes the files of seg once nothing holds it and it was removed or the store
 // closed, and says whether to delete it. The files are closed and deleted after the lock is let
 // go (dispose): a slow disk must not hold up the lookups of the memo, which wait for the lock.
-func (s *Store) letGoLocked(seg *segment) (files []*os.File, del bool) {
+func (s *Store) letGoLocked(seg *segment) (files []segFile, del bool) {
 	if seg.refs > 0 || seg.gone || !seg.removed && !s.closed {
 		return nil, false
 	}
 	seg.gone = true
-	files = []*os.File{seg.r, seg.w}
+	files = []segFile{seg.r, seg.w}
 	seg.r, seg.w = nil, nil
 	return files, seg.removed
 }
 
 // dispose closes files and deletes seg when del is set, without the lock.
-func (s *Store) dispose(seg *segment, files []*os.File, del bool) {
+func (s *Store) dispose(seg *segment, files []segFile, del bool) {
 	for _, f := range files {
 		if f != nil {
 			f.Close()
@@ -851,18 +883,29 @@ func (s *Store) flush(buffers <-chan *buffer) {
 	}
 }
 
-// closeWriter closes the file the flusher wrote seg with, after a sync when the store closes.
+// closeWriter closes the file the flusher wrote seg with, after a sync when the store closes. An
+// error of either turns the store off, like any error of the disk: what the file holds may not be
+// what was written. At close it is also what Close returns.
 func (s *Store) closeWriter(seg *segment, sync bool) {
 	s.mu.Lock()
 	w := seg.w
 	seg.w = nil
 	s.mu.Unlock()
-	if w != nil {
-		if sync {
-			w.Sync()
-		}
-		w.Close()
+	if w == nil {
+		return
 	}
+	var err error
+	if sync {
+		err = w.Sync()
+	}
+	err = errors.Join(err, w.Close())
+	if err == nil {
+		return
+	}
+	s.mu.Lock()
+	s.closeErr = errors.Join(s.closeErr, err)
+	s.mu.Unlock()
+	s.fail(err)
 }
 
 // writeBuffer writes b at the end of its segment.
@@ -875,11 +918,11 @@ func (s *Store) writeBuffer(b *buffer) error {
 		if b.base != 0 {
 			return fmt.Errorf("memodisk: segment %d has no file at offset %d", seg.id, b.base)
 		}
-		f, err := os.OpenFile(seg.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err := createSegment(seg.path)
 		if err != nil {
 			return err
 		}
-		r, err := os.Open(seg.path)
+		r, err := openSegment(seg.path)
 		if err != nil {
 			f.Close()
 			return err
@@ -958,8 +1001,8 @@ func (s *Store) Stats() Stats {
 	return st
 }
 
-// Close writes the buffer, syncs the newest segment and lets the folder go. Only the first call
-// does anything.
+// Close writes the buffer, syncs the newest segment and lets the folder go, and returns the error of
+// a sync or close of a segment, if any. Only the first call does anything.
 func (s *Store) Close() error {
 	var err error
 	s.closeOnce.Do(func() { err = s.close() })
@@ -973,12 +1016,12 @@ func (s *Store) close() error {
 	// A reader that still reads closes the files of its segment as it lets it go.
 	s.closed, s.held, s.ready = true, false, false
 	s.index = map[string]loc{}
-	var files []*os.File
+	var files []segFile
 	for _, seg := range s.segs {
 		f, _ := s.letGoLocked(seg)
 		files = append(files, f...)
 	}
-	lock := s.lock
+	lock, closeErr := s.lock, s.closeErr
 	s.mu.Unlock()
 	for _, f := range files {
 		if f != nil {
@@ -986,7 +1029,7 @@ func (s *Store) close() error {
 		}
 	}
 	if lock != nil {
-		return lock.Close()
+		closeErr = errors.Join(closeErr, lock.Close())
 	}
-	return nil
+	return closeErr
 }
