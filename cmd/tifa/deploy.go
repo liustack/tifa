@@ -709,12 +709,23 @@ func (t deployTarget) createApp(ctx context.Context, s serverState, stdout, stde
 	if err := t.ssh(ctx, deployUser, appScript(t.app, port, t.ownFor(port), t.listenIP, t.open, false, false, false, t.healthWait(), envAdd), nil, io.Discard, stderr); err != nil {
 		return s, err
 	}
+	created, err := t.state(ctx, stderr)
+	if err != nil {
+		return created, err
+	}
+	// The script leaves out the disk tier on a small disk, so name what the .env got.
+	var written []string
+	for _, n := range envAdd {
+		if created.envSets(n) {
+			written = append(written, n)
+		}
+	}
 	env := "empty shared/.env"
-	if len(envAdd) > 0 {
-		env = "shared/.env with " + strings.Join(envAdd, " and ")
+	if len(written) > 0 {
+		env = "shared/.env with " + strings.Join(written, " and ")
 	}
 	fmt.Fprintf(stdout, "created %s on %s: %s/%s, %s, %s\n", t.app, t.host, s.Home, t.app, t.portsText(port), env)
-	return t.state(ctx, stderr)
+	return created, nil
 }
 
 // portsText names the ports of the app on port: those visitors reach an app that serves them

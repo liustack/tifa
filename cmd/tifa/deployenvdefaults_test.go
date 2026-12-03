@@ -21,6 +21,13 @@ func createdApp(t *testing.T, yaml string) (root, home string) {
 // when it is empty.
 func createdAppWithDisk(t *testing.T, yaml, freeKiB string) (root, home string) {
 	t.Helper()
+	root, home, _ = createdAppOutput(t, yaml, freeKiB)
+	return root, home
+}
+
+// createdAppOutput is createdAppWithDisk that also returns what the deploy printed.
+func createdAppOutput(t *testing.T, yaml, freeKiB string) (root, home, out string) {
+	t.Helper()
 	root = t.TempDir()
 	writeFile(t, filepath.Join(root, "tifa.yaml"), yaml)
 	writeShopApp(t, root)
@@ -38,10 +45,11 @@ func createdAppWithDisk(t *testing.T, yaml, freeKiB string) (root, home string) 
 	buildForServer = func(_ context.Context, _, _, _, out string, _, _ io.Writer) error {
 		return os.WriteFile(out, []byte("program"), 0o755)
 	}
-	if out, stderr, err := run(t, "deploy", "--dir", root); err != nil {
+	out, stderr, err := run(t, "deploy", "--dir", root)
+	if err != nil {
 		t.Fatalf("%v\n%s%s", err, out, stderr)
 	}
-	return root, home
+	return root, home, out
 }
 
 func readEnvFile(t *testing.T, home string) string {
@@ -92,7 +100,10 @@ func TestNewAppSizesTheDiskTierFromTheFreeDisk(t *testing.T) {
 
 // Below 128 MiB the disk tier stays off, and setup says why. The debug socket still goes in.
 func TestNewAppLeavesTheDiskTierOffOnASmallDisk(t *testing.T) {
-	_, home := createdAppWithDisk(t, "deploy:\n  front: none\n", "655359")
+	_, home, out := createdAppOutput(t, "deploy:\n  front: none\n", "655359")
+	if line := createdLine(out); strings.Contains(line, "SSR_MEMO_DISK") || !strings.Contains(line, "SERVER_DEBUG_SOCKET") {
+		t.Errorf("the created line names what the .env did not get: %q", line)
+	}
 	got := readEnvFile(t, home)
 	if strings.Contains(got, "SSR_MEMO_DISK") || !strings.Contains(got, "SERVER_DEBUG_SOCKET=") {
 		t.Errorf(".env: %q", got)
@@ -312,4 +323,14 @@ func TestDeployWarnsNotOfWhatTheUnitSets(t *testing.T) {
 	if err != nil || strings.Contains(stderr, "warning") {
 		t.Errorf("%v\n%s", err, stderr)
 	}
+}
+
+// createdLine is the line of out that says what setup created.
+func createdLine(out string) string {
+	for line := range strings.Lines(out) {
+		if strings.HasPrefix(line, "created ") {
+			return line
+		}
+	}
+	return ""
 }
