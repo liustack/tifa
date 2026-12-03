@@ -2,7 +2,7 @@
 summary: 'Tifa 应用的文件放在哪里：根包、app/hooks.go、app/ 里的领域、共享资源、包的导入'
 audience: app
 order: 4
-translatedFrom: c4a4f9e31d15
+translatedFrom: 4bdc7973042e
 read_when:
   - '新建 Tifa 应用'
   - '决定一个类型、一条查询、一个共享资源或 Redis 这样的客户端放在哪里'
@@ -162,7 +162,7 @@ func GetTodo(ctx context.Context, id int64) (Todo, error) {
 `app/hooks.go` 是唯一能看到整个应用的地方，所以接线的事都放在这里：
 
 - **打开和关闭。** `OnStart` 按顺序打开根包里的共享资源，`OnShutdown` 按相反的顺序关闭它们。
-- **接上各个域提供的东西。** 域提供的是普通函数，比如某个后台工作队列的处理函数，`OnStart` 为每一个启动一个 worker：`consume(ctx, notes.Digests, issues.Digest)`。见[需要某个域的代码的任务](../guides/jobs.zh-CN.md#a-job-that-needs-code-of-a-domain)。
+- **接上各个域提供的东西。** 域提供的是普通函数，比如某个后台工作队列的处理函数，`OnStart` 调用 `startBackground()`，由它为每一个启动一个 worker。见[需要某个域的代码的任务](../guides/jobs.zh-CN.md#a-job-that-needs-code-of-a-domain)。
 - **启动后台工作**，用它自己的 context，并且在 `OnShutdown` 里，在它用到的资源关闭之前把它停下。见[后台任务](../guides/jobs.zh-CN.md)。
 - **设置服务器**：日志处理器、会话存储、用 `tifa.SetHTTPHandler` 加的 `net/http` 中间件，还有 sitemap。见[在 OnStart 里设置](../pages-and-data/hooks.zh-CN.md#setting-up-in-onstart)。
 

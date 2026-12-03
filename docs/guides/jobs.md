@@ -12,7 +12,7 @@ read_when:
 
 # Background work
 
-A Tifa app is one program, so background work is a goroutine of that program, and there is no queue service to run. For work that must survive a restart and be tried again, use the queue of [liustack/sqlite](https://github.com/liustack/sqlite), the database driver `tifa new` already pins. Its messages live in the same database file as the app's data. A request publishes a message, a handler does the work in the background, a failed handler is run again later, and a message that was published before a stop is handled after the next start.
+A Tifa app is one program, so background work is a goroutine of that program, and there is no queue service to run. For work that must survive a restart and be tried again, use the queue of [liustack/sqlite](https://github.com/liustack/sqlite), the database driver `tifa new` already pins. Its messages live in the same database file as the app's data. A request publishes a message, a handler does the work in the background, a failed handler is run again later, and a message that was published before a stop is handled after the next start, unless no worker takes it for 7 days.
 
 The app starts its goroutines in `OnStart` and stops them in `OnShutdown`, like any other shared resource ([Structuring an app](../start/structure.md#2-shared-resources-and-other-dependencies)). This guide has what is special to a Tifa app. [The queue reference](https://github.com/liustack/sqlite/blob/main/docs/queue.md) has the exact rules. Work that may be lost needs no queue: a goroutine with a ticker is enough (`every` below). The code is from a scratch app made with `tifa new` (module `example.com/notes`) with the database of [Keeping data in SQLite](database.md).
 
@@ -75,7 +75,7 @@ import (
 	"github.com/liustack/sqlite/queue"
 
 	"example.com/notes"
-	"example.com/notes/app/issues"
+	"example.com/notes/app/todos"
 )
 
 var (
@@ -89,7 +89,7 @@ func startBackground() {
 	var ctx context.Context
 	ctx, cancelBackground = context.WithCancel(context.Background())
 	background.Go(func() { consume(ctx, notes.Mails, notes.MailJob) }) // see the guide on email
-	background.Go(func() { consume(ctx, notes.Digests, issues.Digest) })
+	background.Go(func() { consume(ctx, notes.Digests, todos.Digest) })
 	background.Go(func() { every(ctx, time.Minute, queueDigest) })
 }
 
@@ -146,7 +146,9 @@ startBackground() // last, so an error above leaves nothing running
 stopBackground()
 ```
 
-When the context ends, `Consume` stops taking messages, gives running handlers up to 8 seconds to return, then cancels their contexts and gives them one second more. That fits in the 10 seconds of `shutdown_timeout` and in the 10 seconds Docker waits before it kills a container. Pass the context of the handler to every call it makes, so it stops in time. A message whose handler did not return comes again once its hold ends, 30 seconds at most.
+When the context ends, `Consume` stops taking messages and waits up to 8 seconds for running handlers to return. Then it cancels their contexts, waits one second more, waits for its own writes to the database and returns. That wait comes after the wait for requests, so a platform that kills the program after 10 seconds, as Docker does by default, may cut it short. A message cut off that way comes again once its hold ends, 30 seconds at most.
+
+A handler that ignores its context can outlive `Consume`, and may then reach a database that `OnShutdown` has closed. So every handler passes its context to every call it makes and returns when it ends, and `stopBackground` runs before `DB.Close`.
 
 `Consume` returns an error only when it cannot go on: the database failed for a minute, it was closed, or every worker is stuck in a handler. `consume` logs it. Restart the program when it does.
 
@@ -155,7 +157,7 @@ When the context ends, `Consume` stops taking messages, gives running handlers u
 `Publish` returns when the message is committed, so the route can answer at once:
 
 ```go
-// app/issues/route.go
+// app/digest/route.go
 func POST(c *tifa.Ctx) error {
 	return notes.Digests.Publish(c.Context(), []byte("requested by a visitor"))
 }
@@ -192,8 +194,8 @@ Publish from `POST`, `PUT`, `PATCH` and `DELETE` handlers, not from `Load`, whic
 A handler is a function of the app. `nil` means it is done and the message is deleted. An error or a panic means try again later:
 
 ```go
-// app/issues/digest.go
-package issues
+// app/todos/digest.go
+package todos
 
 import (
 	"context"
@@ -207,10 +209,10 @@ import (
 // Digest is the handler of the queue notes.Digests. It runs after OnStart, so it may use notes.DB.
 func Digest(ctx context.Context, m *queue.Message) error {
 	var open int
-	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE NOT closed`).Scan(&open); err != nil {
+	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM todos WHERE NOT done`).Scan(&open); err != nil {
 		return err // again later
 	}
-	slog.InfoContext(ctx, "open issues", "count", open, "day", string(m.Body))
+	slog.InfoContext(ctx, "open todos", "count", open, "day", string(m.Body))
 	return nil
 }
 ```
@@ -226,13 +228,13 @@ What the handler returns decides what happens to the message:
 | The handler | The message |
 | --- | --- |
 | returns `nil` | is done and deleted |
-| returns an error, or panics | comes again after a wait: a second after the first run, 16 seconds after the second, 10 minutes after the fifth, up to 24 hours |
-| returns `queue.RetryIn(d)` | comes again after `d`, and the run does not count. Use it when a service asks you to wait |
+| returns an error, or panics | comes again after a wait of about n⁴ seconds (plus or minus 10%) after take n: around a second after the first, 16 seconds after the second, 10 minutes after the fifth, at most 24 hours |
+| returns `queue.RetryIn(d)` | comes again after `d`, and the take does not count. Use it when a service asks you to wait. After `MaxRun` (30 minutes), `RetryIn` counts as a failure |
 | returns `queue.NoRetry(err)` | is dead now. Use it for a message that can never work, such as one that does not parse |
 
-After 20 runs that do not succeed, a message is dead too. The queue keeps a dead message with its error for 30 days, and nothing hands it out again until you requeue it. Nothing tells you that a message died unless you look: the `Logger` writes a line at level Error for each one, and the `sqlite` section of `go tool tifa deploy stats`, which the template adds, has the numbers of each queue.
+After 20 takes that do not succeed, a message is dead too. Every take counts, also one where the program died before the handler returned. A message that came due and was not taken for 7 days is dead as well, for example when no worker runs. The queue keeps a dead message with its error for 30 days, but only the newest 10,000 of each subscription, so they can go sooner. Nothing hands a dead message out again until you requeue it, and `Consume(ctx, h, queue.Dead())` hands them to a handler of yours, for example to report them. Nothing tells you that a message died unless you look: the `Logger` writes a line at level Error for each message that dies in a handler, but not one for each that dies of the 7 days, and the `sqlite` section of `go tool tifa deploy stats`, which the template adds, has the numbers of each queue.
 
-A message may be handled twice: the program can die after the handler did its work and before the queue wrote that down. Write handlers that are safe to repeat. `m.ID` stays the same each time the message comes, so use it as the key of what the handler writes, or as the idempotency key of the service it calls.
+A message may be handled twice: the program can die after the handler did its work and before the queue wrote that down. Write handlers that are safe to repeat. Within one subscription `m.ID` stays the same each time the message comes, so use it as the key of what the handler writes, or as the idempotency key of the service it calls.
 
 Once the bug is fixed, put the dead messages back. `q.Dead(ctx, n)` lists them with their `Error`, and `q.Requeue(ctx, ids...)` gives them another go. Put this in a [command of the app](commands.md), which opens the database itself (`OpenDB(DBPath)`, then `queue.New` with the name of the queue) and runs beside the app on the same file:
 
@@ -256,7 +258,7 @@ for after := int64(0); ; {
 
 ## Scheduled work
 
-The queue has no schedule of its own. Use a timer in `OnStart` and publish a message each time it is due, with `Dedup` so only one message exists for each period, across timer ticks, restarts and servers. `queueDigest` runs every minute (see `every` above) and publishes today's digest once it is past 08:00 UTC:
+The queue has no schedule of its own. Use a timer in `OnStart` and publish a message each time it is due, with `Dedup` so only one message exists for each period, across timer ticks, restarts and servers that use the same database file. `queueDigest` runs every minute (see `every` above) and publishes today's digest once it is past 08:00 UTC:
 
 ```go
 // app/worker.go
@@ -285,8 +287,8 @@ A `Load` or a method handler holds a visitor waiting. Keep these out of it:
 
 ## Limits
 
-- **One server.** The queue is in the SQLite file, so only programs on that machine reach it. An app on several servers with a database server needs another queue ([Several servers](../build-and-deploy/deploy-several-servers.md)).
-- **Order is close, not exact.** A queue handles 10 messages at once, so two can finish in either order. `queue.Workers(1)` makes it one at a time.
+- **One server.** The queue is in the SQLite file, so only programs on that machine reach it. Servers that each have their own SQLite file have separate queues, and `Dedup` does not work between them. An app on several servers with a database server needs another queue ([Several servers](../build-and-deploy/deploy-several-servers.md)).
+- **Order is close, not exact.** A `Consume` handles 10 messages at once, so two can finish in either order. `queue.Workers(1)` makes that one `Consume` handle one at a time. It does not limit another `Consume` on the queue.
 - **Power cuts.** A crash or a deploy never loses a published message. `tifa new` opens the database with `synchronous(NORMAL)`, so a power cut can lose the last commits of the database, the messages with them.
 
 ## Test it
@@ -317,7 +319,7 @@ func TestAPublishedDigestIsHandled(t *testing.T) {
 }
 ```
 
-A retry waits a second at least, so a test that needs one has the handler return `queue.RetryIn(10 * time.Millisecond)` the first time. Test the hooks together: `OnStart` with a temporary `DBPath`, then `OnShutdown`, which must return without error.
+A retry waits about a second (0.9 to 1.1 seconds) at least, so a test that needs one has the handler return `queue.RetryIn(10 * time.Millisecond)` the first time. Test the hooks together: `OnStart` with a temporary `DBPath`, then `OnShutdown`, which must return without error.
 
 ## Check it on the real program
 

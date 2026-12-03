@@ -2,7 +2,7 @@
 summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、队列里的一条消息、同一个事务'
 audience: app
 order: 5
-translatedFrom: a6bc9cf5ffed
+translatedFrom: 7748ff66cd3c
 read_when:
   - '从 Tifa 应用发欢迎邮件、收据、密码重置或其他任何邮件'
   - '添加 SMTP 设置，或者不让 SMTP 密码出现在代码里'
@@ -99,8 +99,8 @@ var SendMail = sendSMTP
 // mail, and the mail is queued if and only if the change is saved. The request does not wait for
 // the mail server.
 func QueueMail(ctx context.Context, tx *sql.Tx, m Mail) error {
-	// A wrong address would fail 20 times and then sit among the dead messages. Refuse it here,
-	// where the caller can still tell the visitor.
+	// A malformed address would fail 20 times and then sit among the dead messages. Refuse it
+	// here, where the caller can still tell the visitor. This checks the syntax only.
 	if _, err := netmail.ParseAddress(m.To); err != nil {
 		return fmt.Errorf("mail: recipient: %w", err)
 	}
@@ -181,7 +181,7 @@ if _, err := notes.ClientOptions(); err != nil {
 - **每封邮件一个新连接。** `DialAndSendWithContext` 连接、发送、再关闭。小应用发的邮件很少，邮件之间也没有什么开着的东西会坏。只有在成批发送时才让一个连接一直开着。
 - **`starttls` 要求 TLS**（`TLSMandatory`）：如果服务器不提供，发送就失败，消息会重试，而不是让密码明文发出去。`none` 用于你自己机器上的收信工具。
 - **先发纯文本。** 邮件是 `text/plain`。要加 HTML 部分，go-mail 有 `msg.AddAlternativeString(mail.TypeTextHTML, html)`，写在 `SetBodyString` 之后。HTML 用 `html/template` 来构建，这样访客输入的内容会被转义。
-- **重试应付的是服务器宕机，不是地址写错。** 每个错误都会让消息再来一次，等待越来越久，最多运行 20 次，约 6 天。写错的地址更早就被拒绝了，在 `QueueMail` 里，用的是 `net/mail`。
+- **重试应付的是服务器宕机，不是格式错误的地址。** 每个错误都会让消息再来一次，等待越来越久，最多取走 20 次，约 6 天。之后消息成为死信，这封邮件就永远不会发出（见[死信](jobs.zh-CN.md#retries-and-dead-messages)）。格式错误的地址更早就被拒绝了，在 `QueueMail` 里，用的是 `net/mail`。它只检查语法：格式正确但并不存在的地址会被排入队列，到发送时才被邮件服务器拒绝。
 - **邮件至少发一次。** 如果服务器收下邮件之后、队列记下这件事之前程序死了，邮件会发出两次。对在意这一点的邮件，在正文里放一个 id，或者把发送状态保存在你自己的表里。
 - **Date、Message-ID 和中文主题的编码** 都由 go-mail 添加。
 
@@ -214,7 +214,7 @@ func AddTodo(ctx context.Context, title string) (Todo, error) {
 
 `MailNotify` 是又一个选项（`tifa.String("mail.notify", "", ...)`）：为空就不发。事务一提交，处理函数就响应。待办和它的邮件要么都保存了，要么都没有。
 
-发给访客的邮件，比如收据，用同样的方式排入，把访客的地址放进 `To`。访客要求发的邮件（密码重置）仍然是一条消息：页面说「我们已经发了」，邮件一秒之后到达。
+发给访客的邮件，比如收据，用同样的方式排入，把访客的地址放进 `To`。访客要求发的邮件（密码重置）仍然是一条消息：页面说「我们正在发送」，邮件通常几秒内到达。但没有任何东西保证它一定会到达，也不保证何时到达：邮件服务器宕机或拒收地址都会拖延它，取走 20 次之后它就被丢弃。
 
 ## 不发送也能测试 {#test-without-sending}
 
@@ -250,18 +250,28 @@ func TestAddTodoQueuesAMailOnlyWhenAskedTo(t *testing.T) {
 
 ```go
 // testdb/testdb.go
-// CaptureMail replaces notes.SendMail for the length of the test and returns the mail it was
-// asked to send, in order.
-func CaptureMail(t *testing.T) *[]notes.Mail {
+// CaptureMail replaces notes.SendMail for the length of the test and returns a function that
+// gives the mail it was asked to send so far. Handlers run at the same time, so the order is
+// not fixed.
+func CaptureMail(t *testing.T) func() []notes.Mail {
 	t.Helper()
-	var sent []notes.Mail
+	var (
+		mu   sync.Mutex
+		sent []notes.Mail
+	)
 	old := notes.SendMail
 	notes.SendMail = func(_ context.Context, m notes.Mail) error {
+		mu.Lock()
+		defer mu.Unlock()
 		sent = append(sent, m)
 		return nil
 	}
 	t.Cleanup(func() { notes.SendMail = old })
-	return &sent
+	return func() []notes.Mail {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(sent)
+	}
 }
 ```
 

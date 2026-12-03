@@ -2,7 +2,7 @@
 summary: '在 Tifa 应用里做请求之外的工作：sqlite 队列、发布、重试、死信、定时'
 audience: app
 order: 6
-translatedFrom: 96c83a262d88
+translatedFrom: f2ca20ac0dc1
 read_when:
   - '发邮件、调用慢的服务，或者做任何不该让访客等待的工作'
   - '重启时工作不能丢，失败要重试，或者消息必须在写入保存之后才存在'
@@ -13,7 +13,7 @@ read_when:
 
 # 后台任务 {#background-work}
 
-Tifa 应用就是一个程序，所以后台工作就是这个程序里的一个 goroutine，不需要另外运行队列服务。工作必须在重启后还在、失败后还要重试时，用 [liustack/sqlite](https://github.com/liustack/sqlite) 的队列，它就是 `tifa new` 已经锁定版本的数据库驱动。消息和应用的数据放在同一个数据库文件里。请求发布一条消息，后台的处理函数去做这件事，处理函数失败了，队列稍后再运行它。程序停止前发布的消息，下次启动后会被处理。
+Tifa 应用就是一个程序，所以后台工作就是这个程序里的一个 goroutine，不需要另外运行队列服务。工作必须在重启后还在、失败后还要重试时，用 [liustack/sqlite](https://github.com/liustack/sqlite) 的队列，它就是 `tifa new` 已经锁定版本的数据库驱动。消息和应用的数据放在同一个数据库文件里。请求发布一条消息，后台的处理函数去做这件事，处理函数失败了，队列稍后再运行它。程序停止前发布的消息，下次启动后会被处理，除非 7 天都没有 worker 取走它。
 
 应用在 `OnStart` 里启动自己的 goroutine，在 `OnShutdown` 里停掉它们，和其他任何共享资源一样（[应用的结构](../start/structure.zh-CN.md#2-shared-resources-and-other-dependencies)）。本文只写 Tifa 应用特有的部分，确切的规则见[队列的参考文档](https://github.com/liustack/sqlite/blob/main/docs/queue.md)。丢了也无妨的工作不需要队列，一个 goroutine 加一个 ticker 就够了（见下面的 `every`）。代码来自用 `tifa new` 创建的一个临时应用（模块是 `example.com/notes`），数据库用法和[用 SQLite 保存数据](database.zh-CN.md)一样。
 
@@ -76,7 +76,7 @@ import (
 	"github.com/liustack/sqlite/queue"
 
 	"example.com/notes"
-	"example.com/notes/app/issues"
+	"example.com/notes/app/todos"
 )
 
 var (
@@ -90,7 +90,7 @@ func startBackground() {
 	var ctx context.Context
 	ctx, cancelBackground = context.WithCancel(context.Background())
 	background.Go(func() { consume(ctx, notes.Mails, notes.MailJob) }) // see the guide on email
-	background.Go(func() { consume(ctx, notes.Digests, issues.Digest) })
+	background.Go(func() { consume(ctx, notes.Digests, todos.Digest) })
 	background.Go(func() { every(ctx, time.Minute, queueDigest) })
 }
 
@@ -147,7 +147,9 @@ startBackground() // last, so an error above leaves nothing running
 stopBackground()
 ```
 
-context 结束时，`Consume` 不再取新消息，给正在运行的处理函数最多 8 秒返回，然后取消它们的 context，再给 1 秒。这在 `shutdown_timeout` 的 10 秒之内，也在 Docker 杀掉容器前等待的 10 秒之内。把处理函数的 context 传给它调用的每一个函数，它才能及时停下。处理函数没有返回的消息，在它被占用的时间结束后会再次出现，最多 30 秒。
+context 结束时，`Consume` 不再取新消息，最多等 8 秒让正在运行的处理函数返回。然后它取消这些处理函数的 context，再等 1 秒，再等它自己对数据库的写入完成，然后返回。这段等待排在等请求之后，所以像 Docker 默认那样 10 秒后杀掉程序的平台，可能会先动手。被这样截断的消息，在它被占用的时间结束后会再次出现，最多 30 秒。
+
+不理会自己 context 的处理函数，可能比 `Consume` 活得更久，到那时它碰到的可能是 `OnShutdown` 已经关掉的数据库。所以每个处理函数都要把 context 传给它调用的每一个函数，并在 context 结束时返回，`stopBackground` 也要在 `DB.Close` 之前运行。
 
 `Consume` 只有在无法继续时才返回错误：数据库连续一分钟出错，数据库被关闭，或者所有 worker 都卡在处理函数里。`consume` 会把它记到日志里。出现这种情况就重启程序。
 
@@ -156,7 +158,7 @@ context 结束时，`Consume` 不再取新消息，给正在运行的处理函�
 `Publish` 在消息提交之后才返回，所以路由可以马上回应：
 
 ```go
-// app/issues/route.go
+// app/digest/route.go
 func POST(c *tifa.Ctx) error {
 	return notes.Digests.Publish(c.Context(), []byte("requested by a visitor"))
 }
@@ -193,8 +195,8 @@ return tx.Commit()
 处理函数就是应用里的一个函数。返回 `nil` 表示做完了，消息被删除。返回错误或者 panic 表示稍后再试：
 
 ```go
-// app/issues/digest.go
-package issues
+// app/todos/digest.go
+package todos
 
 import (
 	"context"
@@ -208,10 +210,10 @@ import (
 // Digest is the handler of the queue notes.Digests. It runs after OnStart, so it may use notes.DB.
 func Digest(ctx context.Context, m *queue.Message) error {
 	var open int
-	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE NOT closed`).Scan(&open); err != nil {
+	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM todos WHERE NOT done`).Scan(&open); err != nil {
 		return err // again later
 	}
-	slog.InfoContext(ctx, "open issues", "count", open, "day", string(m.Body))
+	slog.InfoContext(ctx, "open todos", "count", open, "day", string(m.Body))
 	return nil
 }
 ```
@@ -227,13 +229,13 @@ func Digest(ctx context.Context, m *queue.Message) error {
 | 处理函数 | 消息 |
 | --- | --- |
 | 返回 `nil` | 完成并被删除 |
-| 返回错误，或者 panic | 等一会儿再来：第一次运行后 1 秒，第二次后 16 秒，第五次后 10 分钟，最长 24 小时 |
-| 返回 `queue.RetryIn(d)` | `d` 之后再来，这次运行不计数。服务要求你等一等时用它 |
+| 返回错误，或者 panic | 等一会儿再来，第 n 次取走后约等 n⁴ 秒（上下浮动 10%）：第一次后约 1 秒，第二次后 16 秒，第五次后 10 分钟，最长 24 小时 |
+| 返回 `queue.RetryIn(d)` | `d` 之后再来，这次取走不计数。服务要求你等一等时用它。如果是在 `MaxRun`（30 分钟）之后才返回，`RetryIn` 算作失败 |
 | 返回 `queue.NoRetry(err)` | 立即成为死信。永远不可能成功的消息用它，比如解析不了的 |
 
-运行 20 次都没成功，消息也会成为死信。队列把死信连同它的错误保存 30 天，在你重新排入之前不会再有人处理它。除非你去看，否则没有任何东西会告诉你有消息死了：`Logger` 为每一条死信写一行 Error 级别的日志，模板加上的 `go tool tifa deploy stats` 的 `sqlite` 部分里有每个队列的数字。
+取走 20 次都没成功，消息也会成为死信。每次取走都计数，程序在处理函数返回之前死掉的那一次也算。到期后 7 天都没有被取走的消息同样会成为死信，比如没有 worker 在运行时。队列把死信连同它的错误保存 30 天，但每个订阅只保留最新的 10,000 条，所以可能更早被删。在你重新排入之前不会再有人处理死信，而 `Consume(ctx, h, queue.Dead())` 可以把它们交给你自己的处理函数，比如用来上报。除非你去看，否则没有任何东西会告诉你有消息死了：`Logger` 为每一条在处理函数里死掉的消息写一行 Error 级别的日志，但不会为因 7 天没被取走而死的消息逐条写，模板加上的 `go tool tifa deploy stats` 的 `sqlite` 部分里有每个队列的数字。
 
-一条消息可能被处理两次：程序可能在处理函数做完事之后、队列记下这件事之前死掉。要把处理函数写成重复执行也没问题。`m.ID` 在消息每次出现时都不变，所以可以把它当作处理函数写入的键，或者当作它调用的服务的幂等键。
+一条消息可能被处理两次：程序可能在处理函数做完事之后、队列记下这件事之前死掉。要把处理函数写成重复执行也没问题。在同一个订阅里，`m.ID` 在消息每次出现时都不变，所以可以把它当作处理函数写入的键，或者当作它调用的服务的幂等键。
 
 bug 修好之后，把死信放回去。`q.Dead(ctx, n)` 列出它们和它们的 `Error`，`q.Requeue(ctx, ids...)` 让它们再试一次。把这段放进[应用的命令](commands.zh-CN.md)里，命令自己打开数据库（`OpenDB(DBPath)`，然后用队列的名字 `queue.New`），和应用在同一个文件上并行运行：
 
@@ -257,7 +259,7 @@ for after := int64(0); ; {
 
 ## 定时任务 {#scheduled-work}
 
-队列自己没有定时功能。在 `OnStart` 里用一个定时器，每次到点就发布一条消息，并用 `Dedup`，这样每个时间段只存在一条消息，不论定时器触发多少次、重启多少次、有多少台服务器。`queueDigest` 每分钟运行一次（见上面的 `every`），过了 UTC 08:00 就发布当天的摘要：
+队列自己没有定时功能。在 `OnStart` 里用一个定时器，每次到点就发布一条消息，并用 `Dedup`，这样每个时间段只存在一条消息，不论定时器触发多少次、重启多少次、有多少台服务器在用同一个数据库文件。`queueDigest` 每分钟运行一次（见上面的 `every`），过了 UTC 08:00 就发布当天的摘要：
 
 ```go
 // app/worker.go
@@ -286,8 +288,8 @@ func queueDigest(ctx context.Context) error {
 
 ## 限制 {#limits}
 
-- **一台服务器。** 队列在 SQLite 文件里，所以只有那台机器上的程序够得着它。有多台服务器、用数据库服务器的应用需要别的队列（[多台服务器](../build-and-deploy/deploy-several-servers.zh-CN.md)）。
-- **顺序接近，不精确。** 一个队列同时处理 10 条消息，所以两条可能以任意顺序完成。`queue.Workers(1)` 让它一次一条。
+- **一台服务器。** 队列在 SQLite 文件里，所以只有那台机器上的程序够得着它。各自有自己 SQLite 文件的服务器，队列是分开的，`Dedup` 在它们之间不起作用。有多台服务器、用数据库服务器的应用需要别的队列（[多台服务器](../build-and-deploy/deploy-several-servers.zh-CN.md)）。
+- **顺序接近，不精确。** 一个 `Consume` 同时处理 10 条消息，所以两条可能以任意顺序完成。`queue.Workers(1)` 让这一个 `Consume` 一次处理一条，它限制不了这个队列上的其他 `Consume`。
 - **断电。** 崩溃或部署绝不会丢掉已经发布的消息。`tifa new` 用 `synchronous(NORMAL)` 打开数据库，所以断电可能丢掉数据库最后的提交，消息也在其中。
 
 ## 测试 {#test-it}
@@ -318,7 +320,7 @@ func TestAPublishedDigestIsHandled(t *testing.T) {
 }
 ```
 
-重试至少要等一秒，所以需要重试的测试，让处理函数第一次返回 `queue.RetryIn(10 * time.Millisecond)`。把 hook 放在一起测：用临时的 `DBPath` 运行 `OnStart`，再运行 `OnShutdown`，它必须不带错误返回。
+重试至少要等约一秒（0.9 到 1.1 秒），所以需要重试的测试，让处理函数第一次返回 `queue.RetryIn(10 * time.Millisecond)`。把 hook 放在一起测：用临时的 `DBPath` 运行 `OnStart`，再运行 `OnShutdown`，它必须不带错误返回。
 
 ## 在真实程序上检查 {#check-it-on-the-real-program}
 

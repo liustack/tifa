@@ -98,8 +98,8 @@ var SendMail = sendSMTP
 // mail, and the mail is queued if and only if the change is saved. The request does not wait for
 // the mail server.
 func QueueMail(ctx context.Context, tx *sql.Tx, m Mail) error {
-	// A wrong address would fail 20 times and then sit among the dead messages. Refuse it here,
-	// where the caller can still tell the visitor.
+	// A malformed address would fail 20 times and then sit among the dead messages. Refuse it
+	// here, where the caller can still tell the visitor. This checks the syntax only.
 	if _, err := netmail.ParseAddress(m.To); err != nil {
 		return fmt.Errorf("mail: recipient: %w", err)
 	}
@@ -180,7 +180,7 @@ Decisions in it:
 - **A new connection for each mail.** `DialAndSendWithContext` connects, sends and closes. A small app sends few mails, and nothing stays open between them to break. Keep one connection open only when you send in bursts.
 - **TLS is required** with `starttls` (`TLSMandatory`): if the server does not offer it, the send fails and the message is tried again, instead of the password going out in the clear. `none` is for a catcher on your own machine.
 - **Plain text first.** The mail is `text/plain`. For an HTML part, go-mail has `msg.AddAlternativeString(mail.TypeTextHTML, html)` after `SetBodyString`. Build the HTML with `html/template`, so what a visitor typed is escaped.
-- **The retry covers a down server, not a wrong address.** Every error makes the message come again, after longer and longer waits, up to 20 runs over about 6 days. A wrong address is refused earlier, in `QueueMail`, with `net/mail`.
+- **The retry covers a down server, not a malformed address.** Every error makes the message come again, after longer and longer waits, up to 20 takes over about 6 days. Then the message is dead and the mail is never sent ([dead messages](jobs.md#retries-and-dead-messages)). A malformed address is refused earlier, in `QueueMail`, with `net/mail`. That checks the syntax only: an address that is well formed but does not exist is queued, and the mail server turns it down at send time.
 - **The mail is at least once.** If the program dies after the server took the mail and before the queue wrote that down, the mail goes out twice. For mails where that matters, put an id in the text, or keep the sending state in your own table.
 - **Date, Message-ID and the encoding of a Chinese subject** are added by go-mail.
 
@@ -213,7 +213,7 @@ func AddTodo(ctx context.Context, title string) (Todo, error) {
 
 `MailNotify` is one more option (`tifa.String("mail.notify", "", ...)`): empty sends none. The handler answers as soon as the transaction commits. Either the todo and its mail are both saved or neither is.
 
-A mail to a visitor, such as a receipt, is queued the same way, with the visitor's address in `To`. A mail the visitor asked for (a password reset) is still a message: the page says "we sent it", and the mail arrives a second later.
+A mail to a visitor, such as a receipt, is queued the same way, with the visitor's address in `To`. A mail the visitor asked for (a password reset) is still a message: the page says "we are sending it", and the mail usually arrives within seconds. Nothing guarantees that it arrives at all, or when: a down mail server or a refused address delays it, and after 20 takes it is dropped.
 
 ## Test without sending
 
@@ -249,18 +249,28 @@ func TestAddTodoQueuesAMailOnlyWhenAskedTo(t *testing.T) {
 
 ```go
 // testdb/testdb.go
-// CaptureMail replaces notes.SendMail for the length of the test and returns the mail it was
-// asked to send, in order.
-func CaptureMail(t *testing.T) *[]notes.Mail {
+// CaptureMail replaces notes.SendMail for the length of the test and returns a function that
+// gives the mail it was asked to send so far. Handlers run at the same time, so the order is
+// not fixed.
+func CaptureMail(t *testing.T) func() []notes.Mail {
 	t.Helper()
-	var sent []notes.Mail
+	var (
+		mu   sync.Mutex
+		sent []notes.Mail
+	)
 	old := notes.SendMail
 	notes.SendMail = func(_ context.Context, m notes.Mail) error {
+		mu.Lock()
+		defer mu.Unlock()
 		sent = append(sent, m)
 		return nil
 	}
 	t.Cleanup(func() { notes.SendMail = old })
-	return &sent
+	return func() []notes.Mail {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(sent)
+	}
 }
 ```
 
