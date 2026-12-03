@@ -4,6 +4,12 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-04
+
+### Changed
+
+- Every doc for apps, in English and Chinese, has a `description` in its front matter: one line on what the reader can do once they have read it. tifago.com shows it under the title and gives it to search engines and link previews. Nothing in an app changes.
+
 ## [0.12.2] - 2026-12-04
 
 ### Changed
