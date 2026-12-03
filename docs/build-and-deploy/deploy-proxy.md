@@ -1,5 +1,6 @@
 ---
 summary: 'Put a load balancer, a CDN, your own Cloudflare, a reverse proxy or the optional nginx of Tifa in front of a Tifa app: `deploy.front: external` with `server.addr`, `nginx`, the CDN settings and cross-origin 403s behind a proxy'
+description: 'Run your app behind your provider''s load balancer, a CDN, your own Cloudflare or nginx, with the right settings and no surprise cross-site 403s.'
 audience: app
 order: 14
 read_when:

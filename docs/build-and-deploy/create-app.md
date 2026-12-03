@@ -1,5 +1,6 @@
 ---
 summary: 'Create an app with `tifa new`: what it writes, the module path and package name rules, and how to install the `tifa` command'
+description: 'Start from a small working app with `tifa new`, know what each file it wrote is for, and type `tifa dev` instead of `go tool tifa dev`.'
 audience: app
 order: 1
 read_when:

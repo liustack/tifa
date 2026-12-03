@@ -1,5 +1,6 @@
 ---
 summary: 'Deploy through a Cloudflare Tunnel with `connect: cloudflare`, from your machine with a service token of its own or from CI, and keep the CDN cache clear after a deploy'
+description: 'Deploy through a Cloudflare Tunnel so your server needs no open ssh port, and clear the CDN cache of your site after each deploy.'
 audience: app
 order: 13
 read_when:

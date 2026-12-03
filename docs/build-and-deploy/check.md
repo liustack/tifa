@@ -1,5 +1,6 @@
 ---
 summary: 'Check an app and read what Tifa knows about it: `tifa check`, `gen`, `routes`, `version`, `info`'
+description: 'Run one command that tells you whether a change is ready, list every route of the app, and get the versions to paste into a bug report.'
 audience: app
 order: 7
 read_when:

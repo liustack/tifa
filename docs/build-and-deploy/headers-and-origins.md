@@ -1,5 +1,6 @@
 ---
 summary: 'Set security headers, a Content-Security-Policy and allow cross-site writes: `server.csp`, framing, `cross-origin request detected`'
+description: 'Fix a 403 `cross-origin request detected`, let another site frame a page, or turn on a Content-Security-Policy without blocking your own scripts.'
 audience: app
 order: 20
 read_when:

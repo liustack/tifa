@@ -1,5 +1,6 @@
 ---
 summary: 'What Tifa v0.1 keeps stable for apps and what may change: packages, file conventions, commands'
+description: 'Before you upgrade, see which parts of Tifa change only in a minor release with upgrade notes, and which names may change in any release.'
 audience: app
 order: 4
 read_when:

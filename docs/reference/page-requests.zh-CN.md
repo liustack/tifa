@@ -1,8 +1,9 @@
 ---
 summary: '构建出的程序怎样回答页面请求：静态文件、渲染、记忆和 ETag、错误，以及会话怎样发送'
+description: '一步步跟着页面请求走过构建出的程序，从而解释得了 304、渲染结果、错误和会话 cookie。'
 audience: app
 order: 13
-translatedFrom: 0ed51899860d
+translatedFrom: e1ed29664c2b
 read_when:
   - '想知道对页面或导航数据的请求在程序里做了什么，以什么顺序做'
 ---

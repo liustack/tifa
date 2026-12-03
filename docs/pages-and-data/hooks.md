@@ -1,5 +1,6 @@
 ---
 summary: 'Set up the whole app in app/hooks.go and app/setup.ts: OnStart, OnShutdown, OnRequest, OnError, OnCommand, middleware'
+description: 'Open the database at start and close it cleanly on stop, and give the whole app one place for request checks, error reports and middleware.'
 audience: app
 order: 11
 read_when:

@@ -1,8 +1,9 @@
 ---
 summary: '用 `connect: cloudflare` 通过 Cloudflare Tunnel 部署（从你的机器用它自己的 service token，或者从 CI），并在部署之后清除 CDN 缓存'
+description: '通过 Cloudflare Tunnel 部署，服务器不用开放 ssh 端口，每次部署之后还会清掉站点的 CDN 缓存。'
 audience: app
 order: 13
-translatedFrom: 4369b2d6918f
+translatedFrom: ba42a612053a
 read_when:
   - '用 cf 把应用放到 Cloudflare Tunnel 后面，或者想知道 tifa deploy setup 在 Cloudflare 里改了什么、怎样撤销'
   - '某次部署提示 CDN 缓存没有清除，或者你想添加或替换清除缓存用的令牌（setup 把它保存在服务器上）'

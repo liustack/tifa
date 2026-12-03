@@ -1,8 +1,9 @@
 ---
 summary: 'Tifa 应用的文件放在哪里：根包、app/hooks.go、app/ 里的领域、共享资源、包的导入'
+description: '决定类型、查询和数据库这类共享客户端放在哪里，让导入只朝一个方向走，领域变大时也能解开导入循环。'
 audience: app
 order: 4
-translatedFrom: 4bdc7973042e
+translatedFrom: feacb7b507cc
 read_when:
   - '新建 Tifa 应用'
   - '决定一个类型、一条查询、一个共享资源或 Redis 这样的客户端放在哪里'

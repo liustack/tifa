@@ -1,8 +1,9 @@
 ---
 summary: '在 Tifa 应用里用 golang.org/x/oauth2 做 Google 或 GitHub 登录：放在短 cookie 里的 state 和 PKCE，调用 SetSession 的回调，按已验证邮箱关联账号，以及用 POST 回调的服务商'
+description: '加上用 Google 或 GitHub 登录，决定什么时候可以关联已有账号，并在不连服务商的情况下测试回调。'
 audience: app
 order: 15
-translatedFrom: da787be15cd2
+translatedFrom: 776b120b8f83
 read_when:
   - '加「用 Google 登录」「用 GitHub 登录」，或其他 OAuth 2 或 OpenID Connect 登录'
   - '服务商用 POST 把访客送回来（用 Apple 登录），回调得到 403 `cross-origin request detected`'

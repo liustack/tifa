@@ -1,8 +1,9 @@
 ---
 summary: '`tifa build` 写到 .tifa/ 里的文件，以及应用需要的 tsconfig.json 和 vite.config.ts'
+description: '弄清 `.tifa/` 下每个文件的来历、哪些可以依赖，并配好应用需要的 `vite.config.ts` 和 `tsconfig.json`。'
 audience: app
 order: 8
-translatedFrom: a969c79f24cf
+translatedFrom: d68a3ee6440c
 read_when:
   - '说不清 .tifa/ 下某个文件是从哪里来的'
   - '设置 `vite.config.ts` 或 `tsconfig.json` 的 `paths`，或者想知道 Tifa 为什么用 Vite 打包'

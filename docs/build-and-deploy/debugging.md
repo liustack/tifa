@@ -1,5 +1,6 @@
 ---
 summary: 'Debug an app under tifa dev: Delve on the Go side through the process ID in `tifa dev status`, React components in the browser, and what a server render prints'
+description: 'Step through your Go code with Delve while `tifa dev` runs, debug React in the browser, and see what a component did in the server render.'
 audience: app
 order: 6
 read_when:

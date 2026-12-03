@@ -11,6 +11,7 @@
 #
 #   ---
 #   summary: 'One line saying what the doc answers'
+#   description: 'What the reader can do once they have read it' (app docs only, see below)
 #   audience: app
 #   read_when:
 #     - Situation in which an agent should read it
@@ -27,6 +28,11 @@
 # prints. A change to the English file changes that hash, so the check fails until the Chinese file is
 # updated and carries the new hash. A doc with audience: dev has no Chinese partner. The index lists
 # the English files only.
+#
+# An app doc and its Chinese partner also have a description: the line tifago.com shows under the
+# title and gives search engines and link previews. It says what the reader can do once they have read
+# the doc, in 70 to 160 characters in English and 25 to 80 in Chinese. The summary is what agents read
+# to find a doc. TestEveryAppDocHasADescription in cmd/tifa checks it.
 #
 # read_when also accepts the inline form: read_when: [a, b]
 #

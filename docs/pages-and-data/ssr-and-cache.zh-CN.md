@@ -1,8 +1,9 @@
 ---
 summary: '页面怎样渲染和保存：SSR、Memo、Cache、Cache-Control、CDN、私有页面'
+description: '逐页决定是否在服务端渲染、是否允许 CDN 保存，同时不把一个访客的私人数据给另一个人看到。'
 audience: app
 order: 13
-translatedFrom: ddac0b0eaeba
+translatedFrom: d6ca1cf3b373
 read_when:
   - '用 `SSR`、`Memo` 或 `Cache` 给某个页面打开或关闭服务端渲染、渲染记忆或 `Cache`'
   - '用 `const Cache` 让 CDN 保存一个公开页面几分钟，了解哪些内容会变成匿名，或者遇到在这种页面里读取 Cookie 或会话的构建错误'

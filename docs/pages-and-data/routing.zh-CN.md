@@ -1,8 +1,9 @@
 ---
 summary: '文件夹怎样变成 URL：参数、重叠的路由、一个文件夹里的文件'
+description: '把想要的 URL 变成对应的文件夹，在 Go 和 TypeScript 里读出它的参数，并修好因文件夹名或路由重叠而失败的构建。'
 audience: app
 order: 1
-translatedFrom: c8533cee1107
+translatedFrom: cadba70e0ab6
 read_when:
   - '决定一个路由放进哪个文件夹，或者构建拒绝了某个文件夹名或两个重叠的路由'
   - '给路由加参数，或者在 Go 里用 `c.Param`、在 TypeScript 里用 `Link` 和 `params` 读取它'

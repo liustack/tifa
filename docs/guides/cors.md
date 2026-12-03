@@ -1,5 +1,6 @@
 ---
 summary: 'Let a page on another site call the API of a Tifa app: answer the OPTIONS preflight in OnRequest, set Access-Control-Allow-*, and how that fits with server.trusted_origins'
+description: 'Let a front end or partner site on another origin call your API from the browser, and tell a CORS error apart from Tifa''s cross-site 403.'
 audience: app
 order: 17
 read_when:

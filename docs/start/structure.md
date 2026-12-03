@@ -1,5 +1,6 @@
 ---
 summary: 'Where the files of a Tifa app go: the root package, app/hooks.go, app/ domains, shared resources, package imports'
+description: 'Decide where a type, a query or a shared client like the database goes, keep imports flowing one way, and untangle an import cycle as a domain grows.'
 audience: app
 order: 4
 read_when:

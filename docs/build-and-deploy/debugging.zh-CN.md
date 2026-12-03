@@ -1,8 +1,9 @@
 ---
 summary: '在 tifa dev 下调试应用：通过 `tifa dev status` 里的进程 ID 用 Delve 调试 Go 一侧，在浏览器里调试 React 组件，以及服务端渲染会打印什么'
+description: '在 `tifa dev` 运行时用 Delve 单步调试 Go 代码，在浏览器里调试 React，并看到组件在服务端渲染时做了什么。'
 audience: app
 order: 6
-translatedFrom: 8864e93480c9
+translatedFrom: 56b13f3786b2
 read_when:
   - '`tifa dev` 运行时，用调试器单步调试路由、Load 或处理函数的 Go 代码'
   - '想知道组件在服务端渲染时做了什么，或者页面为什么在服务端渲染得不一样'

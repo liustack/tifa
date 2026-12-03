@@ -1,8 +1,9 @@
 ---
 summary: '把 Tifa 应用放到服务器上：`tifa deploy`、tifa.yaml 的 `deploy` 块、指定服务器、部署、回滚、更多开发者'
+description: '用 `tifa deploy` 把应用放到自己的 Linux 服务器上，重启不拒绝请求，新版本没通过检查时自动退回上一版。'
 audience: app
 order: 10
-translatedFrom: fc5dc8baf18e
+translatedFrom: fbd3c870690e
 read_when:
   - '第一次把 Tifa 应用放到 VPS 或容器里'
   - '运行 tifa deploy、tifa deploy setup 或 tifa deploy rollback，或者某次部署没通过健康检查而回退了'

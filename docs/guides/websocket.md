@@ -1,5 +1,6 @@
 ---
 summary: 'Add a WebSocket endpoint to a Tifa app with github.com/coder/websocket: a GET handler that hijacks, how OnRequest and the session apply, timeouts, stopping, and what each deploy.front does with it'
+description: 'Add a WebSocket for chat or live pages that keeps working behind nginx or Cloudflare and lets a deploy stop it on time.'
 audience: app
 order: 18
 read_when:

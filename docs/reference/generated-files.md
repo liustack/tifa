@@ -1,5 +1,6 @@
 ---
 summary: 'The files `tifa build` writes to .tifa/, and the tsconfig.json and vite.config.ts an app needs'
+description: 'Tell where each file under `.tifa/` comes from and which ones you may rely on, and set up the `vite.config.ts` and `tsconfig.json` an app needs.'
 audience: app
 order: 8
 read_when:

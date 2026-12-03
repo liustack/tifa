@@ -1,5 +1,6 @@
 ---
 summary: 'Working on a Tifa app with a coding agent: AGENTS.md, Tifa skill, Claude Code, Cursor, Codex, `tifa agents`'
+description: 'Give Claude Code, Cursor, Codex or another coding agent the conventions and docs of the Tifa version your app uses, and keep them current.'
 audience: app
 order: 5
 read_when:

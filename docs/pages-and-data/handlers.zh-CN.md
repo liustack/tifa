@@ -1,8 +1,9 @@
 ---
 summary: 'POST 等方法处理函数：带类型的输入、文件、请求体上限、从页面调用'
+description: '用带类型的输入接收 POST 等写入，包括文件和请求体上限，从页面调用它，并让页面显示写入后的变化。'
 audience: app
 order: 4
-translatedFrom: 91c4596eacad
+translatedFrom: 011de7d38895
 read_when:
   - '在 route.go 里编写 API 路由或方法处理函数'
   - '在方法处理函数里接收文件，或者用 `c.SetBodyLimit` 和 `c.SetReadTimeout` 给某条路由单独设置请求体上限或读取时间'

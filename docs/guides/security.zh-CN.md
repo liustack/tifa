@@ -1,8 +1,9 @@
 ---
 summary: 'Tifa 默认替你防住了什么（跨站写入、会话 cookie、上限、响应头），以及你必须自己做的事'
+description: '上线之前，看清 Tifa 已经替你挡住了哪些攻击，再逐项做完剩下要你自己负责的事。'
 audience: app
 order: 12
-translatedFrom: e368e0400e85
+translatedFrom: b42ff56bbdd5
 read_when:
   - '准备上线，想知道 Tifa 已经防了什么、还有什么留给你'
   - '检查一个应用，或者 coding agent 写的代码，看有没有安全漏洞'

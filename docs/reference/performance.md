@@ -1,5 +1,6 @@
 ---
 summary: 'What a Tifa app serves on one core and how to size it: Next.js, TanStack Start, `ssr.vms`, memory, overload, compression'
+description: 'Pick the CPUs, memory and `ssr.vms` for your app from measured numbers, and see how Tifa compares with Next.js and TanStack Start.'
 audience: app
 order: 3
 read_when:

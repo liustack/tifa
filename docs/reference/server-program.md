@@ -1,5 +1,6 @@
 ---
 summary: 'The generated program: its commands (`serve`, `config`, `version`, `stats` and those of the app), where settings come from, and compression of answers'
+description: 'Know which commands your built program has, such as `serve`, `config` and `stats`, where it reads its settings and how it compresses answers.'
 audience: app
 order: 14
 read_when:

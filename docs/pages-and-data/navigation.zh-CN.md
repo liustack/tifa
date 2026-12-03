@@ -1,8 +1,9 @@
 ---
 summary: 'Link、navigate、useSearch 和带类型的查询参数'
+description: '让 `Link`、`navigate` 和 `useSearch` 检查页面所读查询参数的类型，也明白为什么返回上一页会先显示缓存的数据。'
 audience: app
 order: 5
-translatedFrom: 73075cd05b99
+translatedFrom: fd409da63fd0
 read_when:
   - '给 `Link`、`navigate` 或 `useSearch` 传页面读取的查询参数，或者遇到关于 `search` 的类型错误'
   - '想知道为什么回到一个页面时先显示旧数据'

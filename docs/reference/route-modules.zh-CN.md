@@ -1,8 +1,9 @@
 ---
 summary: '浏览器怎样加载每个页面的代码：按需加载的路由模块、入口脚本和页面预加载的代码块'
+description: '看清浏览器按什么顺序加载页面代码，路由模块顶层的代码何时运行，以及 `INEFFECTIVE_DYNAMIC_IMPORT` 是什么意思。'
 audience: app
 order: 10
-translatedFrom: 8eb2c36db05c
+translatedFrom: 7a7eafd599a9
 read_when:
   - '页面加载代码的顺序和你预想的不一样，或者构建打印了 `INEFFECTIVE_DYNAMIC_IMPORT`'
 ---

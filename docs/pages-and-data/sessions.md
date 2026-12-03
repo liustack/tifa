@@ -1,5 +1,6 @@
 ---
 summary: 'How sessions work in a Tifa app: cookie, memory store, Redis or SQL store, `tifa.SetSessionStore`'
+description: 'Know who is signed in on every request, keep sessions through restarts in SQL or Redis, and show the user''s name in the header from the first paint.'
 audience: app
 order: 10
 read_when:

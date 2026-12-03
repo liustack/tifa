@@ -1,5 +1,6 @@
 ---
 summary: 'Let visitors upload a file: file input, body limit, type check, storage, tests'
+description: 'Let visitors upload pictures or attachments, turn away files that are too large or of the wrong kind, and store and serve the rest.'
 audience: app
 order: 4
 read_when:

@@ -1,5 +1,6 @@
 ---
 summary: 'Link, navigate, useSearch and typed query parameters'
+description: 'Let `Link`, `navigate` and `useSearch` type-check the query parameters a page reads, and see why going back shows cached data first.'
 audience: app
 order: 5
 read_when:

@@ -1,8 +1,9 @@
 ---
 summary: '在 CI 通过之后从 GitHub Actions 部署：`deploy.auto`、分支和工作流，以及 runner 怎样用 `auto.connect` 连到服务器：`direct`、`cloudflare` 或 `tailscale`'
+description: '让推到指定分支的提交在 CI 通过后自动部署，runner 可以直连服务器，也可以经 Cloudflare 或 Tailscale。'
 audience: app
 order: 12
-translatedFrom: 1f93f8b129b7
+translatedFrom: 9cc5b790690b
 read_when:
   - '在 CI 之后用 GitHub Actions 部署，选择由哪个分支部署或它等待哪个工作流（`auto: branch` 和 `needs`），或者收回 CI 用来部署的密钥'
   - '用 `auto.connect: tailscale` 从 CI 部署，创建运行器用来加入你的 tailnet 的 Tailscale 身份，或者某次 CI 运行加入不了 tailnet'

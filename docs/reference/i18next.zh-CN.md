@@ -1,8 +1,9 @@
 ---
 summary: 'Tifa 里的 i18next：`tifa/i18n` 适配器，以及 Vite 插件在 SSR 包里给 i18next 加的缓存'
+description: '通过 `tifa/i18n` 使用 i18next，所有文字都打包进来不用另外请求，并在关掉服务端缓存之前知道它做了什么。'
 audience: app
 order: 15
-translatedFrom: af4ebfebaf6b
+translatedFrom: 9da7ad1c395b
 read_when:
   - '用 `tifa/i18n` 使用 i18next，或者关掉 `build.i18next_cache`'
 ---

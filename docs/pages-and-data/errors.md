@@ -1,5 +1,6 @@
 ---
 summary: 'What an error you return becomes, who sees its text, 404 and ErrorBoundary'
+description: 'Return any error without leaking its details to visitors, give them a clear sentence when you choose to, and show 404s and errors where they belong.'
 audience: app
 order: 7
 read_when:

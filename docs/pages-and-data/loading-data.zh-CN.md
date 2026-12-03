@@ -1,8 +1,9 @@
 ---
 summary: 'route.go 里的 Load、page.tsx 里的数据、route.gen、tifa.HTML、Load 怎样使用 Ctx，以及那里的 c.Request() 含有什么'
+description: '把数据从 route.go 的 `Load` 带着类型送进 page.tsx，并修好关于 `Load` 怎样使用 Ctx 的构建错误。'
 audience: app
 order: 3
-translatedFrom: e6404f57e0e4
+translatedFrom: b9e2b196ff20
 read_when:
   - '编写页面的 `Load`，或者页面的 route.go'
   - '编写 page.tsx，或者使用 `./route.gen` 导出的东西'

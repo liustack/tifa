@@ -1,8 +1,9 @@
 ---
 summary: '用 `tifa build` 构建程序：各个步骤、语言、调试信息、为另一个系统构建、要附上的声明、go.mod'
+description: '把应用构建成一个可执行文件，可为本机或服务器的系统构建，需要时带上调试信息，并附上该随程序分发的声明。'
 audience: app
 order: 8
-translatedFrom: 30e758fa55c2
+translatedFrom: 5156550be613
 read_when:
   - '修改 internal/codegen、cmd/tifa 里的 build 命令，或者 server.Main'
   - '把构建好的程序交给别人，核对要附上哪些声明'

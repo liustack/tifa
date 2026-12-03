@@ -1,8 +1,9 @@
 ---
 summary: 'Tifa 为什么是这样：文件夹就是 URL，每次写入一个地址，没有藏起来的东西'
+description: '弄懂每个 Tifa 应用背后的几条想法，自己就能判断代码该放哪里，也明白为什么没有路由分组和 server functions。'
 audience: app
 order: 3
-translatedFrom: 5c3d372f24c6
+translatedFrom: 11c4044d8ca1
 read_when:
   - '新建 Tifa 应用，想知道它为什么是这样的布局'
   - '在新增一层、一个包或一个辅助函数之前，对照 Tifa 应用应有的样子权衡'

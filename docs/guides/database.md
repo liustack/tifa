@@ -1,5 +1,6 @@
 ---
 summary: 'Keep data with SQLite: migrations with goose and the rules that keep a rollback working, `database is locked`, `db.backup` to R2 or S3, Postgres'
+description: 'Keep your data in SQLite with migrations you can roll back, handle `database is locked`, and back it up to R2 or S3, or use Postgres.'
 audience: app
 order: 2
 read_when:

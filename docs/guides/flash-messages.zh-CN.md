@@ -1,8 +1,9 @@
 ---
 summary: '在 Tifa 应用里重定向之后只显示一次的消息（「已保存」）：处理函数设一个短 cookie，下一个页面读出并清掉它，以及带 Cache 的页面怎么办'
+description: '重定向之后把「已保存」这类消息只显示一次，CDN 保存的页面和客户端导航之后也一样。'
 audience: app
 order: 16
-translatedFrom: b89bd5f7a1dc
+translatedFrom: b53dabd427e5
 read_when:
   - '写入后重定向，要只显示一次「已保存」「已删除」或「已退出」'
   - '消息显示了两次，在带 `Cache` 的页面上不显示，或者客户端导航之后不显示'

@@ -1,5 +1,6 @@
 ---
 summary: 'Deploy without `tifa deploy`: build for the server, run the program, restart without dropping requests, health checks and metrics'
+description: 'Run the program under your own systemd unit or container, and deploy without refused connections, signed-out visitors or pages missing scripts.'
 audience: app
 order: 16
 read_when:

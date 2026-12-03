@@ -1,5 +1,6 @@
 ---
 summary: 'Every convention of a Tifa app on one page: the files and folders, the names route.go reads, the hooks and options at the root, what the build refuses, and the generated files'
+description: 'Look up any file, folder or name Tifa reads on one page, and find out why the build refuses one or seems to ignore a name you wrote.'
 audience: app
 order: 1
 read_when:

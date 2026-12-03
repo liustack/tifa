@@ -1,8 +1,9 @@
 ---
 summary: '在脚本或编程 agent 里运行 `tifa dev`：`--background`、`status`、`logs`、`stop` 和 `tifa errors`'
+description: '让脚本或编程 agent 在后台运行 `tifa dev`，并查出一次改动有没有弄坏构建、请求或页面。'
 audience: app
 order: 5
-translatedFrom: 4c897fb6b11c
+translatedFrom: 01824b3a0844
 read_when:
   - '在脚本或编程 agent 里检查一次改动有没有弄坏构建、某个请求或浏览器里的某个页面，或者修改 `tifa errors`'
   - '在脚本或编程 agent 里启动、观察或停止 `tifa dev`，或者修改 `tifa dev --background`、`status`、`logs` 或 `stop`'

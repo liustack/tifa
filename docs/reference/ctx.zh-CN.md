@@ -1,8 +1,9 @@
 ---
 summary: '*tifa.Ctx 的方法'
+description: '查到 `*tifa.Ctx` 每个方法的作用，从路径参数、查询参数到 cookie、响应头和 JSON 答复。'
 audience: app
 order: 5
-translatedFrom: 2eeb284075b8
+translatedFrom: d2a4ce83439c
 read_when:
   - '查 `*tifa.Ctx` 的某个方法做什么'
 ---

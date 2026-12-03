@@ -1,8 +1,9 @@
 ---
 summary: '一页看完 Tifa 应用的全部约定：文件和文件夹、route.go 认的名字、根目录的 hooks 和选项、构建拒绝的写法，以及生成的文件'
+description: '在一页里查到 Tifa 认的每个文件、文件夹和名字，弄清构建为什么拒绝某个写法，或好像没理会你写的名字。'
 audience: app
 order: 1
-translatedFrom: 662549e8a5b1
+translatedFrom: c388b90de659
 read_when:
   - '查一个文件、一个文件夹或一个名字在 Tifa 应用里做什么，或者该写哪一个'
   - '构建拒绝了一个文件夹名、一个文件或 `route.go` 里的一个名字，或者你写的名字好像被忽略了'

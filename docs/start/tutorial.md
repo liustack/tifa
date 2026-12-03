@@ -1,5 +1,6 @@
 ---
 summary: 'Getting started: `tifa new`, `tifa dev`, a page, a form, tests, one executable'
+description: 'Go from `tifa new` to a todo app of your own, with a new page, a form with field errors and tests, then ship it as one executable in under an hour.'
 audience: app
 order: 1
 read_when:

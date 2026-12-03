@@ -1,5 +1,6 @@
 ---
 summary: 'Add CSS, Tailwind, shadcn/ui or another UI library'
+description: 'Style the app with plain CSS, Tailwind, shadcn/ui or another UI library, so pages arrive styled from the server and their fonts and images load.'
 audience: app
 order: 8
 read_when:

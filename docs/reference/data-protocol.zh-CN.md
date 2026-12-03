@@ -1,8 +1,9 @@
 ---
 summary: 'Go 服务器、渲染虚拟机和浏览器之间的数据协议：Load 结果、导航请求、构建 ID 和脱水'
+description: '看懂 Go、渲染虚拟机和浏览器之间互相传什么，调试时能读懂导航请求和 `Load` 的结果。'
 audience: app
 order: 12
-translatedFrom: 09e18049bd1e
+translatedFrom: 39499788e2b9
 read_when:
   - '实现导航数据请求，需要数据协议'
 ---

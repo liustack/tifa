@@ -1,8 +1,9 @@
 ---
 summary: 'Tifa 应用的日志在哪里，以及怎样写日志：`tifa dev`、`log/slog`、格式、级别'
+description: '在 `tifa dev`、服务器或容器里找到应用的日志，用 `log/slog` 写自己的日志，并选好格式和级别。'
 audience: app
 order: 11
-translatedFrom: 63ad9d00c0ef
+translatedFrom: 29d44a7afa9b
 read_when:
   - '想找应用的日志，在 `tifa dev`、服务器或容器里'
   - '想知道 Tifa 自己记了什么，或者为什么一个请求没留下日志行'

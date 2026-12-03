@@ -1,8 +1,9 @@
 ---
 summary: '`tifa build` 从 app/ 生成的 TanStack 路由树：根路由、Layout、页面、404 路由和查询参数'
+description: '看清 `app/` 下的文件夹怎样变成 TanStack Router 的路由，从而知道 404 显示在哪个 Layout 里、路由 ID 怎么命名。'
 audience: app
 order: 11
-translatedFrom: 3a28f739714e
+translatedFrom: 86c6e2189ceb
 read_when:
   - '实现页面渲染，需要 Tifa 交给 TanStack Router 的路由树'
 ---

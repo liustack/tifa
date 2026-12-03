@@ -1,5 +1,6 @@
 ---
 summary: 'Run one app on several servers behind your load balancer: the list of servers, setup, rolling deploys, the other commands, and what the app must keep in a shared place'
+description: 'Keep your site up when one server goes down by running the app on several, deploy one server at a time, and know what the app must share.'
 audience: app
 order: 23
 read_when:

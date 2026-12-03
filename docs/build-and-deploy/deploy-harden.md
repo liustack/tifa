@@ -1,5 +1,6 @@
 ---
 summary: 'Make a server harder to get into with `tifa deploy harden`: ssh keys only, ufw, automatic security updates, what it never touches, how it avoids locking you out, and how to undo it'
+description: 'Turn off ssh passwords, add a firewall and get security updates on a new VPS without locking yourself out, and undo it any time.'
 audience: app
 order: 22
 read_when:

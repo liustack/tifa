@@ -1,5 +1,6 @@
 ---
 summary: 'Run `tifa dev` from a script or a coding agent: `--background`, `status`, `logs`, `stop` and `tifa errors`'
+description: 'Let a script or coding agent run `tifa dev` in the background and find out whether a change broke the build, a request or a page.'
 audience: app
 order: 5
 read_when:

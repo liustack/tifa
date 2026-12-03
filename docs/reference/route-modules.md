@@ -1,5 +1,6 @@
 ---
 summary: 'How the browser loads the code of each page: lazy route modules, the entry script and the preloaded chunks of a page'
+description: 'See in which order the browser loads a page''s code, when the top-level code of a route module runs, and what `INEFFECTIVE_DYNAMIC_IMPORT` means.'
 audience: app
 order: 10
 read_when:
