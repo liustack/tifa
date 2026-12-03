@@ -158,3 +158,61 @@ func TestPrintShowsTheGoRuntime(t *testing.T) {
 		}
 	}
 }
+
+// ssr.memo_size is 32MiB on a machine with less than 768 MiB of memory and 64MiB otherwise, also
+// where the memory is not known. A 1 GB server reads about 960 MiB and keeps 64MiB.
+func TestMemoSizeFromTheMemory(t *testing.T) {
+	for _, c := range []struct {
+		m    Machine
+		want int64
+	}{
+		{Machine{CPUs: 1, Memory: 458 << 20}, 32 << 20},
+		{Machine{CPUs: 2, Memory: 512 << 20, Limited: true}, 32 << 20},
+		{Machine{CPUs: 1, Memory: 768<<20 - 1}, 32 << 20},
+		{Machine{CPUs: 1, Memory: 768 << 20}, 64 << 20},
+		{Machine{CPUs: 1, Memory: 960 << 20}, 64 << 20},
+		{Machine{CPUs: 4, Memory: 8 * gibi}, 64 << 20},
+		{Machine{CPUs: 2}, 64 << 20},
+	} {
+		if got := defaultMemoSize(c.m); got != c.want {
+			t.Errorf("%v: memo %d MiB, want %d MiB", c.m, got>>20, c.want>>20)
+		}
+	}
+}
+
+// Load gives ssr.memo_size the default of the machine unless a source sets it, says so in from, and
+// sizes ssr.vms and GOMEMLIMIT with the memo it gives.
+func TestLoadSizesTheMemoFromTheMemory(t *testing.T) {
+	small := Machine{CPUs: 4, Memory: 458 << 20}
+	c, from, err := loadOn(Read(nil, nil, ""), nil, small)
+	if err != nil || c.SSR.MemoSize != 32<<20 {
+		t.Fatalf("small: memo %d MiB, %v", c.SSR.MemoSize>>20, err)
+	}
+	if want := "the default for 458 MiB of memory (the RAM of the machine)"; from["ssr.memo_size"] != want {
+		t.Errorf("from[ssr.memo_size] = %q, want %q", from["ssr.memo_size"], want)
+	}
+	if vms, limit := Size(small, 32<<20); c.SSR.VMs != vms || c.Go.MemoryLimit != limit {
+		t.Errorf("small: %d VMs and GOMEMLIMIT %d MiB, want %d and %d MiB", c.SSR.VMs, c.Go.MemoryLimit>>20, vms, limit>>20)
+	}
+
+	big := Machine{CPUs: 2, Memory: 960 << 20}
+	if c, from, _ := loadOn(Read(nil, nil, ""), nil, big); c.SSR.MemoSize != 64<<20 || from["ssr.memo_size"] != "the default for 960 MiB of memory (the RAM of the machine)" {
+		t.Errorf("1 GB: memo %d MiB from %q", c.SSR.MemoSize>>20, from["ssr.memo_size"])
+	}
+	cgroup := Machine{CPUs: 1, Memory: 512 << 20, Limited: true}
+	if _, from, _ := loadOn(Read(nil, nil, ""), nil, cgroup); from["ssr.memo_size"] != "the default for 512 MiB of memory (the limit of the cgroup)" {
+		t.Errorf("cgroup: from %q", from["ssr.memo_size"])
+	}
+	// Without the memory the default stays 64MiB and has no machine to name.
+	if c, from, _ := loadOn(Read(nil, nil, ""), nil, Machine{CPUs: 2}); c.SSR.MemoSize != 64<<20 || from["ssr.memo_size"] != "" {
+		t.Errorf("unknown memory: memo %d MiB from %q", c.SSR.MemoSize>>20, from["ssr.memo_size"])
+	}
+	// A source wins, also with the value of the default, and the disk tier needs the buffers either way.
+	c, from, err = loadOn(Read([]string{"--ssr-memo-size", "64MiB"}, nil, ""), nil, small)
+	if err != nil || c.SSR.MemoSize != 64<<20 || from["ssr.memo_size"] != "flag --ssr-memo-size" {
+		t.Errorf("flag: memo %d MiB from %q, %v", c.SSR.MemoSize>>20, from["ssr.memo_size"], err)
+	}
+	if c, _, err := loadOn(Read([]string{"--ssr-memo-disk", "/tmp/memo"}, nil, ""), nil, small); err != nil || c.SSR.MemoSize != 32<<20 {
+		t.Errorf("disk on a small machine: memo %d MiB, %v", c.SSR.MemoSize>>20, err)
+	}
+}

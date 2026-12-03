@@ -35,13 +35,19 @@ func (m Machine) String() string {
 	if m.CPUs == 1 {
 		cpus = "1 CPU"
 	}
-	switch {
-	case m.Memory == 0:
+	if m.Memory == 0 {
 		return cpus
-	case m.Limited:
-		return fmt.Sprintf("%s and %s of memory (the limit of the cgroup)", cpus, gib(m.Memory))
 	}
-	return fmt.Sprintf("%s and %s of memory (the RAM of the machine)", cpus, gib(m.Memory))
+	return cpus + " and " + m.memoryText()
+}
+
+// memoryText says how much memory m has and where that is read from: "1.9 GiB of memory (the limit
+// of the cgroup)".
+func (m Machine) memoryText() string {
+	if m.Limited {
+		return gib(m.Memory) + " of memory (the limit of the cgroup)"
+	}
+	return gib(m.Memory) + " of memory (the RAM of the machine)"
 }
 
 // gib writes bytes as GiB with one decimal, or MiB below 1 GiB.

@@ -308,30 +308,51 @@ func goMemoryLimit(m Machine, vms int) int64 {
 	return max(budget(m)-int64(vms)*vmBudget, goBase)
 }
 
-// Default holds the defaults, with ssr.vms sized for the machine the program runs on (Size). Load
-// sizes it again with the GOMAXPROCS of .env and the memo the sources set.
+// Default holds the defaults, with ssr.vms and ssr.memo_size sized for the machine the program runs
+// on (Size, defaultMemoSize). Load sizes them again with the GOMAXPROCS of .env and the memo the
+// sources set.
 func Default() Config {
+	host := hostMachine()
 	return Config{
 		Build:   Build{Public: "public", I18nextCache: true},
 		Dev:     Dev{SSR: "runner"},
 		I18n:    I18n{Prefix: "off"},
 		Server:  Server{Addr: DefaultAddr, BodyLimit: 1 << 20, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, ShutdownTimeout: 10 * time.Second, Compress: true, RequestLog: true, TLSCA: LetsEncrypt, HTTPAddr: ":80", CSP: "base", CSPPolicy: DefaultCSPPolicy},
-		SSR:     SSR{VMs: defaultVMs(), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize, MemoDiskSize: 1 << 30},
+		SSR:     SSR{VMs: defaultVMs(host), VMMemory: 128 << 20, VMStackDepth: MaxVMStackDepth, Timeout: 3 * time.Second, QueueLimit: 32, WaitTimeout: 3 * time.Second, MemoSize: defaultMemoSize(host), MemoDiskSize: 1 << 30},
 		Cache:   Cache{SMaxage: time.Minute},
 		Session: Session{Cookie: DefaultSessionCookie, MaxAge: 30 * 24 * time.Hour, MemoryLimit: 64 << 20},
 		Deploy:  Deploy{Connect: "direct", StartTimeout: DefaultStartTimeout, Auto: Auto{Needs: DefaultNeeds}},
 	}
 }
 
-// defaultVMs is ssr.vms of Default: Size for the machine and the default memo.
-func defaultVMs() int {
+// hostMachine is the machine of the process as the environment gives it, before .env is read.
+func hostMachine() Machine {
 	memory, limited := hostMemory()
-	vms, _ := Size(Machine{CPUs: startProcs, Memory: memory, Limited: limited}, defaultMemoSize)
+	return Machine{CPUs: startProcs, Memory: memory, Limited: limited}
+}
+
+// defaultVMs is ssr.vms of Default: Size for the machine and its default memo.
+func defaultVMs(m Machine) int {
+	vms, _ := Size(m, defaultMemoSize(m))
 	return vms
 }
 
-// defaultMemoSize is the default ssr.memo_size.
-const defaultMemoSize = 64 << 20
+// The default ssr.memo_size is memoSizeSmall on a machine with less than memoSmallBelow of memory,
+// where the pages the memo keeps would take a third of what the process may use, and memoSizeLarge
+// on any other, also where the memory is not known.
+const (
+	memoSizeSmall  = 32 << 20
+	memoSizeLarge  = 64 << 20
+	memoSmallBelow = 768 << 20
+)
+
+// defaultMemoSize is the default ssr.memo_size on m.
+func defaultMemoSize(m Machine) int64 {
+	if m.Memory > 0 && m.Memory < memoSmallBelow {
+		return memoSizeSmall
+	}
+	return memoSizeLarge
+}
 
 type field struct {
 	key   string // section.name as written in files
@@ -416,7 +437,7 @@ func Keys() []string {
 // tifa.yaml as text, which tifa build checked and wrote into the generated main, and s the
 // sources the program was started with. from gives the source of the value of each key that
 // is not at its default, such as "env SSR_VMS", and of the defaults sized for the machine:
-// ssr.vms and, under their Go names, GOMEMLIMIT and GOMAXPROCS of c.Go. Every invalid value is
+// ssr.vms, ssr.memo_size and, under their Go names, GOMEMLIMIT and GOMAXPROCS of c.Go. Every invalid value is
 // reported, each with its source and key.
 func Load(s *Sources, settings map[string]string) (c Config, from map[string]string, err error) {
 	return loadOn(s, settings, s.machine())
@@ -435,6 +456,12 @@ func loadOn(s *Sources, settings map[string]string, m Machine) (c Config, from m
 		errs = append(errs, ferrs...)
 	}
 	httpsDefaults(&c.Server, from)
+	if from["ssr.memo_size"] == "" {
+		c.SSR.MemoSize = defaultMemoSize(m)
+		if m.Memory > 0 {
+			from["ssr.memo_size"] = "the default for " + m.memoryText()
+		}
+	}
 	if c.SSR.MemoDisk != "" && c.SSR.MemoSize <= MemoDiskBuffers {
 		errs = append(errs, errors.New("config: ssr.memo_disk needs ssr.memo_size above 2MiB, since the write buffers of the disk take 2MiB of it: raise ssr.memo_size or leave ssr.memo_disk empty"))
 	}

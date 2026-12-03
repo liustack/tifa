@@ -65,7 +65,7 @@ func TestSetupNginxWithoutDomain(t *testing.T) {
 		t.Fatal("applied without --yes")
 	}
 	for _, want := range []string{
-		"add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, port 9527, the systemd socket and service tifa-shop",
+		"add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, SSR_MEMO_DISK=/srv/tifa/shop/memo and SSR_MEMO_DISK_SIZE (a fifth of the free disk, at most 1GiB, the disk tier stays off below 128MiB) in shared/.env, port 9527, the systemd socket and service tifa-shop",
 		"add     server: install nginx with apt, which routes the visitors of the apps of this server, and write /etc/tifa/nginx to mark it as Tifa's, as root",
 		"add     nginx: the site of the visitors that name no domain -> 127.0.0.1:9527 in /etc/nginx/conf.d/tifa-shop.conf, which nginx checks with nginx -t before it reloads",
 		"Visitors need ports 80 and 443 of the server open. Tifa does not change your provider's firewall or security groups: if they block them, open them there.",

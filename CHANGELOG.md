@@ -7,6 +7,12 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 ### Changed
 
 - The guide [Background work](docs/guides/jobs.md) now builds on the durable queue of `github.com/liustack/sqlite` (`queue`), which `tifa new` already pins: publish in a request or in your own transaction, retries, dead messages and scheduled work, instead of a copied `jobs` package. [Sending email](docs/guides/email.md) queues its mail the same way. The notes `tifa new` writes into `AGENTS.md` name queue workers where they named jobs. Nothing in an existing app has to change.
+- `ssr.memo_size` is `32MiB` by default on a machine with less than 768 MiB of memory (the RAM, or the limit of the cgroup when that is lower), and `64MiB` on any other, also where the program cannot read the memory. A server with 512 MB shows about 458 MiB and now keeps 20 MiB more free, and one with 1 GB keeps `64MiB`. On the 512 MB server tested, 32 MiB and 64 MiB carried the same 50 requests a second. `ssr.vms` and `GOMEMLIMIT` follow the memo the program uses, and `config` says which machine the default was sized for. A value set by a flag, the environment, `.env` or `tifa.yaml` is used as written. See [A server with 512 MB](docs/reference/performance.md#a-server-with-512-mb).
+- `tifa deploy setup` writes `SSR_MEMO_DISK_SIZE` next to `SSR_MEMO_DISK` into the `.env` of a new app: the smaller of 1 GiB and a fifth of the free disk of the server, in whole MiB. When that is below 128 MiB, setup leaves the disk tier off and says why. Pages whose data changes with each write get new keys, so most of what the folder holds is never read again, and on a small disk it filled the disk. A size that `tifa.yaml` or `.env` sets is kept, and apps set up before keep their `.env`.
+
+### Fixed
+
+- The disk tier of the memo no longer takes up to 64 MiB of memory at start for an entry that a power loss cut short: an entry is never longer than the write buffer, and the scan stops there. A read error during the start scan, or a failed sync or close of a segment, now turns the disk tier off and counts in `tifa.Stats().Memo.Disk.Errors`, where before the tier could stay on with fewer pages.
 
 ## [0.12.1] - 2026-12-03
 

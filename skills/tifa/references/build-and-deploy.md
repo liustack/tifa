@@ -71,7 +71,7 @@ Common settings (full table in `docs/reference/settings.md`):
 | `ssr.vm_memory` | `128MiB` | `SSR_VM_MEMORY` | Limit per VM |
 | `ssr.timeout` | `3s` | `SSR_TIMEOUT` | One render. Over it is an unexpected error |
 | `ssr.queue_limit`, `ssr.wait_timeout` | `32`, `3s` | `SSR_QUEUE_LIMIT`, `SSR_WAIT_TIMEOUT` | Renders allowed to wait for a VM. Beyond that, 503 with `Retry-After: 1` |
-| `ssr.memo_size` | `64MiB` | `--ssr-memo-size`, `SSR_MEMO_SIZE` | Size of the render memo, 0 turns it off |
+| `ssr.memo_size` | `64MiB` (`32MiB` below 768 MiB of memory) | `--ssr-memo-size`, `SSR_MEMO_SIZE` | Size of the render memo, 0 turns it off |
 | `cache.s_maxage` | `1m` | `--cache-s-maxage`, `CACHE_S_MAXAGE` | The `s-maxage` of a page that writes `const Cache = true`. A duration in `Cache` sets its own time |
 | `session.cookie`, `session.max_age`, `session.memory_limit` | `__Host-tifa_session`, `720h`, `64MiB` | `SESSION_COOKIE`, `SESSION_MAX_AGE`, `SESSION_MEMORY_LIMIT` | Name and lifetime of the session cookie, and the memory of the default session store |
 | `build.public` | `public` | project file only | Folder of static files that need a fixed name, served from `/` with `no-cache`. Import images and fonts instead (docs/start/app.md, "Static files") |

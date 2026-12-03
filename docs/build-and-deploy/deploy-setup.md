@@ -24,7 +24,7 @@ Setup compares `tifa.yaml` with the server, Cloudflare and GitHub and prints a p
 ```
 Plan for shop on vps
 
-  add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, port 9527, the systemd socket and service tifa-shop
+  add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, SSR_MEMO_DISK=/srv/tifa/shop/memo and SSR_MEMO_DISK_SIZE (a fifth of the free disk, at most 1GiB, the disk tier stays off below 128MiB) in shared/.env, port 9527, the systemd socket and service tifa-shop
   add     cloudflare: the tunnel of the server, tifa-vps-1234
   add     server: install cloudflared when missing and run the tunnel as the service tifa-tunnel, as root
   add     cloudflare: route shop.example.com -> http://127.0.0.1:9527
@@ -88,19 +88,20 @@ The layers of the plan:
 
 ### The settings setup writes into .env
 
-When setup makes a new app, it writes two lines into `shared/.env`:
+When setup makes a new app, it writes these lines into `shared/.env`:
 
 ```sh
 SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-<app>/debug.sock
 SSR_MEMO_DISK=/srv/tifa/<app>/memo
+SSR_MEMO_DISK_SIZE=1024MiB
 ```
 
-The first opens the [debug socket](monitoring.md#reading-a-running-program-on-its-machine) that `tifa deploy stats` and the checks of `tifa deploy status` read. The second keeps the pages the render memo drops from memory [in a folder on disk](../reference/memo.md#a-folder-on-disk), outside `shared/`, so they are not part of the data you back up.
+The first opens the [debug socket](monitoring.md#reading-a-running-program-on-its-machine) that `tifa deploy stats` and the checks of `tifa deploy status` read. The second keeps the pages the render memo drops from memory [in a folder on disk](../reference/memo.md#a-folder-on-disk), outside `shared/`, so they are not part of the data you back up. The third is the smaller of 1 GiB and a fifth of the free disk of the server when setup runs, in whole MiB. Below 128 MiB, which is a disk with less than 640 MiB free, setup writes neither of the last two and says why. It does the same, with its own message, when the server does not tell the free space of the disk. The plan shows `SSR_MEMO_DISK_SIZE` without a number, since the free disk is only known on the server. The lines are written together, so a setup that stops halfway leaves the `.env` as it was.
 
 - **The lines are yours.** Change or remove them with `tifa deploy env`, as any other line. Setup writes them once and never puts one back.
-- **tifa.yaml goes first.** Setup leaves out a setting that `tifa.yaml` sets (`server.debug_socket`, `ssr.memo_disk`): the program has it already, and a line in `.env` would win over it. It leaves out `SSR_MEMO_DISK` too when `tifa.yaml` sets `ssr.memo_size` to 2 MiB or less, which leaves the disk no room for its write buffers, or when `.env` sets `SSR_MEMO_SIZE`.
+- **tifa.yaml goes first.** Setup leaves out a setting that `tifa.yaml` sets (`server.debug_socket`, `ssr.memo_disk`, `ssr.memo_disk_size`): the program has it already, and a line in `.env` would win over it. It leaves out `SSR_MEMO_DISK` too when `tifa.yaml` sets `ssr.memo_size` to 2 MiB or less, which leaves the disk no room for its write buffers, or when `.env` sets `SSR_MEMO_SIZE`. It leaves out `SSR_MEMO_DISK_SIZE` when `.env` sets it, and an app that sets the size has the disk tier on whatever the disk holds.
 - **The units hold only what the deploy owns:** the sockets, and with HTTPS by itself `SERVER_TLS_DOMAINS` and `SERVER_TLS_CACHE`, or `SERVER_TLS_CERT` and `SERVER_TLS_KEY`. A variable of the unit wins over `.env`, so `tifa deploy env set` refuses these names and says which setting of `tifa.yaml` to change.
-- **An app set up by Tifa v0.10.3 to v0.11.1** has `SERVER_DEBUG_SOCKET` in its service unit. The next setup moves it into `.env` with the value the service ran with, in place of a line of `.env` that set it too (the unit won over that line and over `tifa.yaml`), adds `SSR_MEMO_DISK` with the same rules, writes the unit without it and restarts the app. The plan says so. This happens once: a line you remove later stays removed.
+- **An app set up by Tifa v0.10.3 to v0.11.1** has `SERVER_DEBUG_SOCKET` in its service unit. The next setup moves it into `.env` with the value the service ran with, in place of a line of `.env` that set it too (the unit won over that line and over `tifa.yaml`), adds `SSR_MEMO_DISK` and its size with the same rules, writes the unit without it and restarts the app. The plan says so. This happens once: a line you remove later stays removed.
 
 **Cloudflare Tunnel** (`front: cloudflare`). The server opens no port: cloudflared on the server connects out to Cloudflare, and one tunnel serves every app of the server. Setup uses your login of cf. The Cloudflare tokens Tifa uses stay on your server: the token of the tunnel goes from cf to the server only, and the token that clears the cache goes from your paste to the server only.
 
