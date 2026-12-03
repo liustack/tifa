@@ -2,7 +2,7 @@
 summary: '用 `tifa deploy setup` 配好服务器、Cloudflare 和 GitHub：计划、用 --plan 只看计划及其退出码和 JSON、每种 `front` 改了什么、在没有 gh 的机器上运行 setup'
 audience: app
 order: 11
-translatedFrom: d4f1a7b7d24f
+translatedFrom: 118313f39e08
 read_when:
   - '在没有 gh 的机器上运行 tifa deploy setup 或 remove，用 TIFA_DEPLOY_GITHUB_TOKEN 里的细粒度令牌'
   - '`front: none` 的已部署应用从外面访问不到，setup 因为 80 或 443 端口被占而停下，你想知道每种 front 下应用监听哪里、`server.addr` 怎么用，你想知道要开放哪些端口，或者想知道 setup 和 remove 在 ufw 里改了什么'
@@ -89,19 +89,20 @@ setup 只删除 Tifa 自己创建并做了标记的东西（它没法删掉你�
 
 ### setup 写进 .env 的设置 {#the-settings-setup-writes-into-env}
 
-setup 新建应用时，会往 `shared/.env` 里写两行：
+setup 新建应用时，会往 `shared/.env` 里写这几行：
 
 ```sh
 SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-<app>/debug.sock
 SSR_MEMO_DISK=/srv/tifa/<app>/memo
+SSR_MEMO_DISK_SIZE=1024MiB
 ```
 
-第一行打开[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)，`tifa deploy stats` 和 `tifa deploy status` 的检查都读它。第二行把渲染缓存从内存里丢掉的页面存进[磁盘上的文件夹](../reference/memo.zh-CN.md#a-folder-on-disk)，这个文件夹在 `shared/` 外面，所以不算在你要备份的数据里。
+第一行打开[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)，`tifa deploy stats` 和 `tifa deploy status` 的检查都读它。第二行把渲染缓存从内存里丢掉的页面存进[磁盘上的文件夹](../reference/memo.zh-CN.md#a-folder-on-disk)，这个文件夹在 `shared/` 外面，所以不算在你要备份的数据里。第三行是 setup 运行时，1 GiB 和服务器空闲磁盘的五分之一中较小的那个，按整 MiB 算。低于 128 MiB（也就是空闲磁盘不到 640 MiB）时，后两行 setup 都不写，并说明原因。
 
-- **这两行归你。** 用 `tifa deploy env` 改或删，和别的行一样。setup 只写一次，之后不会再加回来。
-- **tifa.yaml 优先。** `tifa.yaml` 已经设了的（`server.debug_socket`、`ssr.memo_disk`），setup 不写：程序已经有这个值，`.env` 里再写一行反而会盖过它。`tifa.yaml` 把 `ssr.memo_size` 设成 2 MiB 或更小时，磁盘没地方放写缓冲，setup 也不写 `SSR_MEMO_DISK`。`.env` 里已经设了 `SSR_MEMO_SIZE` 时同样不写。
+- **这几行归你。** 用 `tifa deploy env` 改或删，和别的行一样。setup 只写一次，之后不会再加回来。
+- **tifa.yaml 优先。** `tifa.yaml` 已经设了的（`server.debug_socket`、`ssr.memo_disk`、`ssr.memo_disk_size`），setup 不写：程序已经有这个值，`.env` 里再写一行反而会盖过它。`tifa.yaml` 把 `ssr.memo_size` 设成 2 MiB 或更小时，磁盘没地方放写缓冲，setup 也不写 `SSR_MEMO_DISK`。`.env` 里已经设了 `SSR_MEMO_SIZE` 时同样不写。`.env` 已经设了 `SSR_MEMO_DISK_SIZE` 时，setup 不写它。应用自己设了大小时，不管磁盘剩多少，磁盘层都照开。
 - **单元里只放部署自己管的东西：** socket，以及应用自己做 HTTPS 时的 `SERVER_TLS_DOMAINS` 和 `SERVER_TLS_CACHE`，或者 `SERVER_TLS_CERT` 和 `SERVER_TLS_KEY`。单元里的变量会盖过 `.env`，所以 `tifa deploy env set` 会拒绝这些名字，并说出该改 `tifa.yaml` 里的哪项设置。
-- **用 Tifa v0.10.3 到 v0.11.1 配好的应用**，服务单元里写着 `SERVER_DEBUG_SOCKET`。下次 setup 会把它挪进 `.env`，用的是服务实际运行时的值，`.env` 里原来也设了它的那一行会被替换掉（单元的值既盖过了那一行，也盖过了 `tifa.yaml`），再按同样的规则加上 `SSR_MEMO_DISK`，重写不带它的单元，然后重启应用。计划里会写明。这只发生一次：之后你删掉的行不会再回来。
+- **用 Tifa v0.10.3 到 v0.11.1 配好的应用**，服务单元里写着 `SERVER_DEBUG_SOCKET`。下次 setup 会把它挪进 `.env`，用的是服务实际运行时的值，`.env` 里原来也设了它的那一行会被替换掉（单元的值既盖过了那一行，也盖过了 `tifa.yaml`），再按同样的规则加上 `SSR_MEMO_DISK` 和它的大小，重写不带它的单元，然后重启应用。计划里会写明。这只发生一次：之后你删掉的行不会再回来。
 
 **Cloudflare Tunnel**（`front: cloudflare`）。服务器不开任何端口：服务器上的 cloudflared 主动连出到 Cloudflare，一个 tunnel 服务服务器上的每个应用。setup 用你的 cf 登录。Tifa 用到的 Cloudflare 令牌都留在你的服务器上：tunnel 的令牌只从 cf 到服务器，清除缓存的令牌只从你的粘贴到服务器。
 

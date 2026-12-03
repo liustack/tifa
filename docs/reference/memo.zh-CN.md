@@ -2,7 +2,7 @@
 summary: '渲染记忆是什么，以及它和 Cache 有什么不同：`ssr.memo_size`、它在磁盘上的文件夹、ETag、查询参数、登录后的页面、每次请求都变的数据'
 audience: app
 order: 2
-translatedFrom: 1503904171f1
+translatedFrom: 973e5e54e021
 read_when:
   - '想知道为什么叫记忆而不叫缓存，或者它会不会显示旧页面'
   - '想知道 `/sitemap.xml`、`/llms.txt` 或 `.md` 文件是不是每个请求都重新生成'
@@ -106,17 +106,17 @@ memo 为一个输入保存输出。下一个请求来了，它比较输入。输
 
 ## 磁盘上的文件夹 {#a-folder-on-disk}
 
-把 `ssr.memo_disk` 设成一个文件夹后，memo 从内存里丢掉的页面会写进那里的文件，再有请求要这个页面时，大约一毫秒就从文件读回来，不用重新渲染。程序启动后，内存丢掉的每个页面都写进这个文件夹，直到它装满 `ssr.memo_disk_size`（默认 1 GiB）。从那以后只写在内存里被命中过的页面，最旧的文件给新的腾地方。同一个构建重启后，文件夹里已有的页面直接可用。里面的东西都是渲染结果的副本，所以丢了这个文件夹或其中的文件，代价只是重新渲染。
+把 `ssr.memo_disk` 设成一个文件夹后，memo 从内存里丢掉的页面会写进那里的文件，再有请求要这个页面时，大约一毫秒就从文件读回来，不用重新渲染。程序启动后，内存丢掉的每个页面都写进这个文件夹，直到它装满 `ssr.memo_disk_size`（默认 1 GiB）。从那以后只写在内存里被命中过的页面，最旧的文件给新的腾地方。同一个构建重启后，文件夹里已有的页面直接可用。里面的东西都是渲染结果的副本，所以丢了这个文件夹或其中的文件，代价只是重新渲染。数据随每次写入变化的页面，从它得到的好处很小：页面的数据是 key 的一部分，一次写入会让它碰到的页面换上新 key，旧 key 的副本再也读不到，却仍然占着文件夹。在 shop 带 6% 写入的测试里，46,600 个请求只有 318 到 1,414 个从磁盘读回，而文件夹 40 分钟写了 870 到 915 MB。磁盘小的话，把 `ssr.memo_disk_size` 设小。
 
 它省下的是程序的内存，不是整台机器的内存：系统会把最近读过的文件留在内存里，在容器里这部分内存也算进容器的上限。两个写缓冲区占 `ssr.memo_size` 里的 2 MiB，所以这时 `ssr.memo_size` 必须大于 2 MiB。程序以 `0700` 权限创建这个文件夹，别人能读它时程序不会启动。同一个构建的第二个程序（比如部署时启动的那个）在第一个退出之前不用这个文件夹，其他构建的、没有程序占着的文件夹会被删掉。磁盘出错会让这个文件夹停用到程序重启，并且只记一次日志。在 memo 里超过 1 MiB 的页面不会写进去。`tifa dev` 不用这个文件夹。见[设置](settings.zh-CN.md)。
 
-不设 `ssr.memo_disk` 时它是关着的。[`tifa deploy setup`](../build-and-deploy/deploy-setup.zh-CN.md#the-settings-setup-writes-into-env) 新建应用时会打开它：往应用的 `.env` 里写 `SSR_MEMO_DISK=/srv/tifa/<app>/memo`，这个文件夹和 `shared/` 并排，不在它里面，所以这些页面不算在你要备份的数据里。`tifa.yaml` 设了 `ssr.memo_disk`，或者把 `ssr.memo_size` 设成 2 MiB 或更小时，setup 不写这一行。要在服务器上关掉它，运行 `go tool tifa deploy env unset SSR_MEMO_DISK`。`tifa.yaml` 也设了它时，改用 `printf '' | go tool tifa deploy env set SSR_MEMO_DISK`。`tifa deploy remove` 会和应用一起删掉这个文件夹。在容器里，给这个文件夹挂一个卷并设 `SSR_MEMO_DISK`（见[容器](../build-and-deploy/containers.zh-CN.md)）。
+不设 `ssr.memo_disk` 时它是关着的。[`tifa deploy setup`](../build-and-deploy/deploy-setup.zh-CN.md#the-settings-setup-writes-into-env) 新建应用时会打开它：往应用的 `.env` 里写 `SSR_MEMO_DISK=/srv/tifa/<app>/memo`，这个文件夹和 `shared/` 并排，不在它里面，所以这些页面不算在你要备份的数据里。它还写 `SSR_MEMO_DISK_SIZE`，取 1 GiB 和服务器空闲磁盘的五分之一中较小的那个，按整 MiB 算。空闲磁盘不到 640 MiB 时，这个值低于 128 MiB，setup 就不打开这个文件夹，并说明原因。`tifa.yaml` 设了 `ssr.memo_disk`，或者把 `ssr.memo_size` 设成 2 MiB 或更小时，setup 不写这两行。`tifa.yaml` 或 `.env` 已经设了大小时，只不写大小。要在服务器上关掉它，运行 `go tool tifa deploy env unset SSR_MEMO_DISK`。`tifa.yaml` 也设了它时，改用 `printf '' | go tool tifa deploy env set SSR_MEMO_DISK`。`tifa deploy remove` 会和应用一起删掉这个文件夹。在容器里，给这个文件夹挂一个卷并设 `SSR_MEMO_DISK`（见[容器](../build-and-deploy/containers.zh-CN.md)）。
 
 ## 限制 {#limits}
 
 - **读取时间或随机数的组件**（`Date.now()`、`Math.random()`）会把一个不在输入里、因此也不在键里的值放进 HTML，memo 会把它给之后的访客。水合也要求这样。在 `tifa dev` 下，每个页面都会再渲染一次，时钟拨快 36 小时，两次结果不同时，终端和开发浮层会告诉你，指出第一处不同的位置，并列出你代码里读取时间或随机数的地方。在修好之前，这个页面不会被 memo 记住。构建好的应用不做这项检查。如果页面确实要显示这样的值，比如服务器的时间，就在它的 `route.go` 里写 `const Memo = false`：它对每个请求都渲染，并且没有 `ETag`。
 - **带渲染时钟**（`tifa.WithRenderClock`）的请求既不读也不存页面，因为它的 HTML 取决于键里没有的时间，也没有 `ETag`。
-- **`ssr.memo_size`** 是渲染 memo 的内存，默认 64 MiB。满了之后，只被命中过一次的页面先丢，最久没用的先走，所以只来一次的一批地址挤不掉被反复访问的页面。`0` 会把它关掉，同时没命中同一个页面的请求仍然共用一次渲染。见[设置](settings.zh-CN.md)。
+- **`ssr.memo_size`** 是渲染 memo 的内存，默认 64 MiB，内存少于 768 MiB 的机器上是 32 MiB。满了之后，只被命中过一次的页面先丢，最久没用的先走，所以只来一次的一批地址挤不掉被反复访问的页面。`0` 会把它关掉，同时没命中同一个页面的请求仍然共用一次渲染。见[设置](settings.zh-CN.md)。
 
 ## 每次请求都变的数据 {#data-that-changes-on-every-request}
 
