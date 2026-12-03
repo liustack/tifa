@@ -385,6 +385,9 @@ case " $* " in *" show "*)
 	tool("curl", `echo "curl $*" >> `+shellQuote(log)+`
 rel=$(basename "$(readlink "$HOME/shop/current")")
 cat "$HOME/.run/health-$rel" 2>/dev/null || cat `+shellQuote(healthDir)+`/"$rel" 2>/dev/null || printf 200`)
+	// df answers with the free KiB a test wrote in .run/df-kb of the home, else as the machine does.
+	realDf, _ := exec.LookPath("df")
+	tool("df", `if [ -f "$HOME/.run/df-kb" ]; then printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nfake 99999999 0 %s 0%% /\n' "$(cat "$HOME/.run/df-kb")"; else exec `+shellQuote(realDf)+` "$@"; fi`)
 	tool("loginctl", `cat `+shellQuote(filepath.Join(home, ".run", "linger"))+` 2>/dev/null || echo no`)
 	tool("flock", `echo "flock $*" >> `+shellQuote(log))
 	// sudo runs the command after its options, unless the test wrote .run/nosudo: then it wants a
