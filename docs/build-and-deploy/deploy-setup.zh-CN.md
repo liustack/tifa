@@ -2,7 +2,7 @@
 summary: '用 `tifa deploy setup` 配好服务器、Cloudflare 和 GitHub：计划、用 --plan 只看计划及其退出码和 JSON、每种 `front` 改了什么、在没有 gh 的机器上运行 setup'
 audience: app
 order: 11
-translatedFrom: 118313f39e08
+translatedFrom: 5b7902926cf5
 read_when:
   - '在没有 gh 的机器上运行 tifa deploy setup 或 remove，用 TIFA_DEPLOY_GITHUB_TOKEN 里的细粒度令牌'
   - '`front: none` 的已部署应用从外面访问不到，setup 因为 80 或 443 端口被占而停下，你想知道每种 front 下应用监听哪里、`server.addr` 怎么用，你想知道要开放哪些端口，或者想知道 setup 和 remove 在 ufw 里改了什么'
@@ -25,7 +25,7 @@ setup 把 `tifa.yaml` 和服务器、Cloudflare、GitHub 做比较，并打印�
 ```
 Plan for shop on vps
 
-  add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, port 9527, the systemd socket and service tifa-shop
+  add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, SSR_MEMO_DISK=/srv/tifa/shop/memo and SSR_MEMO_DISK_SIZE (a fifth of the free disk, at most 1GiB, the disk tier stays off below 128MiB) in shared/.env, port 9527, the systemd socket and service tifa-shop
   add     cloudflare: the tunnel of the server, tifa-vps-1234
   add     server: install cloudflared when missing and run the tunnel as the service tifa-tunnel, as root
   add     cloudflare: route shop.example.com -> http://127.0.0.1:9527
@@ -97,7 +97,7 @@ SSR_MEMO_DISK=/srv/tifa/<app>/memo
 SSR_MEMO_DISK_SIZE=1024MiB
 ```
 
-第一行打开[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)，`tifa deploy stats` 和 `tifa deploy status` 的检查都读它。第二行把渲染缓存从内存里丢掉的页面存进[磁盘上的文件夹](../reference/memo.zh-CN.md#a-folder-on-disk)，这个文件夹在 `shared/` 外面，所以不算在你要备份的数据里。第三行是 setup 运行时，1 GiB 和服务器空闲磁盘的五分之一中较小的那个，按整 MiB 算。低于 128 MiB（也就是空闲磁盘不到 640 MiB）时，后两行 setup 都不写，并说明原因。
+第一行打开[调试 socket](monitoring.zh-CN.md#reading-a-running-program-on-its-machine)，`tifa deploy stats` 和 `tifa deploy status` 的检查都读它。第二行把渲染缓存从内存里丢掉的页面存进[磁盘上的文件夹](../reference/memo.zh-CN.md#a-folder-on-disk)，这个文件夹在 `shared/` 外面，所以不算在你要备份的数据里。第三行是 setup 运行时，1 GiB 和服务器空闲磁盘的五分之一中较小的那个，按整 MiB 算。低于 128 MiB（也就是空闲磁盘不到 640 MiB）时，后两行 setup 都不写，并说明原因。服务器读不出磁盘的空闲空间时也一样，提示的话不同。计划里的 `SSR_MEMO_DISK_SIZE` 不带数字，因为空闲磁盘只有在服务器上才知道。这几行一起写入，所以 setup 中途停下时，`.env` 保持原样。
 
 - **这几行归你。** 用 `tifa deploy env` 改或删，和别的行一样。setup 只写一次，之后不会再加回来。
 - **tifa.yaml 优先。** `tifa.yaml` 已经设了的（`server.debug_socket`、`ssr.memo_disk`、`ssr.memo_disk_size`），setup 不写：程序已经有这个值，`.env` 里再写一行反而会盖过它。`tifa.yaml` 把 `ssr.memo_size` 设成 2 MiB 或更小时，磁盘没地方放写缓冲，setup 也不写 `SSR_MEMO_DISK`。`.env` 里已经设了 `SSR_MEMO_SIZE` 时同样不写。`.env` 已经设了 `SSR_MEMO_DISK_SIZE` 时，setup 不写它。应用自己设了大小时，不管磁盘剩多少，磁盘层都照开。
