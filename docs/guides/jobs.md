@@ -1,113 +1,20 @@
 ---
-summary: 'Do work outside a request in a Tifa app: OnStart loops, OnShutdown, timers, SQLite jobs table'
+summary: 'Do work outside a request in a Tifa app: the sqlite queue, publish, retries, dead messages, schedules'
 audience: app
 order: 6
 read_when:
   - Sending mail, calling a slow service or doing any work that should not make a visitor wait
+  - Work must not be lost on a restart, a failure must be tried again, or a message must exist only if a write is saved
   - Running something every minute, hour or day in a Tifa app
   - Starting a goroutine in a Tifa app and wanting it to stop cleanly on deploy
-  - Work must not be lost when the program restarts, and a failure must be tried again
-  - A job needs code of a domain under app/
+  - A queue handler needs code of a domain under app/
 ---
 
 # Background work
 
-A Tifa app is one program, so background work is a goroutine of that program. There is no queue service to run. The app starts its goroutines in `OnStart` and stops them in `OnShutdown`, like any other shared resource ([Structuring an app](../start/structure.md#2-shared-resources-and-other-dependencies)).
+A Tifa app is one program, so background work is a goroutine of that program, and there is no queue service to run. For work that must survive a restart and be tried again, use the queue of [liustack/sqlite](https://github.com/liustack/sqlite), the database driver `tifa new` already pins. Its messages live in the same database file as the app's data. A request publishes a message, a handler does the work in the background, a failed handler is run again later, and a message that was published before a stop is handled after the next start.
 
-There are three cases, and each one needs a little more than the one before:
-
-1. **A loop that may be lost.** Clearing a cache, refreshing a number. A goroutine and a ticker are enough.
-2. **A task on a timer that must not be skipped.** A daily summary. The timer asks a table whether today's run was done.
-3. **Work that must survive a restart and be retried.** Sending a mail. A table of jobs in the database.
-
-The code is from a scratch app made with `tifa new` (module `example.com/notes`) that keeps its data as in [Keeping data in SQLite](database.md). The jobs table is in the same database file, so a job can be saved in the same transaction as the change that needs it.
-
-## The simple case: one loop
-
-Most apps only need case 1: do something every minute, such as deleting past bookings. No table and no queue. Three things matter: the function lives in its domain, `app/hooks.go` starts the loop in `OnStart` on a context of its own, and `OnShutdown` stops the loop and waits for it before it closes the database.
-
-```go
-// app/bookings/purge.go
-package bookings
-
-import (
-	"context"
-	"time"
-
-	"example.com/notes"
-)
-
-// Purge deletes the bookings that ended before now.
-func Purge(ctx context.Context, now time.Time) error {
-	_, err := notes.DB.ExecContext(ctx, `DELETE FROM bookings WHERE ends_at < ?`, now.Unix())
-	return err
-}
-```
-
-```go
-// app/hooks.go
-package app
-
-import (
-	"context"
-	"log/slog"
-	"sync"
-	"time"
-
-	"example.com/notes"
-	"example.com/notes/app/bookings"
-)
-
-var (
-	loops     sync.WaitGroup
-	stopLoops context.CancelFunc
-)
-
-func OnStart(ctx context.Context) error {
-	db, err := notes.OpenDB(notes.DBPath)
-	if err != nil {
-		return err
-	}
-	notes.DB = db
-	var loopCtx context.Context
-	loopCtx, stopLoops = context.WithCancel(context.Background())
-	loops.Go(func() {
-		every(loopCtx, time.Minute, func(ctx context.Context) error { return bookings.Purge(ctx, time.Now()) })
-	})
-	return nil
-}
-
-func OnShutdown(ctx context.Context) error {
-	stopLoops()
-	loops.Wait()
-	return notes.DB.Close()
-}
-
-// every calls fn each time d has passed, until ctx ends. A panic in your own goroutine ends the
-// whole program, so it is recovered and logged.
-func every(ctx context.Context, d time.Duration, fn func(context.Context) error) {
-	for t := time.NewTicker(d); ; {
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-t.C:
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						slog.Error("loop panicked", "panic", r)
-					}
-				}()
-				if err := fn(ctx); err != nil && ctx.Err() == nil {
-					slog.Error("loop failed", "err", err)
-				}
-			}()
-		}
-	}
-}
-```
-
-Test the function, not the timer: call `bookings.Purge(ctx, now)` with `notes.DB` set to a temporary database that holds a past and a future booking, and check that only the past one is gone. A test of `every` passes a few milliseconds as `d` and cancels the context.
+The app starts its goroutines in `OnStart` and stops them in `OnShutdown`, like any other shared resource ([Structuring an app](../start/structure.md#2-shared-resources-and-other-dependencies)). This guide has what is special to a Tifa app. [The queue reference](https://github.com/liustack/sqlite/blob/main/docs/queue.md) has the exact rules. Work that may be lost needs no queue: a goroutine with a ticker is enough (`every` below). The code is from a scratch app made with `tifa new` (module `example.com/notes`) with the database of [Keeping data in SQLite](database.md).
 
 ## What Tifa does when it stops
 
@@ -115,37 +22,45 @@ On SIGINT or SIGTERM (a deploy, Ctrl-C), in this order ([`server.shutdown_timeou
 
 1. It closes the channel of `tifa.ShuttingDown`, which streams watch to end at once ([Streaming](streaming.md#when-the-program-stops)), stops accepting connections and waits up to `shutdown_timeout` for the requests in flight.
 2. If some are still running, it cancels their contexts and waits up to `shutdown_timeout` again.
-3. It calls `OnShutdown`, which gets a context with its own `shutdown_timeout`. If a request never returned, `OnShutdown` is skipped. If some requests were still running after the first wait, the program exits with an error, also when they returned after the cancel.
+3. It calls `OnShutdown`, which gets a context with its own `shutdown_timeout`. If a request never returned, `OnShutdown` is skipped. If some were still running after the first wait, the program exits with an error.
 
 Tifa knows nothing of the goroutines you start. Two things follow:
 
-- **Stop them yourself.** Start them with a context of their own and cancel it in `OnShutdown`. The context `OnStart` receives stays valid, but it is done as soon as the stop signal comes, while the last requests are still running (see [hooks.go](../pages-and-data/hooks.md#hooksgo)). A goroutine on its own context keeps working while those requests finish, and one of them may still queue a job.
-- **Catch their panics.** Tifa turns a panic in a request into a 500 and goes on. A panic in your own goroutine ends the whole program. Every loop below recovers.
+- **Stop them yourself.** Start them with a context of their own and cancel it in `OnShutdown`. The context `OnStart` receives is done as soon as the stop signal comes, while the last requests are still running (see [hooks.go](../pages-and-data/hooks.md#hooksgo)), and one of them may still publish a message.
+- **Catch the panics of your own loops.** A panic in your own goroutine ends the whole program, where one in a request becomes a 500. The queue catches a panic in a message handler and counts it as a failure, so only loops you write yourself need `recover`.
 
-## The pieces
+## Start the queue in OnStart
 
-### Start and stop in the hooks
+A queue is a package-level variable of the root package, like `DB`. `New` creates its tables in the app's database on first use, so no migration is needed:
 
 ```go
-// app/hooks.go
-func OnStart(ctx context.Context) error {
-	db, err := notes.OpenDB(notes.DBPath)
-	if err != nil {
+// queues.go
+package notes
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/liustack/sqlite/queue"
+)
+
+// Mails and Digests are the queues of the app. OnStart opens them, and tests replace them.
+var (
+	Mails   *queue.Queue
+	Digests *queue.Queue
+)
+
+// OpenQueues opens the queues on db.
+func OpenQueues(ctx context.Context, db *sql.DB) (err error) {
+	if Mails, err = queue.New(ctx, db, "mail"); err != nil {
 		return err
 	}
-	notes.DB = db
-	startBackground(db) // last, so an error above leaves nothing running
-	return nil
-}
-
-// OnShutdown runs after a stop signal, once the requests in flight have finished. Stop the
-// goroutines and wait for them before the database closes.
-func OnShutdown(ctx context.Context) error {
-	return errors.Join(stopBackground(ctx), notes.DB.Close())
+	Digests, err = queue.New(ctx, db, "digest")
+	return err
 }
 ```
 
-`app/worker.go` is in `package app` with the hooks, so it may import every domain:
+One queue for each kind of work keeps each handler small. `app/worker.go` is in `package app` with the hooks, so it may import every domain. `Consume` blocks until its context ends, so each one runs in a goroutine:
 
 ```go
 // app/worker.go
@@ -153,14 +68,14 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"log/slog"
 	"sync"
 	"time"
 
+	"github.com/liustack/sqlite/queue"
+
 	"example.com/notes"
 	"example.com/notes/app/issues"
-	"example.com/notes/jobs"
 )
 
 var (
@@ -168,306 +83,113 @@ var (
 	cancelBackground context.CancelFunc // tells them to stop
 )
 
-// startBackground registers the handlers and starts the worker and the scheduled tasks. They run
-// on a context of their own, which stopBackground ends. They keep working while the requests in
-// flight finish, since one of those may still queue a job.
-func startBackground(db *sql.DB) {
+// startBackground starts the workers and the timer on a context of its own, which
+// stopBackground ends.
+func startBackground() {
 	var ctx context.Context
 	ctx, cancelBackground = context.WithCancel(context.Background())
-	jobs.Handle("mail", notes.MailJob) // see the guide on email
-	jobs.Handle("digest", digestJob)
-	jobs.Handle("issue-digest", issues.Digest) // see a job that needs code of a domain
-
-	background.Go(func() { jobs.Run(ctx, db) })
-	// Once a minute: if it is past 08:00 UTC and today's digest is not queued yet, queue it. The
-	// key makes this safe to repeat, and safe across restarts.
-	background.Go(func() { jobs.Every(ctx, time.Minute, queueDigest) })
-	// Once an hour: forget finished jobs older than a week.
-	background.Go(func() {
-		jobs.Every(ctx, time.Hour, func(ctx context.Context) error {
-			return jobs.Purge(ctx, db, time.Now().AddDate(0, 0, -7))
-		})
-	})
+	background.Go(func() { consume(ctx, notes.Mails, notes.MailJob) }) // see the guide on email
+	background.Go(func() { consume(ctx, notes.Digests, issues.Digest) })
+	background.Go(func() { every(ctx, time.Minute, queueDigest) })
 }
 
-// stopBackground tells the goroutines to stop and waits until they have returned, or until ctx
-// ends. The job the worker is running gets the signal too, and goes back in the queue.
-func stopBackground(ctx context.Context) error {
+// stopBackground tells the goroutines to stop and waits until they have returned.
+func stopBackground() {
 	cancelBackground()
-	done := make(chan struct{})
-	go func() {
-		background.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-```
-
-`sync.WaitGroup.Go` starts a goroutine and counts it. `OnShutdown` waits for the count to reach zero, then closes the database, so no worker meets a closed database.
-
-### The table
-
-```sql
--- migrations/003_jobs.sql
-CREATE TABLE jobs (
-  id         INTEGER PRIMARY KEY,
-  kind       TEXT    NOT NULL,
-  payload    TEXT    NOT NULL,
-  key        TEXT    UNIQUE,  -- set it for a job that must exist once, such as one per day
-  run_at     INTEGER NOT NULL,  -- unix seconds, the job waits until then
-  attempts   INTEGER NOT NULL DEFAULT 0,
-  state      TEXT    NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done', 'failed')),
-  last_error TEXT    NOT NULL DEFAULT ''
-);
-CREATE INDEX jobs_due ON jobs (state, run_at);
-```
-
-### The package
-
-`jobs/jobs.go` knows nothing of the rest of the app, so any domain may import it ([which way imports go](../start/structure.md#which-way-imports-go)). It takes the database as an argument and does not import the root package.
-
-```go
-// Package jobs is a small queue of background work kept in the SQLite database. A job is a row:
-// it survives a restart, and a failed job runs again later. It knows nothing else of the app, so
-// any domain may import it.
-package jobs
-
-import (
-	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"log/slog"
-	"time"
-)
-
-// A Handler does one kind of job. It returns an error to have the job tried again. It should
-// stop when ctx ends.
-type Handler func(ctx context.Context, payload []byte) error
-
-var (
-	handlers = map[string]Handler{}
-
-	// MaxAttempts is how many times a job runs before it is marked failed.
-	MaxAttempts = 5
-	// Backoff is the wait after the first failure. It doubles after each one.
-	Backoff = 30 * time.Second
-	// Timeout limits one run of a handler.
-	Timeout = time.Minute
-	// PollEvery is how often the worker looks for due jobs.
-	PollEvery = time.Second
-)
-
-// Handle sets the handler of a kind of job. Call it in OnStart, before Run.
-func Handle(kind string, h Handler) { handlers[kind] = h }
-
-// Execer is what Enqueue writes through: a *sql.DB, or a *sql.Tx to queue the job in the same
-// transaction as the change that needs it.
-type Execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	background.Wait()
 }
 
-// Enqueue adds a job that runs as soon as the worker is free.
-func Enqueue(ctx context.Context, db Execer, kind string, payload any) error {
-	return enqueue(ctx, db, kind, payload, "")
+// consume handles the messages of q with h until ctx ends. The Logger writes a line for each
+// failed run and each message that dies.
+func consume(ctx context.Context, q *queue.Queue, h func(context.Context, *queue.Message) error) {
+	if err := q.Consume(ctx, h, queue.Logger(slog.Default())); err != nil {
+		// the database failed for a minute, or was closed
+		slog.Error("queue stopped", "err", err)
+	}
 }
 
-// EnqueueOnce adds a job unless one with the same key was added before, done or not. It returns
-// false when the key was taken. Keys stay as long as the row does, see Purge.
-func EnqueueOnce(ctx context.Context, db Execer, key, kind string, payload any) (bool, error) {
-	if key == "" {
-		return false, errors.New("jobs: EnqueueOnce needs a key")
-	}
-	err := enqueue(ctx, db, kind, payload, key)
-	if errors.Is(err, errKeyTaken) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
-var errKeyTaken = errors.New("jobs: key taken")
-
-func enqueue(ctx context.Context, db Execer, kind string, payload any, key string) error {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("jobs: payload of %s: %w", kind, err)
-	}
-	var k any // NULL, so that jobs without a key never collide
-	if key != "" {
-		k = key
-	}
-	res, err := db.ExecContext(ctx, `INSERT INTO jobs (kind, payload, key, run_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO NOTHING`,
-		kind, string(body), k, time.Now().Unix())
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return errKeyTaken
-	}
-	return nil
-}
-
-// Run works through the due jobs, one at a time, and waits for more, until ctx ends. A run that
-// ends on ctx puts the job it was doing back in the queue. Run returns after that job has been
-// put back.
-func Run(ctx context.Context, db *sql.DB) {
-	// This is the only process that works on the table, so a job still marked running was cut
-	// off by a crash or a kill.
-	if _, err := db.ExecContext(ctx, `UPDATE jobs SET state = 'queued' WHERE state = 'running'`); err != nil {
-		slog.Error("jobs: requeue interrupted jobs", "err", err)
-	}
-	tick := time.NewTicker(PollEvery)
-	defer tick.Stop()
+// every calls fn now and each time d has passed, until ctx ends. A panic is logged, and the next
+// round still runs.
+func every(ctx context.Context, d time.Duration, fn func(context.Context) error) {
+	t := time.NewTicker(d)
+	defer t.Stop()
 	for {
-		for runOne(ctx, db) {
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
-}
-
-// runOne runs the next due job and reports whether there was one.
-func runOne(ctx context.Context, db *sql.DB) bool {
-	if ctx.Err() != nil {
-		return false
-	}
-	var id int64
-	var kind, payload string
-	var attempts int
-	err := db.QueryRowContext(ctx, `
-		UPDATE jobs SET state = 'running', attempts = attempts + 1
-		WHERE id = (SELECT id FROM jobs WHERE state = 'queued' AND run_at <= ? ORDER BY run_at, id LIMIT 1)
-		RETURNING id, kind, payload, attempts`, time.Now().Unix()).Scan(&id, &kind, &payload, &attempts)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false
-	}
-	if err != nil {
-		if ctx.Err() == nil {
-			slog.Error("jobs: claim a job", "err", err)
-		}
-		return false
-	}
-	runErr := call(ctx, kind, []byte(payload))
-	// Writing the result must work during a shutdown, when ctx has ended.
-	wctx := context.WithoutCancel(ctx)
-	switch {
-	case runErr == nil:
-		_, err = db.ExecContext(wctx, `UPDATE jobs SET state = 'done', last_error = '' WHERE id = ?`, id)
-	case ctx.Err() != nil:
-		// The app is stopping. This run does not count as an attempt.
-		_, err = db.ExecContext(wctx, `UPDATE jobs SET state = 'queued', attempts = attempts - 1 WHERE id = ?`, id)
-	case attempts >= MaxAttempts:
-		slog.Error("jobs: giving up", "id", id, "kind", kind, "attempts", attempts, "err", runErr)
-		_, err = db.ExecContext(wctx, `UPDATE jobs SET state = 'failed', last_error = ? WHERE id = ?`, runErr.Error(), id)
-	default:
-		wait := Backoff << (attempts - 1)
-		slog.Warn("jobs: will retry", "id", id, "kind", kind, "attempts", attempts, "in", wait, "err", runErr)
-		_, err = db.ExecContext(wctx, `UPDATE jobs SET state = 'queued', run_at = ?, last_error = ? WHERE id = ?`,
-			time.Now().Add(wait).Unix(), runErr.Error(), id)
-	}
-	if err != nil {
-		slog.Error("jobs: record the result", "id", id, "err", err)
-	}
-	return true
-}
-
-// call runs the handler of kind. A panic in it becomes an error: a panic in a goroutine of your
-// own would otherwise stop the whole program.
-func call(ctx context.Context, kind string, payload []byte) (err error) {
-	h := handlers[kind]
-	if h == nil {
-		return fmt.Errorf("jobs: no handler for %q", kind)
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("jobs: %s panicked: %v", kind, r)
-		}
-	}()
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
-	defer cancel()
-	return h(ctx, payload)
-}
-
-// Purge deletes the jobs that finished before the given time. Failed jobs stay, for you to look
-// at. Keep the age longer than the span of any key you use with EnqueueOnce.
-func Purge(ctx context.Context, db *sql.DB, before time.Time) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM jobs WHERE state = 'done' AND run_at < ?`, before.Unix())
-	return err
-}
-
-// Every calls fn each time d has passed, until ctx ends. A panic in fn is logged, and the next
-// round still runs. A slow fn delays the next round, it never runs twice at once.
-func Every(ctx context.Context, d time.Duration, fn func(context.Context) error) {
-	tick := time.NewTicker(d)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						slog.Error("jobs: scheduled task panicked", "panic", r)
-					}
-				}()
-				if err := fn(ctx); err != nil && ctx.Err() == nil {
-					slog.Error("jobs: scheduled task failed", "err", err)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("timer panicked", "panic", r)
 				}
 			}()
+			if err := fn(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("timer failed", "err", err)
+			}
+		}()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
 		}
 	}
 }
 ```
 
-The choices in it, and why:
-
-- **One job at a time, polled every second.** SQLite lets one writer in at a time, and a small VPS has no spare cores for a pool of workers. A poll that finds nothing is one cheap statement. Raise concurrency only when a measured queue backs up.
-- **The claim is one statement.** `UPDATE ... RETURNING` picks the next due job and marks it running in a single step, so a job is never taken twice.
-- **At least once.** If the program is killed after a handler did its work and before the row says `done`, the job runs again at the next start. Write handlers that are safe to repeat: check first, or use an id the receiving side can recognize.
-- **Retries wait longer each time.** 30 seconds, 1 minute, 2 minutes, and so on, up to `MaxAttempts`. Then the row says `failed` with the last error, and stays for you to read: `SELECT id, kind, last_error FROM jobs WHERE state = 'failed'`.
-- **A stop is not a failure.** A job cut off by a shutdown goes back in the queue without using up an attempt. A job still `running` after a crash is queued again when `Run` starts.
-- **A handler gets a time limit** (`Timeout`) and its panic becomes an error, so one bad job does not stop the worker or the program.
-
-## Queue a job
-
-Any code can queue a job with the database or with a transaction. With a transaction, the job exists only if the change is saved ([a transaction](database.md#several-statements-at-once)):
+In `app/hooks.go`, `OnStart` opens the queues after the database, and `OnShutdown` stops the workers before the database closes:
 
 ```go
-// from a POST handler, in the same transaction as the insert
-if err := jobs.Enqueue(ctx, tx, "mail", notes.Mail{To: "me@example.com", Subject: "New todo", Text: "..."}); err != nil {
+// OnStart, after notes.DB = db
+if err := notes.OpenQueues(ctx, db); err != nil {
 	return err
 }
+startBackground() // last, so an error above leaves nothing running
+
+// OnShutdown, first, so no worker meets a closed database
+stopBackground()
 ```
 
-A handler is a function of the app that takes the payload as JSON:
+When the context ends, `Consume` stops taking messages, gives running handlers up to 8 seconds to return, then cancels their contexts and gives them one second more. That fits in the 10 seconds of `shutdown_timeout` and in the 10 seconds Docker waits before it kills a container. Pass the context of the handler to every call it makes, so it stops in time. A message whose handler did not return comes again once its hold ends, 30 seconds at most.
+
+`Consume` returns an error only when it cannot go on: the database failed for a minute, it was closed, or every worker is stuck in a handler. `consume` logs it. Restart the program when it does.
+
+## Publish from a request
+
+`Publish` returns when the message is committed, so the route can answer at once:
 
 ```go
-// app/worker.go
-func digestJob(ctx context.Context, _ []byte) error {
-	var open int
-	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM todos WHERE NOT done`).Scan(&open); err != nil {
-		return err
-	}
-	slog.InfoContext(ctx, "daily digest", "open_todos", open)
-	return nil
+// app/issues/route.go
+func POST(c *tifa.Ctx) error {
+	return notes.Digests.Publish(c.Context(), []byte("requested by a visitor"))
 }
 ```
 
-[Sending email](email.md) writes the `mail` handler.
+A message is bytes, at most 1 MiB: JSON for a few fields, a row id for anything large.
 
-### A job that needs code of a domain
+### In the same transaction as a write
 
-A domain offers its handler as a plain exported function, and `startBackground` in `app/worker.go` registers it with the others: `app/worker.go` sits above the domains, so it may import them ([Structuring an app](../start/structure.md#3-apphooksgo-wires-the-app)).
+`PublishTx` publishes inside your transaction. The message exists only if the transaction commits ([a transaction](database.md#several-statements-at-once)):
+
+```go
+// from a function of a domain: the todo and its mail, both or neither
+tx, err := notes.DB.BeginTx(ctx, nil)
+if err != nil {
+	return err
+}
+defer tx.Rollback() // does nothing after Commit
+if _, err := tx.ExecContext(ctx, `INSERT INTO todos (title) VALUES (?)`, title); err != nil {
+	return err
+}
+if err := notes.Mails.PublishTx(ctx, tx, body); err != nil {
+	return err
+}
+return tx.Commit()
+```
+
+**Inside a transaction use `PublishTx`, never `Publish`.** `Publish` writes on another connection and waits for the transaction to end, while the transaction waits for it, until the busy timeout (5 seconds) fails it. [Sending email](email.md#queue-a-mail-from-a-handler) has this in a full handler.
+
+Publish from `POST`, `PUT`, `PATCH` and `DELETE` handlers, not from `Load`, which may run more than once for a visit.
+
+## Handle a message
+
+A handler is a function of the app. `nil` means it is done and the message is deleted. An error or a panic means try again later:
 
 ```go
 // app/issues/digest.go
@@ -477,82 +199,132 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/liustack/sqlite/queue"
+
 	"example.com/notes"
 )
 
-// Digest is the handler of the job issue-digest. It runs after OnStart, so it may use notes.DB.
-func Digest(ctx context.Context, _ []byte) error {
+// Digest is the handler of the queue notes.Digests. It runs after OnStart, so it may use notes.DB.
+func Digest(ctx context.Context, m *queue.Message) error {
 	var open int
 	if err := notes.DB.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE NOT closed`).Scan(&open); err != nil {
-		return err
+		return err // again later
 	}
-	slog.InfoContext(ctx, "open issues", "count", open)
+	slog.InfoContext(ctx, "open issues", "count", open, "day", string(m.Body))
 	return nil
 }
 ```
 
-```go
-// app/worker.go, in startBackground
-jobs.Handle("issue-digest", issues.Digest)
-```
+### A job that needs code of a domain
 
-Any code queues the job with `jobs.Enqueue(ctx, notes.DB, "issue-digest", ...)`, and `jobs.Run` finds the handler by its kind. Every handler is registered in one place, so the program has it whether or not a page imports the domain. Do not register a handler in an `init` of the domain: the program links a package only when something imports it, so a domain that no page imports would leave its jobs with no handler.
+A domain offers its handler as a plain exported function, and `startBackground` starts a `consume` for it: `app/worker.go` sits above the domains, so it may import them ([Structuring an app](../start/structure.md#3-apphooksgo-wires-the-app)). Do not start a worker in an `init` of the domain: the program links a package only when something imports it, so a domain that no page imports would have no handler.
+
+## Retries and dead messages
+
+What the handler returns decides what happens to the message:
+
+| The handler | The message |
+| --- | --- |
+| returns `nil` | is done and deleted |
+| returns an error, or panics | comes again after a wait: a second after the first run, 16 seconds after the second, 10 minutes after the fifth, up to 24 hours |
+| returns `queue.RetryIn(d)` | comes again after `d`, and the run does not count. Use it when a service asks you to wait |
+| returns `queue.NoRetry(err)` | is dead now. Use it for a message that can never work, such as one that does not parse |
+
+After 20 runs that do not succeed, a message is dead too. The queue keeps a dead message with its error for 30 days, and nothing hands it out again until you requeue it. Nothing tells you that a message died unless you look: the `Logger` writes a line at level Error for each one, and the `sqlite` section of `go tool tifa deploy stats`, which the template adds, has the numbers of each queue.
+
+A message may be handled twice: the program can die after the handler did its work and before the queue wrote that down. Write handlers that are safe to repeat. `m.ID` stays the same each time the message comes, so use it as the key of what the handler writes, or as the idempotency key of the service it calls.
+
+Once the bug is fixed, put the dead messages back. `q.Dead(ctx, n)` lists them with their `Error`, and `q.Requeue(ctx, ids...)` gives them another go. Put this in a [command of the app](commands.md), which opens the database itself (`OpenDB(DBPath)`, then `queue.New` with the name of the queue) and runs beside the app on the same file:
+
+```go
+for after := int64(0); ; {
+	dead, err := q.Dead(ctx, 100, queue.After(after))
+	if err != nil || len(dead) == 0 {
+		return err
+	}
+	ids := make([]int64, len(dead))
+	for i, m := range dead {
+		ids[i] = m.ID
+		fmt.Println(m.ID, m.Error)
+	}
+	if _, err := q.Requeue(ctx, ids...); err != nil {
+		return err
+	}
+	after = dead[len(dead)-1].ID
+}
+```
 
 ## Scheduled work
 
-`jobs.Every(ctx, d, fn)` calls `fn` each time `d` has passed. That is enough for work that can be skipped, like the hourly clean-up in `app/worker.go`. A timer starts again from zero when the program restarts, so a deploy at 07:59 can make a "daily at 08:00" task wait a whole day.
-
-For work that must run once per day even across restarts, let the timer ask a question that the database answers. `queueDigest` runs every minute and queues today's digest once it is past 08:00 UTC. The job has a key made of the date, and a second queue attempt with the same key does nothing:
+The queue has no schedule of its own. Use a timer in `OnStart` and publish a message each time it is due, with `Dedup` so only one message exists for each period, across timer ticks, restarts and servers. `queueDigest` runs every minute (see `every` above) and publishes today's digest once it is past 08:00 UTC:
 
 ```go
+// app/worker.go
 func queueDigest(ctx context.Context) error {
 	now := time.Now().UTC()
 	if now.Hour() < 8 {
 		return nil
 	}
-	_, err := jobs.EnqueueOnce(ctx, notes.DB, "digest-"+now.Format("2006-01-02"), "digest", struct{}{})
-	return err
+	day := now.Format("2006-01-02")
+	return notes.Digests.Publish(ctx, []byte(day), queue.Dedup("digest "+day))
 }
 ```
 
-Restart at any minute of the day and the program still queues today's digest if it was not queued, and never twice. Because the key lives as long as the row, `Purge` is called with an age of a week, longer than any key repeats. The hour is in UTC here. Use `time.LoadLocation` if the task follows a local clock.
+A `Publish` with a key the queue already has does nothing and returns nil, and the queue keeps a key until 24 hours after its message was handled. So a restart at any minute still publishes today's digest if it was not, and never twice. The hour is UTC.
+
+For one task later, such as a reminder a day after an order, publish with `queue.Delay(24*time.Hour)` (or `queue.At(t)`), and add a `Dedup` key when the request may come twice.
 
 ## What not to do in a request
 
 A `Load` or a method handler holds a visitor waiting. Keep these out of it:
 
-- **Slow calls to other services.** A mail server can take seconds. The server gives a render `ssr.timeout` (3 seconds) and an answer about 10 seconds to be written. Queue a job and answer at once.
-- **`go func() { ... }()` with `c.Context()`.** That context ends when the request ends, so the goroutine is canceled as soon as the answer is sent. Use `context.WithoutCancel(c.Context())` only for work you can afford to lose, and prefer a job.
-- **A bare goroutine for work that matters.** It dies with the program on every deploy, and a panic in it ends the program.
-- **Writes in `Load`.** `Load` may run more than once for a visit. Queue from `POST`, `PUT`, `PATCH` and `DELETE` handlers.
-- **Waiting for the job.** If the visitor needs the result, show a "working" state and let the page ask again, or use a page that polls. Do not block the request until the job is done.
+- **Slow calls to other services.** A mail server can take seconds. A render gets `ssr.timeout` (3 seconds) and an answer about 10 seconds to be written. Publish a message and answer at once.
+- **`go func() { ... }()` with `c.Context()`.** That context ends when the request ends, so the goroutine is canceled as soon as the answer is sent. Work that matters belongs in a message: a bare goroutine dies with the program on every deploy, and a panic in it ends the program.
+- **`Publish` inside a transaction.** Use `PublishTx`.
+- **Waiting for the result.** If the visitor needs it, show a "working" state and let the page ask again.
+
+## Limits
+
+- **One server.** The queue is in the SQLite file, so only programs on that machine reach it. An app on several servers with a database server needs another queue ([Several servers](../build-and-deploy/deploy-several-servers.md)).
+- **Order is close, not exact.** A queue handles 10 messages at once, so two can finish in either order. `queue.Workers(1)` makes it one at a time.
+- **Power cuts.** A crash or a deploy never loses a published message. `tifa new` opens the database with `synchronous(NORMAL)`, so a power cut can lose the last commits of the database, the messages with them.
 
 ## Test it
 
-The queue is tested with a handler that fails on purpose, on a temporary database. `PollEvery` and `Backoff` are variables, so a test makes them tiny:
+Test a handler as a function, with a `*queue.Message` of your own. Test the code that publishes by counting with `notes.Mails.Stats(ctx)` while no worker runs ([the mail guide](email.md#test-without-sending) does). Add `notes.OpenQueues` to the `testdb.Use` of the [database guide](database.md#test-on-a-temporary-database), after it sets `notes.DB`, and put the old queues back in its cleanup. One test per queue runs the real `Consume`, and waits for it before the database closes:
 
 ```go
-func TestRunDoesAJobAndRetriesAFailure(t *testing.T) {
-	db := open(t) // a temporary database with the jobs table; Backoff 0, PollEvery 10ms
-	var calls atomic.Int32
-	Handle("flaky", func(ctx context.Context, p []byte) error {
-		if calls.Add(1) < 3 {
-			return errors.New("not yet")
-		}
-		return nil
-	})
-	if err := Enqueue(context.Background(), db, "flaky", map[string]int{"n": 1}); err != nil {
+func TestAPublishedDigestIsHandled(t *testing.T) {
+	testdb.Use(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	got, done := make(chan string, 1), make(chan struct{})
+	go func() {
+		defer close(done)
+		notes.Digests.Consume(ctx, func(_ context.Context, m *queue.Message) error {
+			got <- string(m.Body)
+			return nil
+		})
+	}()
+	defer func() { cancel(); <-done }()
+	if err := notes.Digests.Publish(ctx, []byte("2026-12-01")); err != nil {
 		t.Fatal(err)
 	}
-	defer start(t, db)() // runs Run in a goroutine, returns a function that stops it and waits
-	if attempts, _ := state(t, db, 1, "done"); attempts != 3 {
-		t.Fatalf("attempts: %d, want 3", attempts)
+	select {
+	case <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the message was not handled")
 	}
 }
 ```
 
-The same file tests a job that panics, `EnqueueOnce` with a taken key, a job left `running` by a crash, a stop in the middle of a job (it goes back to `queued` with no attempt used), and `Every` after a panic. The hooks are tested together: `OnStart` with a temporary `DBPath`, then `OnShutdown`, which must return without error and leave the database closed. See [Testing](../pages-and-data/testing-apps.md#testing) for tests of route code.
+A retry waits a second at least, so a test that needs one has the handler return `queue.RetryIn(10 * time.Millisecond)` the first time. Test the hooks together: `OnStart` with a temporary `DBPath`, then `OnShutdown`, which must return without error.
 
 ## Check it on the real program
 
-`tifa build`, start the program, queue a job, then stop it with SIGTERM while a job is waiting for its retry. The program exits at once, and the row is still `queued` with its attempt count. Start it again and the job runs when its time comes.
+`tifa build`, start the program, and publish a message from a route. The log has the line of the handler. Then make the handler fail on purpose, for example with `SMTP_HOST` pointing at a port with nothing on it, publish again and read the line `queue: handler failed` with its `retry_in`. Stop the program with SIGTERM while that message waits: it exits at once. Start it again and the message is handled when its time comes.
+
+```sh
+go tool tifa deploy stats    # the sqlite section: for each queue, waiting, delayed, held, dead, oldest wait
+```
+
+A growing oldest wait means no worker keeps up: raise `queue.Workers`, or look at what the handler waits for. Subscriptions and `Prefetch` are in the [queue reference](https://github.com/liustack/sqlite/blob/main/docs/queue.md).

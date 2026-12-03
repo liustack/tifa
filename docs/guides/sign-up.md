@@ -314,11 +314,11 @@ An account that never confirmed holds nothing: no mail sent from it, nothing pos
 - **The token in a log.** With `smtp.host` empty the mail is written to the log with its link ([Sending email](email.md#settings)). Fine on your machine, not in production. A proxy, a CDN or an analytics script may keep the address of the page too, so log the route and not the whole address (see [Logs](logs.md)). A single use and a short life make a leaked link of little use.
 - **A link built from the `Host` header.** Take the address in links from an option of the app (`app.url` above), never from the request. A forged `Host` would put the attacker's address in a mail that comes from you.
 - **A different answer for a taken address.** It is the most common leak of a sign-up form. The same goes for the "forgot your password" form and for the sign-in ([Reset a password](password-reset.md)).
-- **Old rows.** Spent tokens are deleted, and expired ones stay. Delete them now and then with a job: `DELETE FROM email_tokens WHERE expires < ?`.
+- **Old rows.** Spent tokens are deleted, and expired ones stay. Delete them now and then with a timer ([Background work](jobs.md#start-the-queue-in-onstart)): `DELETE FROM email_tokens WHERE expires < ?`.
 
 ## Test it
 
-A test of the whole flow starts the app with `tifatest.Start`, replaces `notes.SendMail` with a function that sends each mail to a channel, lets the real worker run (`jobs.PollEvery` set short) and reads the token out of the mail. It checks that:
+A test of the whole flow starts the app with `tifatest.Start`, replaces `notes.SendMail` with a function that sends each mail to a channel, lets the real worker of the `Mails` queue run (it takes a new message at once) and reads the token out of the mail. It checks that:
 
 - a new address and a taken one get the same redirect and different mails
 - the right password does not sign in before the address is confirmed

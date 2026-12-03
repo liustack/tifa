@@ -86,7 +86,7 @@ Never edit `.tifa/`. It is generated.
 - A new domain gets a folder under `app/` and a file named after it, such as `app/notes/note.go` (`package notes`). With a list page and a page per item, its code goes in the list folder, not in the `name+` one.
 - The root package (`package {{.Package}}`, at the module root) holds what the whole app shares and imports nothing of `app/`: the options (`options.go`: `var DBPath`), `db.go` (`var DB`, which runs `migrations/`, the tables of all domains) and `sessions.go` (sessions in the database). Domains import it as `"{{.Module}}"` and write `{{.Package}}.DB`.
 - A domain may import another one that does not depend on it: if `notes` imports `tags`, `tags` cannot import `notes`. No `models/`, `services/` or `handlers/` packages. See `docs/start/structure.md`.
-- Dependencies are wired by hand in `OnStart` of `app/hooks.go`: package-level variables such as `DB`, and the jobs of domains. Not in `init()`.
+- Dependencies are wired by hand in `OnStart` of `app/hooks.go`: package-level variables such as `DB`, and queue workers. Not in `init()`.
 
 ## Changing tables
 

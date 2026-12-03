@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- The guide [Background work](docs/guides/jobs.md) now builds on the durable queue of `github.com/liustack/sqlite` (`queue`), which `tifa new` already pins: publish in a request or in your own transaction, retries, dead messages and scheduled work, instead of a copied `jobs` package. [Sending email](docs/guides/email.md) queues its mail the same way. The notes `tifa new` writes into `AGENTS.md` name queue workers where they named jobs. Nothing in an existing app has to change.
+
 ## [0.12.1] - 2026-12-03
 
 ### Changed

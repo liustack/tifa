@@ -40,7 +40,7 @@
 | 运行时与进程管理 | Node.js + PM2 | 一个 Go 可执行文件 |
 | React SSR | TanStack Start | TanStack Router，由 Go 进程内的 [beastjs](https://github.com/liustack/beastjs) 渲染，它是渲染 React 最快的纯 Go JavaScript 引擎 |
 | 缓存 | Redis | 进程内的渲染记忆，想要的话前面放 CDN，以及你放在 Go 内存里的数据 |
-| 队列与定时任务 | BullMQ + cron | 在 `OnStart` 里启动的 goroutine |
+| 队列与定时任务 | BullMQ + cron | liustack/sqlite 自带的队列，就是同一个数据库文件里的一张表，定时任务是 `OnStart` 里的一个定时器 |
 | 数据库 | SQLite | SQLite，用[全网最快的纯 Go SQLite 驱动](https://github.com/liustack/sqlite)，CGO 保持关闭 |
 | 备份 | Litestream，或者定时拷文件的 cron 任务 | 每次提交约一秒后从应用内部复制到 Cloudflare R2，换新机器后第一次启动时自动恢复（`db.backup`） |
 

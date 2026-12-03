@@ -161,7 +161,7 @@ func GetTodo(ctx context.Context, id int64) (Todo, error) {
 `app/hooks.go` is the one place that sees the whole app, so the wiring goes there:
 
 - **Open and close.** `OnStart` opens the shared resources of the root package in order, and `OnShutdown` closes them in reverse.
-- **Hook up what the domains offer.** A domain offers plain functions, such as the handler of a kind of background job, and `OnStart` registers them: `jobs.Handle("issue-digest", issues.Digest)`. See [a job that needs code of a domain](../guides/jobs.md#a-job-that-needs-code-of-a-domain).
+- **Hook up what the domains offer.** A domain offers plain functions, such as the handler of a queue of background work, and `OnStart` starts a worker for each: `consume(ctx, notes.Digests, issues.Digest)`. See [a job that needs code of a domain](../guides/jobs.md#a-job-that-needs-code-of-a-domain).
 - **Start the background work** on a context of its own, and stop it in `OnShutdown` before the resources it uses close. See [Background work](../guides/jobs.md).
 - **Set up the server**: the log handler, the session store, `net/http` middleware with `tifa.SetHTTPHandler`, and the sitemap. See [Setting up in OnStart](../pages-and-data/hooks.md#setting-up-in-onstart).
 
