@@ -1,6 +1,6 @@
 ---
 summary: 'The TanStack route tree `tifa build` generates from app/: root route, Layouts, pages, 404 routes and search parameters'
-description: 'See how the folders under `app/` become TanStack Router routes, so you can tell which Layout shows a 404 and how route IDs are named.'
+description: 'See how the folders under app/ become TanStack Router routes, so you can tell which Layout shows a 404 and how route IDs are named.'
 audience: app
 order: 11
 read_when:

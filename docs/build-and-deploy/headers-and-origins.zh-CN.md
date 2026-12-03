@@ -1,9 +1,9 @@
 ---
 summary: '设置安全头和 Content-Security-Policy，并允许跨站写入：`server.csp`、嵌入框架、`cross-origin request detected`'
-description: '修好跨站写入被拒的 403，允许别的网站嵌入页面，开启 Content-Security-Policy 又不挡住自己的脚本。'
+description: '修好报 cross-origin request detected 的 403，允许别的网站嵌入页面，开启 CSP 又不挡住自己的脚本。'
 audience: app
 order: 20
-translatedFrom: 2fc13407e96e
+translatedFrom: ffe2170b7e3c
 read_when:
   - 'POST、PUT、PATCH 或 DELETE 得到 403，信息是 `cross-origin request detected`，或者必须允许另一个站点的页面或服务商的回调发出这样的请求'
   - '页面必须显示在另一个站点的框架里，或者 Referrer-Policy、Content-Security-Policy 之类的头需要另一个值'

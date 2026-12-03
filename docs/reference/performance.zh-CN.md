@@ -1,9 +1,9 @@
 ---
 summary: 'Tifa 应用在一个核上能提供多少，以及怎样估算资源：Next.js、TanStack Start、`ssr.vms`、内存、过载、压缩'
-description: '根据实测数字为应用选定 CPU、内存和 `ssr.vms`，并看看 Tifa 和 Next.js、TanStack Start 比起来怎样。'
+description: '根据实测数字为应用选定 CPU、内存和 ssr.vms，并看看 Tifa 和 Next.js、TanStack Start 比起来怎样。'
 audience: app
 order: 3
-translatedFrom: 46c0f29570ac
+translatedFrom: 56e7e95edbe8
 read_when:
   - '决定 Tifa 应用需要多少 CPU 和内存，或者设置 `ssr.vms`'
   - '请求到达的速度比页面渲染的速度快，或者需要给渲染队列定大小'

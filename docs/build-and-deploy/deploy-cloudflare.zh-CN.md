@@ -1,6 +1,6 @@
 ---
 summary: '用 `connect: cloudflare` 通过 Cloudflare Tunnel 部署（从你的机器用它自己的 service token，或者从 CI），并在部署之后清除 CDN 缓存'
-description: '通过 Cloudflare Tunnel 部署，服务器不用开放 ssh 端口，每次部署之后还会清掉站点的 CDN 缓存。'
+description: '通过 Cloudflare Tunnel 部署，服务器不用开放 ssh 端口，并在每次部署后清掉站点的 CDN 缓存。'
 audience: app
 order: 13
 translatedFrom: ba42a612053a

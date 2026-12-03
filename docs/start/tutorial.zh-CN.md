@@ -1,9 +1,9 @@
 ---
 summary: '入门教程：`tifa new`、`tifa dev`、页面、表单、测试、一个可执行文件'
-description: '从 `tifa new` 出发，一小时内把待办应用改成你自己的：加页面、带字段错误的表单和测试，最后打成一个可执行文件运行。'
+description: '从 tifa new 出发，一小时内把待办应用改成你自己的：加页面、带字段错误的表单和测试，最后打成一个可执行文件运行。'
 audience: app
 order: 1
-translatedFrom: 4fd826d4c365
+translatedFrom: 5aa5cd05c7f3
 read_when:
   - '第一次用 Tifa，想从头跟着做一个应用'
   - '编写或检查新用户从 `tifa new` 到跑起可执行文件的步骤'

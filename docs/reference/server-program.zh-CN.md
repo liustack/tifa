@@ -1,9 +1,9 @@
 ---
 summary: '生成的程序：它的命令（`serve`、`config`、`version`、`stats` 和应用的命令），设置的来源，以及答复的压缩'
-description: '知道构建出的程序有哪些命令（`serve`、`config`、`stats` 等），从哪里读设置，以及怎样压缩答复。'
+description: '知道构建出的程序有哪些命令（serve、config、stats 等），从哪里读设置，以及怎样压缩答复。'
 audience: app
 order: 14
-translatedFrom: d335107d1140
+translatedFrom: 9a6ae74696f1
 read_when:
   - '想知道构建出的程序有哪些命令，或者它怎样压缩答复'
 ---

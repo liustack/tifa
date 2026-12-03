@@ -1,6 +1,6 @@
 ---
 summary: 'What `tifa build` puts in dist/: the browser bundle, the SSR bundle, source maps, public files, content and build.json'
-description: 'Know what each file `tifa build` writes to `dist/` holds, act on a warning about a `require` in the SSR bundle, and support older browsers.'
+description: 'Know what each file tifa build writes to dist/ holds, act on a warning about a require in the SSR bundle, and support older browsers.'
 audience: app
 order: 9
 read_when:

@@ -1,6 +1,6 @@
 ---
 summary: 'i18next in Tifa: the `tifa/i18n` adapter and the cache the Vite plugin adds to i18next in the SSR bundle'
-description: 'Use i18next through `tifa/i18n` with every string bundled and nothing fetched, and know what its server-side cache does before you turn it off.'
+description: 'Use i18next through tifa/i18n with every string bundled and nothing fetched, and know what its server-side cache does before you turn it off.'
 audience: app
 order: 15
 read_when:

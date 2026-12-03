@@ -31,7 +31,7 @@
 #
 # An app doc and its Chinese partner also have a description: the line tifago.com shows under the
 # title and gives search engines and link previews. It says what the reader can do once they have read
-# the doc, in 70 to 160 characters in English and 25 to 80 in Chinese. The summary is what agents read
+# the doc, in 70 to 160 characters in English and 25 to 80 in Chinese, as plain text with no backticks. The summary is what agents read
 # to find a doc. TestEveryAppDocHasADescription in cmd/tifa checks it.
 #
 # read_when also accepts the inline form: read_when: [a, b]

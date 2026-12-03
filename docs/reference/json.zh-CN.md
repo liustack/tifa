@@ -1,9 +1,9 @@
 ---
 summary: 'Load 和处理函数可以接收和返回的 Go 类型，以及对应的 TypeScript 类型'
-description: '选出 `Load` 和处理函数能接收和返回的 Go 类型，看到每种类型对应的 TypeScript 类型，并修好拒绝它的构建。'
+description: '选出 Load 和处理函数能接收和返回的 Go 类型，看到每种类型对应的 TypeScript 类型，并修好拒绝它的构建。'
 audience: app
 order: 6
-translatedFrom: 08756903a35e
+translatedFrom: 67ea19eb3368
 read_when:
   - '决定 Load 或处理函数可以接收和返回哪些 Go 类型，或者构建拒绝了某个类型'
   - '构建报出关于 Load 返回类型的错误，想把它修好'

@@ -1,6 +1,6 @@
 ---
 summary: 'What `tifa dev` does after each kind of file change: the steps that run and what open pages do'
-description: 'Changed code but the page did not update? See what each kind of file change rebuilds in `tifa dev` and what happens to the pages you have open.'
+description: 'Changed code but the page did not update? See what each kind of file change rebuilds in tifa dev and what happens to the pages you have open.'
 audience: app
 order: 3
 read_when:

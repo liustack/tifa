@@ -1,6 +1,6 @@
 ---
 summary: 'Find out why `tifa dev` shows an error: the log, a failed build, errors in the browser and a page that fails to render'
-description: 'Know where to look when `tifa dev` shows an error: its log, the failed build, the browser, or a page that will not render.'
+description: 'Know where to look when tifa dev shows an error: its log, the failed build, the browser, or a page that will not render.'
 audience: app
 order: 4
 read_when:

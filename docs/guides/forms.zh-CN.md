@@ -1,6 +1,6 @@
 ---
 summary: '怎样在 Tifa 应用里做一个表单：方法处理函数、tifa.Fields 错误、useActionState、useOptimistic'
-description: '做一个表单：每个填错的字段下显示 Go 返回的错误，不会重复提交，新内容立刻出现，服务器保存后再换成真实列表。'
+description: '做一个表单：每个填错的字段下显示 Go 返回的错误，不会重复提交，服务器还在保存时新内容就先显示出来。'
 audience: app
 order: 1
 translatedFrom: 457cf0b69a22

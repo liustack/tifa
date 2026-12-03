@@ -1,9 +1,9 @@
 ---
 summary: '怎样用 SQLite 保存数据：用 goose 做迁移和让回滚一直能用的规则、`database is locked`、把 `db.backup` 备份到 R2 或 S3、Postgres'
-description: '把数据放进 SQLite，迁移能回滚，处理 `database is locked`，备份到 R2 或 S3，需要时也能换成 Postgres。'
+description: '把数据放进 SQLite，迁移能回滚，处理 database is locked，备份到 R2 或 S3，需要时也能换成 Postgres。'
 audience: app
 order: 2
-translatedFrom: 731bbb246ae7
+translatedFrom: 868ca2c0918e
 read_when:
   - '给 Tifa 应用加数据库，或者扩充 `tifa new` 写出的那个'
   - '修改一个已经在运行的应用的表'

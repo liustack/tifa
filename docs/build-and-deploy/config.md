@@ -1,6 +1,6 @@
 ---
 summary: 'Where the settings of an app come from: tifa.yaml, flags, environment, .env, PORT, the options of the app, value formats, config errors'
-description: 'Know which of `tifa.yaml`, flags, the environment and `.env` wins, add options of your own, and fix a program that will not start over a config error.'
+description: 'Know which of tifa.yaml, flags, the environment and .env wins, add options of your own, and fix a program that will not start over a config error.'
 audience: app
 order: 17
 read_when:

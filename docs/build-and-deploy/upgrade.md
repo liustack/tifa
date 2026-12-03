@@ -1,6 +1,6 @@
 ---
 summary: 'Upgrade Tifa and keep the files agents read current: `tifa upgrade`, `tifa agents`, the managed block of AGENTS.md, `tifa docs`'
-description: 'Move your app to a newer Tifa with one command, see in `git diff` what changed, and keep your coding agent''s notes and docs in step.'
+description: 'Move your app to a newer Tifa with one command, see in git diff what changed, and keep your coding agent''s notes and docs in step.'
 audience: app
 order: 9
 read_when:

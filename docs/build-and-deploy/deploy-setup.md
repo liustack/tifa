@@ -1,6 +1,6 @@
 ---
 summary: 'Set up the server, Cloudflare and GitHub with `tifa deploy setup`: the plan, looking at it with --plan and its exit codes and JSON, what each `front` changes, running setup without gh'
-description: 'See what `tifa deploy setup` will change on the server, in Cloudflare and on GitHub before you agree, and know which ports to open.'
+description: 'See what tifa deploy setup will change on the server, in Cloudflare and on GitHub before you agree, and know which ports to open.'
 audience: app
 order: 11
 read_when:

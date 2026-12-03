@@ -239,13 +239,18 @@ func TestEveryAppDocHasADescription(t *testing.T) {
 			min, max int
 		}{{d.path, 70, 160}, {zh, 25, 80}} {
 			description := docDescription(t, filepath.Join("..", "..", filepath.FromSlash(c.path)))
-			n := utf8.RuneCountInString(description)
-			switch {
-			case description == "":
+			if description == "" {
 				t.Errorf("%s has no description in its front matter", c.path)
-			case n < c.min || n > c.max:
+				continue
+			}
+			if n := utf8.RuneCountInString(description); n < c.min || n > c.max {
 				t.Errorf("%s: the description has %d characters, want %d to %d: %q", c.path, n, c.min, c.max, description)
-			case c.path == zh && strings.ContainsAny(description, "；;—–"):
+			}
+			// The site shows it as plain text, in the page and in search results.
+			if strings.Contains(description, "`") {
+				t.Errorf("%s: the description has a backtick, which the page would show as it is: %q", c.path, description)
+			}
+			if c.path == zh && strings.ContainsAny(description, "；;—–") {
 				t.Errorf("%s: the description has a semicolon or a dash: %q", c.path, description)
 			}
 		}

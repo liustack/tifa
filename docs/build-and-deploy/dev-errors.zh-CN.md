@@ -1,9 +1,9 @@
 ---
 summary: '找出 `tifa dev` 报错的原因：日志、失败的构建、浏览器里的错误和渲染失败的页面'
-description: '知道 `tifa dev` 报错时去哪里找原因：日志、失败的构建、浏览器，还是渲染失败的页面。'
+description: '知道 tifa dev 报错时去哪里找原因：日志、失败的构建、浏览器，还是渲染失败的页面。'
 audience: app
 order: 4
-translatedFrom: 531f4de94671
+translatedFrom: 27f2a7e40fa6
 read_when:
   - '读 `tifa dev` 的日志，或者找出在它下面某次构建、请求或渲染为什么失败'
 ---

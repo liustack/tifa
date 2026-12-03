@@ -1,6 +1,6 @@
 ---
 summary: 'Put a Tifa app on a server: `tifa deploy`, the `deploy` block of tifa.yaml, naming the server, deploy, roll back, more developers'
-description: 'Put your app on your own Linux server with `tifa deploy`, restart it without refusing requests, and roll back on its own when a release fails its check.'
+description: 'Put your app on your own Linux server with tifa deploy, restart it without refusing requests, and roll back on its own when a release fails its check.'
 audience: app
 order: 10
 read_when:
