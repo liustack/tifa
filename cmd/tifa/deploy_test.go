@@ -385,9 +385,15 @@ case " $* " in *" show "*)
 	tool("curl", `echo "curl $*" >> `+shellQuote(log)+`
 rel=$(basename "$(readlink "$HOME/shop/current")")
 cat "$HOME/.run/health-$rel" 2>/dev/null || cat `+shellQuote(healthDir)+`/"$rel" 2>/dev/null || printf 200`)
-	// df answers with the free KiB a test wrote in .run/df-kb of the home, else as the machine does.
-	realDf, _ := exec.LookPath("df")
-	tool("df", `if [ -f "$HOME/.run/df-kb" ]; then printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nfake 99999999 0 %s 0%% /\n' "$(cat "$HOME/.run/df-kb")"; else exec `+shellQuote(realDf)+` "$@"; fi`)
+	// stat -f -c '%a %S' (the free blocks and their size) answers with the free KiB a test wrote in
+	// .run/df-kb of the home, 20 GB when it wrote none, and fails when it wrote .run/df-fail, so no
+	// test reads the disk of the machine. Any other stat is the machine's.
+	realStat, _ := exec.LookPath("stat")
+	tool("stat", `case "$*" in "-f -c %a %S"*)
+	if [ -f "$HOME/.run/df-fail" ]; then exit 1; fi
+	kb=$(cat "$HOME/.run/df-kb" 2>/dev/null || echo 20000000)
+	echo "$((kb / 4)) 4096" ;;
+*) exec `+shellQuote(realStat)+` "$@" ;; esac`)
 	tool("loginctl", `cat `+shellQuote(filepath.Join(home, ".run", "linger"))+` 2>/dev/null || echo no`)
 	tool("flock", `echo "flock $*" >> `+shellQuote(log))
 	// sudo runs the command after its options, unless the test wrote .run/nosudo: then it wants a

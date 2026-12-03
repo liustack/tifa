@@ -21,12 +21,12 @@ func createdApp(t *testing.T, yaml string) (root, home string) {
 // when it is empty.
 func createdAppWithDisk(t *testing.T, yaml, freeKiB string) (root, home string) {
 	t.Helper()
-	root, home, _ = createdAppOutput(t, yaml, freeKiB)
+	root, home, _, _ = createdAppOutput(t, yaml, freeKiB)
 	return root, home
 }
 
 // createdAppOutput is createdAppWithDisk that also returns what the deploy printed.
-func createdAppOutput(t *testing.T, yaml, freeKiB string) (root, home, out string) {
+func createdAppOutput(t *testing.T, yaml, freeKiB string) (root, home, out, stderr string) {
 	t.Helper()
 	root = t.TempDir()
 	writeFile(t, filepath.Join(root, "tifa.yaml"), yaml)
@@ -34,7 +34,11 @@ func createdAppOutput(t *testing.T, yaml, freeKiB string) (root, home, out strin
 	t.Setenv(deployHostEnv, "vps")
 	home = t.TempDir()
 	prepareFakeServer(t, home)
-	if freeKiB != "" {
+	switch freeKiB {
+	case "":
+	case "fail": // the free disk cannot be read
+		writeFile(t, filepath.Join(home, ".run", "df-fail"), "\n")
+	default:
 		writeFile(t, filepath.Join(home, ".run", "df-kb"), freeKiB+"\n")
 	}
 	fakeServer(t, home, nil)
@@ -49,7 +53,7 @@ func createdAppOutput(t *testing.T, yaml, freeKiB string) (root, home, out strin
 	if err != nil {
 		t.Fatalf("%v\n%s%s", err, out, stderr)
 	}
-	return root, home, out
+	return root, home, out, stderr
 }
 
 func readEnvFile(t *testing.T, home string) string {
@@ -100,7 +104,10 @@ func TestNewAppSizesTheDiskTierFromTheFreeDisk(t *testing.T) {
 
 // Below 128 MiB the disk tier stays off, and setup says why. The debug socket still goes in.
 func TestNewAppLeavesTheDiskTierOffOnASmallDisk(t *testing.T) {
-	_, home, out := createdAppOutput(t, "deploy:\n  front: none\n", "655359")
+	_, home, out, stderr := createdAppOutput(t, "deploy:\n  front: none\n", "655359")
+	if want := "the disk tier of the render memo stays off: a fifth of the free disk of " + filepath.Join(home, "shop") + " is 127 MiB, below 128 MiB"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr:\n%s\nwant %q", stderr, want)
+	}
 	if line := createdLine(out); strings.Contains(line, "SSR_MEMO_DISK") || !strings.Contains(line, "SERVER_DEBUG_SOCKET") {
 		t.Errorf("the created line names what the .env did not get: %q", line)
 	}
@@ -110,6 +117,67 @@ func TestNewAppLeavesTheDiskTierOffOnASmallDisk(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "shop", "memo")); err == nil {
 		t.Error("made the memo folder")
+	}
+}
+
+// A free disk that cannot be read leaves the tier off with a message that says so, not one about a
+// small disk.
+func TestNewAppLeavesTheDiskTierOffWhenTheFreeDiskIsUnreadable(t *testing.T) {
+	_, home, _, stderr := createdAppOutput(t, "deploy:\n  front: none\n", "fail")
+	if !strings.Contains(stderr, "the free disk of "+filepath.Join(home, "shop")+" could not be read") || strings.Contains(stderr, "below 128 MiB") {
+		t.Errorf("stderr:\n%s", stderr)
+	}
+	if got := readEnvFile(t, home); strings.Contains(got, "SSR_MEMO_DISK") || !strings.Contains(got, "SERVER_DEBUG_SOCKET=") {
+		t.Errorf(".env: %q", got)
+	}
+}
+
+// The lines of one setup land together through one replacement of the .env, and no file of the
+// script stays in shared/.
+func TestNewAppEnvLinesLandTogether(t *testing.T) {
+	_, home := createdAppWithDisk(t, "deploy:\n  front: none\n", "20000000")
+	entries, err := os.ReadDir(filepath.Join(home, "shop", "shared"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() != ".env" {
+			t.Errorf("shared/ holds %s", e.Name())
+		}
+	}
+}
+
+// An .env that sets the size of the disk tier already keeps that line and gets no second one, while
+// the app set up before gets the disk folder it lacked.
+func TestSetupKeepsTheDiskTierSizeOfEnv(t *testing.T) {
+	root, home, _ := envApp(t, "200")
+	prepareFakeServer(t, home)
+	env := filepath.Join(home, "shop", "shared", ".env")
+	writeFile(t, env, "SSR_MEMO_DISK_SIZE=300MiB\n")
+	if err := os.Chmod(env, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(home, ".config", "systemd", "user", "tifa-shop.service"), oldService("shop"))
+	tg, err := loadDeployTarget(root, nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	s, err := tg.state(ctx, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := tg.envToAdd(s)
+	if strings.Contains(strings.Join(add, " "), "SSR_MEMO_DISK_SIZE") {
+		t.Errorf("env_add names the size: %v", add)
+	}
+	var out strings.Builder
+	if err := tg.ssh(ctx, deployUser, appScript("shop", 9531, "", "", false, false, false, true, 1, add), nil, &out, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	got := readEnvFile(t, home)
+	if strings.Count(got, "SSR_MEMO_DISK_SIZE") != 1 || !strings.Contains(got, "SSR_MEMO_DISK_SIZE=300MiB\n") || !strings.Contains(got, "SSR_MEMO_DISK="+filepath.Join(home, "shop", "memo")+"\n") {
+		t.Errorf(".env:\n%s", got)
 	}
 }
 
@@ -247,10 +315,10 @@ func TestSetupPlanSaysWhatMovesIntoEnv(t *testing.T) {
 		plan              []string // what the plan says, nil for no word on .env
 		add               string   // env_add of the script
 	}{
-		{"old unit", "", old, []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and SSR_MEMO_DISK=/srv/tifa/shop/memo. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK SSR_MEMO_DISK_SIZE"},
+		{"old unit", "", old, []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET, and shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and SSR_MEMO_DISK=/srv/tifa/shop/memo and SSR_MEMO_DISK_SIZE (a fifth of the free disk, at most 1GiB, the disk tier stays off below 128MiB). The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK SSR_MEMO_DISK_SIZE"},
 		{".env sets the disk", "", old + "env SSR_MEMO_DISK\n", []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET"},
 		// The unit won over .env: the value the service ran with replaces the line of .env.
-		{".env sets the socket", "", old + "env SERVER_DEBUG_SOCKET\nenv-debug-socket /missing/dir/debug.sock\n", []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET. SERVER_DEBUG_SOCKET in shared/.env: /missing/dir/debug.sock -> /run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and shared/.env gets SSR_MEMO_DISK=/srv/tifa/shop/memo. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK SSR_MEMO_DISK_SIZE"},
+		{".env sets the socket", "", old + "env SERVER_DEBUG_SOCKET\nenv-debug-socket /missing/dir/debug.sock\n", []string{"again. The service unit no longer sets SERVER_DEBUG_SOCKET. SERVER_DEBUG_SOCKET in shared/.env: /missing/dir/debug.sock -> /run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with, and shared/.env gets SSR_MEMO_DISK=/srv/tifa/shop/memo and SSR_MEMO_DISK_SIZE (a fifth of the free disk, at most 1GiB, the disk tier stays off below 128MiB). The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET SSR_MEMO_DISK SSR_MEMO_DISK_SIZE"},
 		// The unit won over tifa.yaml too.
 		{"tifa.yaml sets both", "server:\n  debug_socket: /run/s.sock\nssr:\n  memo_disk: /m\n", old, []string{"shared/.env gets SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, the value the service ran with. The app restarts and must pass the health check\n"}, "SERVER_DEBUG_SOCKET"},
 		{"unit of this Tifa", "", "", nil, ""},
@@ -288,7 +356,7 @@ func TestSetupPlanOfANewAppNamesItsEnv(t *testing.T) {
 	root := setupApp(t, "deploy:\n  front: none\n", nil)
 	newSetupServer(t, "", "os Linux\narch x86_64\nhome /srv/tifa\nbus yes\nlinger yes\nmachine m\n"+hostKeysFact)
 	out, _ := runSetup(t, root, false, "")
-	if want := "add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock and SSR_MEMO_DISK=/srv/tifa/shop/memo in shared/.env, serving visitors"; !strings.Contains(out, want) {
+	if want := "add     app: /srv/tifa/shop with SERVER_DEBUG_SOCKET=/run/user/<uid of tifa>/tifa-shop/debug.sock, SSR_MEMO_DISK=/srv/tifa/shop/memo and SSR_MEMO_DISK_SIZE (a fifth of the free disk, at most 1GiB, the disk tier stays off below 128MiB) in shared/.env, serving visitors"; !strings.Contains(out, want) {
 		t.Errorf("plan lacks %q:\n%s", want, out)
 	}
 }
