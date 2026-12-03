@@ -1,8 +1,8 @@
 ---
-summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、后台任务、同一个事务'
+summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、队列里的一条消息、同一个事务'
 audience: app
 order: 5
-translatedFrom: bbaeae985bdf
+translatedFrom: a6bc9cf5ffed
 read_when:
   - '从 Tifa 应用发欢迎邮件、收据、密码重置或其他任何邮件'
   - '添加 SMTP 设置，或者不让 SMTP 密码出现在代码里'
@@ -12,11 +12,11 @@ read_when:
 
 # 发送邮件 {#sending-email}
 
-Tifa 没有邮件发送器。应用通过邮件服务商的 SMTP 服务器发邮件，在一个后台任务里发，这样访客不用等它，服务器挂了的时候邮件也不会丢。
+Tifa 没有邮件发送器。应用通过邮件服务商的 SMTP 服务器发邮件，从队列里的一条消息发，这样访客不用等它，服务器挂了的时候邮件也不会丢。
 
-流程是这样的：处理函数在改动数据的同一个事务里排入一封邮件。[后台任务](jobs.zh-CN.md) 的 worker 取走这个任务并发送。如果邮件服务器出错，任务稍后重试。
+流程是这样的：处理函数在改动数据的同一个事务里发布一条带着邮件的消息。[后台任务](jobs.zh-CN.md)里那个队列的 worker 取走这条消息并发送。如果邮件服务器出错，消息稍后重试。
 
-代码来自一个用 `tifa new` 建的临时应用（模块 `example.com/notes`），用到 [在 SQLite 里保存数据](database.zh-CN.md) 里的数据库，以及 [后台任务](jobs.zh-CN.md) 里的 `jobs` 包。
+代码来自一个用 `tifa new` 建的临时应用（模块 `example.com/notes`），用到 [在 SQLite 里保存数据](database.zh-CN.md) 里的数据库，以及 [后台任务](jobs.zh-CN.md#start-the-queue-in-onstart) 里的 `Mails` 队列。
 
 ## 库 {#the-library}
 
@@ -74,15 +74,15 @@ package notes
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	netmail "net/mail"
 	"time"
 
+	"github.com/liustack/sqlite/queue"
 	"github.com/wneessen/go-mail"
-
-	"example.com/notes/jobs"
 )
 
 // Mail is one plain text message.
@@ -95,23 +95,27 @@ type Mail struct {
 // SendMail delivers m. Tests replace it with a function that records the mail.
 var SendMail = sendSMTP
 
-// QueueMail adds a job that sends m. Pass the transaction of the change that causes the mail,
-// and the mail is queued if and only if the change is saved. The request does not wait for the
-// mail server.
-func QueueMail(ctx context.Context, db jobs.Execer, m Mail) error {
-	// A wrong address would fail five times and then sit in the table. Refuse it here, where the
-	// caller can still tell the visitor.
+// QueueMail publishes a message that sends m. Pass the transaction of the change that causes the
+// mail, and the mail is queued if and only if the change is saved. The request does not wait for
+// the mail server.
+func QueueMail(ctx context.Context, tx *sql.Tx, m Mail) error {
+	// A wrong address would fail 20 times and then sit among the dead messages. Refuse it here,
+	// where the caller can still tell the visitor.
 	if _, err := netmail.ParseAddress(m.To); err != nil {
 		return fmt.Errorf("mail: recipient: %w", err)
 	}
-	return jobs.Enqueue(ctx, db, "mail", m)
+	body, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return Mails.PublishTx(ctx, tx, body)
 }
 
-// MailJob is the handler of the "mail" job. An error makes the job try again later.
-func MailJob(ctx context.Context, payload []byte) error {
+// MailJob handles a message of the queue Mails. An error makes the message come again later.
+func MailJob(ctx context.Context, msg *queue.Message) error {
 	var m Mail
-	if err := json.Unmarshal(payload, &m); err != nil {
-		return err
+	if err := json.Unmarshal(msg.Body, &m); err != nil {
+		return queue.NoRetry(err) // it never parses, so it is dead now
 	}
 	return SendMail(ctx, m)
 }
@@ -170,18 +174,15 @@ if _, err := notes.ClientOptions(); err != nil {
 }
 ```
 
-```go
-// app/worker.go, in startBackground
-jobs.Handle("mail", notes.MailJob)
-```
+`Mails` 是 `OpenQueues` 打开的队列 `mail`，`startBackground` 用 `consume(ctx, notes.Mails, notes.MailJob)` 启动它的 worker（[后台任务](jobs.zh-CN.md#start-the-queue-in-onstart)）。
 
 其中的取舍：
 
 - **每封邮件一个新连接。** `DialAndSendWithContext` 连接、发送、再关闭。小应用发的邮件很少，邮件之间也没有什么开着的东西会坏。只有在成批发送时才让一个连接一直开着。
-- **`starttls` 要求 TLS**（`TLSMandatory`）：如果服务器不提供，发送就失败，任务会重试，而不是让密码明文发出去。`none` 用于你自己机器上的收信工具。
+- **`starttls` 要求 TLS**（`TLSMandatory`）：如果服务器不提供，发送就失败，消息会重试，而不是让密码明文发出去。`none` 用于你自己机器上的收信工具。
 - **先发纯文本。** 邮件是 `text/plain`。要加 HTML 部分，go-mail 有 `msg.AddAlternativeString(mail.TypeTextHTML, html)`，写在 `SetBodyString` 之后。HTML 用 `html/template` 来构建，这样访客输入的内容会被转义。
-- **重试应付的是服务器宕机，不是地址写错。** 每个错误都会让任务重试，最多五次（30 秒，之后更久）。写错的地址更早就被拒绝了，在 `QueueMail` 里，用的是 `net/mail`。
-- **邮件至少发一次。** 如果服务器收下邮件之后、任务标为 `done` 之前程序停了，邮件会发出两次。对在意这一点的邮件，在正文里放一个 id，或者把发送状态保存在你自己的表里。
+- **重试应付的是服务器宕机，不是地址写错。** 每个错误都会让消息再来一次，等待越来越久，最多运行 20 次，约 6 天。写错的地址更早就被拒绝了，在 `QueueMail` 里，用的是 `net/mail`。
+- **邮件至少发一次。** 如果服务器收下邮件之后、队列记下这件事之前程序死了，邮件会发出两次。对在意这一点的邮件，在正文里放一个 id，或者把发送状态保存在你自己的表里。
 - **Date、Message-ID 和中文主题的编码** 都由 go-mail 添加。
 
 ## 在处理函数里排入邮件 {#queue-a-mail-from-a-handler}
@@ -213,24 +214,25 @@ func AddTodo(ctx context.Context, title string) (Todo, error) {
 
 `MailNotify` 是又一个选项（`tifa.String("mail.notify", "", ...)`）：为空就不发。事务一提交，处理函数就响应。待办和它的邮件要么都保存了，要么都没有。
 
-发给访客的邮件，比如收据，用同样的方式排入，把访客的地址放进 `To`。访客要求发的邮件（密码重置）仍然是一个任务：页面说「我们已经发了」，邮件一秒之后到达。
+发给访客的邮件，比如收据，用同样的方式排入，把访客的地址放进 `To`。访客要求发的邮件（密码重置）仍然是一条消息：页面说「我们已经发了」，邮件一秒之后到达。
 
 ## 不发送也能测试 {#test-without-sending}
 
 三个层次，从便宜到彻底。
 
-**1. 排入邮件的代码。** 数任务的行数。不会运行任何邮件代码：
+**1. 排入邮件的代码。** 数等待中的消息。不会运行任何邮件代码：
 
 ```go
 // app/todos/todo_test.go
 func TestAddTodoQueuesAMailOnlyWhenAskedTo(t *testing.T) {
 	testdb.Use(t)
 	ctx := context.Background()
-	count := func() (n int) {
-		if err := notes.DB.QueryRow(`SELECT count(*) FROM jobs WHERE kind = 'mail'`).Scan(&n); err != nil {
+	count := func() int {
+		stats, err := notes.Mails.Stats(ctx) // no worker runs, so every mail waits
+		if err != nil {
 			t.Fatal(err)
 		}
-		return n
+		return stats[0].Waiting
 	}
 	if _, err := AddTodo(ctx, "No mail"); err != nil || count() != 0 {
 		t.Fatalf("without mail.notify: %d mails queued, %v", count(), err)
@@ -244,7 +246,7 @@ func TestAddTodoQueuesAMailOnlyWhenAskedTo(t *testing.T) {
 }
 ```
 
-**2. 任务。** 替换 `SendMail`，排入一封邮件并运行 worker，然后检查这封邮件有没有发出去。把这个替换放进数据库指南里的 `testdb` 包，这样每个测试都能用：
+**2. 处理函数。** 替换 `SendMail`，像[后台任务](jobs.zh-CN.md#test-it)里的测试那样在 `notes.Mails` 上运行一个 `Consume`，排入一封邮件，然后检查这封邮件有没有发出去。把这个替换放进数据库指南里的 `testdb` 包，这样每个测试都能用：
 
 ```go
 // testdb/testdb.go
@@ -345,4 +347,4 @@ func TestSendSMTPDeliversToTheServer(t *testing.T) {
 
 ## 试一试 {#try-it}
 
-做一个类似的假服务器小程序，跑在 2525 端口上，让它一直接收邮件，用 `SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_TLS=none MAIL_NOTIFY=me@example.com` 启动构建好的应用，然后加一个待办。假服务器会打印出邮件，主题编码成 `=?UTF-8?q?...?=`，正文是 quoted-printable。停掉假服务器，再加一个待办，日志会说 `jobs: will retry ... connection refused`。停掉再启动应用，把假服务器重新开起来，邮件会在重试时间之后到达。
+做一个类似的假服务器小程序，跑在 2525 端口上，让它一直接收邮件，用 `SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_TLS=none MAIL_NOTIFY=me@example.com` 启动构建好的应用，然后加一个待办。假服务器会打印出邮件，主题编码成 `=?UTF-8?q?...?=`，正文是 quoted-printable。停掉假服务器，再加一个待办，日志会说 `queue: handler failed`，错误是 `connection refused`，还有一个 `retry_in`。停掉再启动应用，把假服务器重新开起来，邮件会在重试时间之后到达。

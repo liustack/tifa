@@ -2,7 +2,7 @@
 summary: '给 Tifa 应用加上注册和邮箱确认：只能用一次、以哈希保存的令牌，不泄露哪些邮箱已有账号的回答，链接打开页面、按钮才用掉令牌'
 audience: app
 order: 13
-translatedFrom: b47828f8f74c
+translatedFrom: f911f13e620b
 read_when:
   - '加注册页，或者邮件里一个用来确认邮箱地址的链接'
   - '做一个只能用一次、会过期的链接，比如确认链接或邀请链接'
@@ -316,11 +316,11 @@ func POST(c *tifa.Ctx, in Form) error {
 - **日志里的令牌。** `smtp.host` 为空时，邮件连同链接会写进日志（[发送邮件](email.zh-CN.md#settings)）。在你自己的机器上没问题，在生产环境不行。代理、CDN 或统计脚本也可能记下页面的地址，所以日志里记路由，不要记完整地址（见 [日志](logs.zh-CN.md)）。只能用一次、有效期又短，泄露出去的链接也没多大用处。
 - **用 `Host` 头拼出来的链接。** 链接里的地址要取自应用的一个选项（上面的 `app.url`），不要取自请求。被伪造的 `Host` 会把攻击者的地址放进你发出的邮件里。
 - **对已被占用的地址给不一样的回答。** 这是注册表单最常见的泄露。「忘记密码」表单和登录也一样（[重置密码](password-reset.zh-CN.md)）。
-- **旧的行。** 用掉的令牌会被删除，过期的还留着。用一个任务定期清理：`DELETE FROM email_tokens WHERE expires < ?`。
+- **旧的行。** 用掉的令牌会被删除，过期的还留着。用一个定时器定期清理（[后台任务](jobs.zh-CN.md#start-the-queue-in-onstart)）：`DELETE FROM email_tokens WHERE expires < ?`。
 
 ## 测试 {#test-it}
 
-走完整个流程的测试用 `tifatest.Start` 启动应用，把 `notes.SendMail` 换成一个把每封邮件送进 channel 的函数，让真正的 worker 跑起来（`jobs.PollEvery` 设得很短），再从邮件里读出令牌。它检查：
+走完整个流程的测试用 `tifatest.Start` 启动应用，把 `notes.SendMail` 换成一个把每封邮件送进 channel 的函数，让 `Mails` 队列真正的 worker 跑起来（它会马上取走新消息），再从邮件里读出令牌。它检查：
 
 - 新地址和已被占用的地址得到同样的重定向，收到的邮件不同
 - 地址确认前，正确的密码也登录不了
