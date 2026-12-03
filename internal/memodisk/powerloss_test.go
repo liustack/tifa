@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -101,10 +102,21 @@ func (r *recorder) install(t *testing.T) (restore func()) {
 	return restore
 }
 
-// diskAt is the disk after the first n changes of the log, as the program made them.
-func diskAt(log []recorded, n int) *powerloss.Disk {
-	d := powerloss.Empty()
+// diskAt is the disk after the first n changes of the log, as the program made them, on top of
+// base, the files that were there before it ran (nil for none). The store never syncs a directory,
+// but a file system writes its names when it likes: durable says the names were on disk after the
+// first durable changes. A file made before that and deleted after it can be there again after a
+// crash, and one made after it can be gone.
+func diskAt(base *powerloss.Disk, log []recorded, n, durable int) *powerloss.Disk {
+	d := base
+	if d == nil {
+		d = powerloss.Empty()
+	}
+	d.SyncDir()
 	for i, x := range log[:n] {
+		if i == durable {
+			d.SyncDir()
+		}
 		switch x.op {
 		case "create":
 			d.Create(x.name)
@@ -139,11 +151,18 @@ type pages map[string][]byte
 // It returns how many were found.
 func (w pages) check(s *Store) (hits int, bad string) {
 	for key, want := range w {
-		var got []byte
-		if s.Get(key, func(v []byte) error { got = bytes.Clone(v); return nil }) {
-			if !bytes.Equal(got, want) {
-				return hits, fmt.Sprintf("%s: got %d bytes that are not the %d stored", key, len(got), len(want))
+		wrong := ""
+		// The bytes are checked as the store hands them over, whatever Get returns after.
+		ok := s.Get(key, func(v []byte) error {
+			if !bytes.Equal(v, want) {
+				wrong = fmt.Sprintf("%s: got %d bytes that are not the %d stored", key, len(v), len(want))
 			}
+			return nil
+		})
+		if wrong != "" {
+			return hits, wrong
+		}
+		if ok {
 			hits++
 		}
 	}
@@ -208,37 +227,71 @@ func runWorkload(t *testing.T, s *Store, seed uint64, puts int) pages {
 	return w
 }
 
-// crashCase is one power loss to play: the moment in the log, how the unsynced writes arrived,
-// whether the file kept garbage, and the seed of the choices.
+// crashCase is one power loss to play. puts is the size of the workload, which the log depends
+// on. point is the moment in the log, durable the change after which the names were on disk,
+// kind how the unsynced writes arrived, garbage whether the file kept garbage, and seed the seed of
+// the choices. A case with next set goes on: the store starts on the files, runs a second workload
+// and loses power again, as next says.
 type crashCase struct {
-	point   int
-	kind    int
-	garbage bool
-	seed    uint64
+	puts, point, durable, kind int
+	garbage                    bool
+	seed                       uint64
+	next                       *crashCase
+}
+
+func (c crashCase) fields() []uint64 {
+	f := []uint64{uint64(c.puts), uint64(c.point), uint64(c.durable), uint64(c.kind), uint64(btoi(c.garbage)), c.seed}
+	if c.next != nil {
+		f = append(f, c.next.fields()...)
+	}
+	return f
+}
+
+func (c crashCase) env() string {
+	var f []string
+	for _, n := range c.fields() {
+		f = append(f, strconv.FormatUint(n, 10))
+	}
+	return strings.Join(f, ",")
 }
 
 func (c crashCase) String() string {
-	g := 0
-	if c.garbage {
-		g = 1
-	}
-	return fmt.Sprintf("TIFA_POWERLOSS_CASE=%d,%d,%d,%d (kind %s)", c.point, c.kind, g, c.seed, powerloss.KindNames[c.kind])
+	return fmt.Sprintf("TIFA_POWERLOSS_CASE=%s (kind %s)", c.env(), powerloss.KindNames[c.kind])
 }
 
-func parseCase(s string) (crashCase, bool) {
-	f := strings.Split(s, ",")
-	if len(f) != 4 {
-		return crashCase{}, false
+// parseCase reads what String prints: six numbers for each power loss.
+func parseCase(s string) (*crashCase, bool) {
+	fs := strings.Split(s, ",")
+	if len(fs) == 0 || len(fs)%6 != 0 {
+		return nil, false
 	}
-	var n [4]uint64
-	for i := range n {
-		v, err := strconv.ParseUint(f[i], 10, 64)
-		if err != nil {
-			return crashCase{}, false
+	var first, last *crashCase
+	for i := 0; i < len(fs); i += 6 {
+		var n [6]uint64
+		for j := range n {
+			v, err := strconv.ParseUint(fs[i+j], 10, 64)
+			if err != nil {
+				return nil, false
+			}
+			n[j] = v
 		}
-		n[i] = v
+		if n[3] >= powerloss.Kinds || n[0] == 0 || n[0] > 5000 {
+			return nil, false
+		}
+		c := &crashCase{puts: int(n[0]), point: int(n[1]), durable: int(n[2]), kind: int(n[3]), garbage: n[4] == 1, seed: n[5]}
+		if first == nil {
+			first = c
+		} else {
+			last.next = c
+		}
+		last = c
 	}
-	return crashCase{int(n[0]), int(n[1]), n[2] == 1, n[3]}, n[1] < powerloss.Kinds
+	return first, true
+}
+
+// crash gives the files the power loss c leaves of the disk d.
+func (c crashCase) crash(d *powerloss.Disk) map[string][]byte {
+	return d.Crash(c.kind, c.garbage, rand.New(rand.NewPCG(c.seed, uint64(c.point))))
 }
 
 // writeFiles puts the files of a crash in the folder of a store of o, and returns the options.
@@ -276,17 +329,28 @@ func recovers(t *testing.T, o Options, w pages) string {
 				key := fmt.Sprintf("early/%d", i)
 				s.Put(key, bytesValue(pageOf(key, 3000)))
 			}
-			go func() {
-				for !s.Stats().Ready && !s.Stats().Off {
+			// The readers stop, and are waited for, before the result is given: a wrong page they
+			// read is in readWrong by then.
+			stop := make(chan struct{})
+			var readers sync.WaitGroup
+			readers.Go(func() {
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+					}
 					if _, bad := w.check(s); bad != "" {
 						readWrong.Store(&bad)
 						return
 					}
 				}
-			}()
-			for deadline := time.Now().Add(30 * time.Second); !s.Stats().Ready && time.Now().Before(deadline); {
+			})
+			for deadline := time.Now().Add(30 * time.Second); !s.Stats().Ready && !s.Stats().Off && time.Now().Before(deadline); {
 				time.Sleep(200 * time.Microsecond)
 			}
+			close(stop)
+			readers.Wait()
 		}
 		started <- result{s, err}
 	}()
@@ -373,34 +437,103 @@ func keep(files map[string][]byte) string {
 	return dir
 }
 
+// workloadLog runs the workload of seed with puts pages on a store and returns what it stored and
+// what it did to the files. base is the folder the store starts on, nil for a new one.
+func workloadLog(t *testing.T, o Options, seed uint64, puts int) (pages, []recorded) {
+	t.Helper()
+	rec := &recorder{}
+	restore := rec.install(t)
+	defer restore()
+	s, err := Open(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitReady(t, s)
+	w := runWorkload(t, s, seed, puts)
+	s.Close()
+	return w, rec.log
+}
+
+// startRemoves counts the segments the store removed as it started, in the second runs.
+var startRemoves int
+
+// runCase plays the power losses of c, and returns what is wrong, empty when nothing is. The first
+// is the workload of seed. The store starts on what it leaves, and the next runs on that.
+func runCase(t *testing.T, c crashCase, seed uint64) (bad, files string) {
+	t.Helper()
+	w, log := workloadLog(t, workloadOptions(memoDir(t)), seed, c.puts)
+	return runCaseOn(t, c, seed, w, log)
+}
+
+// runCaseOn is runCase with the workload already run.
+func runCaseOn(t *testing.T, c crashCase, seed uint64, w pages, log []recorded) (bad, files string) {
+	t.Helper()
+	if c.point > len(log) || c.durable > c.point {
+		t.Fatalf("%s: the workload made %d changes", c, len(log))
+	}
+	crashed := c.crash(diskAt(nil, log, c.point, c.durable))
+	all := pages{}
+	maps.Copy(all, w)
+	for c.next != nil {
+		next := c.next
+		o := writeFiles(t, t.TempDir(), crashed)
+		o.Idle = time.Hour
+		// The second run starts on the files, and its changes are on top of them.
+		snap := t.TempDir()
+		for name, b := range crashed {
+			if err := os.WriteFile(filepath.Join(snap, name), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		base, err := powerloss.Start(snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w2, log2 := workloadLog(t, o, seed+500, next.puts)
+		maps.Copy(all, w2)
+		// Deletes that come before the first create are the start's: it removed the segments
+		// that were too many.
+		for _, x := range log2 {
+			if x.op == "create" {
+				break
+			}
+			if x.op == "remove" {
+				startRemoves++
+			}
+		}
+		// The log of the second run depends on the files it starts on: a moment past its end is its end.
+		next.point = min(next.point, len(log2))
+		next.durable = min(next.durable, next.point)
+		crashed = next.crash(diskAt(base, log2, next.point, next.durable))
+		c = *next
+	}
+	o := writeFiles(t, t.TempDir(), crashed)
+	if bad := recovers(t, o, all); bad != "" {
+		return bad, keep(crashed)
+	}
+	return "", ""
+}
+
 func TestPowerLoss(t *testing.T) {
 	long := os.Getenv("TIFA_POWERLOSS") == "long"
-	puts, points, seeds, workloads := 260, 12, 3, 2
+	puts, points, seeds, workloads, second := 260, 12, 3, 2, 3
 	if long {
-		puts, points, seeds, workloads = 600, 150, 12, 6
+		puts, points, seeds, workloads, second = 600, 150, 12, 6, 40
 	}
-	var only *crashCase
 	if v := os.Getenv("TIFA_POWERLOSS_CASE"); v != "" {
 		c, ok := parseCase(v)
 		if !ok {
-			t.Fatalf("TIFA_POWERLOSS_CASE=%q: want <moment>,<kind>,<garbage>,<seed>", v)
+			t.Fatalf("TIFA_POWERLOSS_CASE=%q: want six numbers for each power loss: pages, moment, durable, kind, garbage, seed", v)
 		}
-		only = &c
-		workloads = 1
+		if bad, files := runCase(t, *c, c.seed/1000+1); bad != "" {
+			t.Fatalf("%s: %s\nfiles: %s", c, bad, files)
+		}
+		return
 	}
+	startRemoves = 0
 	for wl := range workloads {
-		if only != nil {
-			wl = int(only.seed / 1000)
-		}
-		rec := &recorder{}
-		restore := rec.install(t)
-		dir := memoDir(t)
-		s := open(t, workloadOptions(dir))
-		waitReady(t, s)
-		w := runWorkload(t, s, uint64(wl+1), puts)
-		s.Close()
-		restore()
-		log := rec.log
+		seed := uint64(wl + 1)
+		w, log := workloadLog(t, workloadOptions(memoDir(t)), seed, puts)
 		var creates, removes, writes int
 		for _, x := range log {
 			switch x.op {
@@ -412,38 +545,46 @@ func TestPowerLoss(t *testing.T) {
 				writes++
 			}
 		}
-		t.Logf("workload %d: %d pages, %d changes: %d creates, %d writes, %d removes", wl, len(w), len(log), creates, writes, removes)
+		t.Logf("workload %d: %d changes: %d creates, %d writes, %d removes", wl, len(log), creates, writes, removes)
 		if creates < 4 || removes < 2 {
 			t.Fatalf("the workload did not cross segments: %d creates, %d removes", creates, removes)
 		}
-		var cases []crashCase
-		if only != nil {
-			cases = []crashCase{*only}
-		} else {
-			rng := rand.New(rand.NewPCG(uint64(wl), 5))
-			for i := range points {
-				p := (i + 1) * len(log) / points
-				if i%3 == 2 {
-					p = rng.IntN(len(log) + 1)
-				}
-				for kind := range powerloss.Kinds {
-					for _, garbage := range []bool{false, true} {
-						for sd := range seeds {
-							cases = append(cases, crashCase{p, kind, garbage, uint64(wl*1000 + sd + 1)})
-						}
+		rng := rand.New(rand.NewPCG(uint64(wl), 5))
+		play := func(c crashCase) {
+			if bad, files := runCaseOn(t, c, seed, w, log); bad != "" {
+				t.Fatalf("workload %d, %s: %s\nreplay: TIFA_POWERLOSS_CASE=%s go test ./internal/memodisk -run TestPowerLoss\nfiles: %s",
+					wl, c, bad, c.env(), files)
+			}
+		}
+		// The seed of a case says its workload, for the replay: seed/1000+1.
+		for i := range points {
+			p := (i + 1) * len(log) / points
+			if i%3 == 2 {
+				p = rng.IntN(len(log) + 1)
+			}
+			for kind := range powerloss.Kinds {
+				for _, garbage := range []bool{false, true} {
+					for sd := range seeds {
+						play(crashCase{puts: puts, point: p, durable: rng.IntN(p + 1), kind: kind, garbage: garbage, seed: uint64(wl*1000 + sd + 1)})
 					}
 				}
 			}
 		}
-		for _, c := range cases {
-			files := diskAt(log, c.point).Crash(c.kind, c.garbage, rand.New(rand.NewPCG(c.seed, uint64(c.point))))
-			o := writeFiles(t, t.TempDir(), files)
-			if bad := recovers(t, o, w); bad != "" {
-				t.Fatalf("workload %d, %s: %s\nreplay: TIFA_POWERLOSS_CASE=%d,%d,%d,%d go test ./internal/memodisk -run TestPowerLoss\nfiles: %s",
-					wl, c, bad, c.point, c.kind, btoi(c.garbage), c.seed, keep(files))
-			}
-			os.RemoveAll(o.Dir)
+		// Power is lost, the store starts and removes the segments that are too many, writes on,
+		// and power is lost again. A delete that was not on disk the first time is undone, so there
+		// are more segments than the store keeps.
+		for i := range second {
+			p := (i + 1) * len(log) / second
+			first := crashCase{puts: puts, point: p, durable: rng.IntN(p/2 + 1), kind: powerloss.Some, garbage: i%2 == 0, seed: uint64(wl*1000 + i + 1)}
+			// The log of the second run is of about the same size: 100 pages of the second workload
+			// make about 40 changes, which the moment of the second loss is picked from.
+			first.next = &crashCase{puts: 100, point: rng.IntN(35), durable: rng.IntN(8), kind: rng.IntN(powerloss.Kinds), garbage: i%2 == 1, seed: uint64(wl*1000 + 100 + i)}
+			play(first)
 		}
+	}
+	t.Logf("the store removed %d segments as it started, in the second runs", startRemoves)
+	if startRemoves == 0 {
+		t.Error("no second run removed a segment as it started: the delete that was not on disk is never undone")
 	}
 }
 

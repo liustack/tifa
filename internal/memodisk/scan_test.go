@@ -92,35 +92,49 @@ func TestScanTakesNoMemoryForALengthPastTheFile(t *testing.T) {
 	}
 }
 
-// Whatever a segment holds, a scan ends and finds only entries that were there.
+// Whatever a segment holds, a scan ends, and finds the entries that were there, whole and in order,
+// up to the first that was changed: the same entries, bytes and places as in the segment before.
 func TestScanOfRandomBytes(t *testing.T) {
 	keys := make([]string, 30)
 	sizes := make([]int, 30)
 	for i := range keys {
 		keys[i], sizes[i] = fmt.Sprintf("k%d", i), 50+i*37
 	}
-	seg, _ := segmentOf(keys, sizes)
+	seg, ends := segmentOf(keys, sizes)
 	for i := range 300 {
 		b := bytes.Clone(seg)
 		at := (i * 977) % len(b)
-		for j := range min(len(b)-at, 1+i%700) {
-			b[at+j] = byte(i * (j + 3))
+		n := min(len(b)-at, 1+i%700)
+		changed := false
+		for j := range n {
+			c := byte(i * (j + 3))
+			changed = changed || b[at+j] != c
+			b[at+j] = c
 		}
-		for _, key := range scanKeys(t, b, 1<<20) {
-			if !slicesContains(keys, key) {
-				t.Fatalf("found %q, which was never stored", key)
+		// The entries that end before the change are found; the one it touches is not, and the scan
+		// ends there.
+		want := 0
+		for want < len(ends) && ends[want] <= at {
+			want++
+		}
+		var got []scanned
+		if err := scan(bytes.NewReader(b), int64(len(b)), 1<<20, func(e scanned) { got = append(got, e) }); err != nil {
+			t.Fatal(err)
+		}
+		if !changed {
+			want = len(keys)
+		}
+		if len(got) != want {
+			t.Fatalf("change %d at %d (%d bytes): found %d entries, want %d", i, at, n, len(got), want)
+		}
+		start := 0
+		for j, e := range got {
+			if e.key != keys[j] || e.off != int64(start) || start+e.n != ends[j] || !bytes.Equal(b[e.off:e.off+int64(e.n)], seg[start:ends[j]]) {
+				t.Fatalf("change %d: entry %d is %+v, not the stored entry of %s", i, j, e, keys[j])
 			}
+			start = ends[j]
 		}
 	}
-}
-
-func slicesContains(s []string, v string) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // zeroThenError reads a zero header together with an error, as a read that gets some bytes and then
