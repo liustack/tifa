@@ -785,27 +785,14 @@ func (p *Pool) collect(vm *pooledVM, engineGC bool) {
 	default:
 	}
 	if err := p.runGC(vm, engineGC); err != nil {
-		core.Logger().Error("tifa: ssr: GC between renders failed, replacing the VM", "err", err)
-		p.closeVM(vm)
-		p.refill()
-		return
-	}
-	if err := p.finalize(vm); err != nil {
-		core.Logger().Error("tifa: ssr: a FinalizationRegistry callback failed between renders, replacing the VM", "err", p.sources.explain(err, false))
+		// The GC runs the callbacks of a FinalizationRegistry it queued, so a callback of the app that
+		// throws comes out of it, and its error gets the places of the sources like a render's.
+		core.Logger().Error("tifa: ssr: GC between renders failed, replacing the VM", "err", p.sources.explain(err, false))
 		p.closeVM(vm)
 		p.refill()
 		return
 	}
 	p.putIdle(vm)
-}
-
-// finalize runs the callbacks of a FinalizationRegistry that the GC queued, so that they run before
-// vm renders again and not in the render of the next request, which their errors would fail. A
-// callback that fails leaves vm as a render that fails does. With no callback queued it only
-// enters the engine once.
-func (p *Pool) finalize(vm *pooledVM) (err error) {
-	defer recovered(&err)
-	return runFinalizers(vm.VM, p.timeout)
 }
 
 // grown says whether the pool should replace vm with a fresh VM: its live size after a full GC is
@@ -1116,7 +1103,7 @@ func (p *Pool) runGC(vm *pooledVM, full bool) (err error) {
 		p.collecting(vm)
 	}
 	if !full && vm.young < fullGCEvery {
-		if err := collectWithin(vm.VM, beastjs.YoungGC, p.timeout); err != nil {
+		if err := collectWithin(context.Background(), vm.VM, beastjs.YoungGC, p.timeout); err != nil {
 			return err
 		}
 		if vm.MemorySize() < vm.live+vm.live/2 {
@@ -1126,7 +1113,7 @@ func (p *Pool) runGC(vm *pooledVM, full bool) (err error) {
 			return nil
 		}
 	}
-	if err := collectWithin(vm.VM, beastjs.FullGC, p.timeout); err != nil {
+	if err := collectWithin(context.Background(), vm.VM, beastjs.FullGC, p.timeout); err != nil {
 		return err
 	}
 	vm.young = 0

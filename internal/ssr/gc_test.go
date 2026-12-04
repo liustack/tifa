@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/liustack/beastjs"
+	"github.com/liustack/tifa/internal/config"
 )
 
 // The objects of the cycles and hold renders of testdata/app.js.
@@ -381,7 +382,12 @@ func TestFinalizerRunsBetweenRenders(t *testing.T) {
 		default:
 		}
 	})()
-	p := newTestPool(t, testSource(t), testConfig(1))
+	// The callback throws on line 41 of the test bundle, which the source map names app/page.tsx.
+	p, err := NewPool(testSource(t), sourceMapOf(mapping{40, 0, "app/page.tsx", 11, 4}), testConfig(1), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { p.Close() })
 	if _, err := p.Render(context.Background(), input("finalizer", "the first render")); err != nil {
 		t.Fatal(err)
 	}
@@ -392,8 +398,8 @@ func TestFinalizerRunsBetweenRenders(t *testing.T) {
 	if !strings.Contains(html, `data-renders="1"`) {
 		t.Fatalf("the VM of the failed callback was reused: %s", html)
 	}
-	if msg := <-logs; !strings.Contains(msg, "FinalizationRegistry") || !strings.Contains(msg, "finalizer of the first render failed") {
-		t.Fatalf("logged %q", msg)
+	if msg := <-logs; !strings.Contains(msg, "FinalizationRegistry") || !strings.Contains(msg, "finalizer of the first render failed") || !strings.Contains(msg, "app/page.tsx:12") {
+		t.Fatalf("logged %q, want the error of the callback with its place in app/page.tsx", msg)
 	}
 	if s := p.stats(); s.created != 2 || s.closed != 1 {
 		t.Fatalf("want the VM replaced, got %+v", s)
@@ -608,4 +614,35 @@ func TestFullGCGivesBackFreeMemory(t *testing.T) {
 			t.Fatalf("the full GC kept %d bytes of free chunks that a ReleaseMemory then gave back, live size %d, threshold %d", left, vm.live, vm.GCThreshold())
 		}
 	})
+}
+
+// A load with no time limit (a VM that refills the pool after start) still ends when its stop
+// channel closes, also when a FinalizationRegistry callback of the GC at its end loops.
+func TestStopEndsALoadInAFinalizerThatLoops(t *testing.T) {
+	source := `globalThis.registry = new FinalizationRegistry(() => { for (;;) {} })
+{ const target = {}; target.self = target; registry.register(target) }
+globalThis.startRender = () => { globalThis.renderResult = '<p>ok</p>' }`
+	bytecode, err := Compile(source, 8<<20, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bytecode.Close()
+	stop := make(chan struct{})
+	time.AfterFunc(100*time.Millisecond, func() { close(stop) })
+	done := make(chan error, 1)
+	go func() {
+		vm, err := load(bytecode, 8<<20, uintptr(config.Default().SSR.VMStackDepth), time.Second, vmChecks{}, 0, stop)
+		if err == nil {
+			vm.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("the load ended without an error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the load did not stop when its stop channel closed")
+	}
 }

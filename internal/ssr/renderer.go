@@ -169,7 +169,7 @@ func loadWith(run func(context.Context, *VM) error, memory, stack uintptr, timeo
 	// keeps, and the first render gets the threshold of the next ones. The memory it took goes
 	// back to the system: a VM of the pool may wait long for its first render, which takes it
 	// again.
-	if err := collectWithin(vm, beastjs.FullGC, timeout); err != nil {
+	if err := collectWithin(ctx, vm, beastjs.FullGC, timeout); err != nil {
 		return nil, errors.Join(err, vm.Close())
 	}
 	if err := vm.SetGCThreshold(gcThreshold(vm.MemorySize(), 0, int64(memory))); err != nil {
@@ -191,27 +191,13 @@ func evalTimeout(d time.Duration) time.Duration {
 
 // collectWithin runs a GC of kind on vm, which runs the callbacks of a FinalizationRegistry it
 // queued, under the eval timeout timeout, which counts the callbacks and not the collection. A
-// callback that throws, or runs out of time or memory, is an error.
-func collectWithin(vm *VM, kind beastjs.GCKind, timeout time.Duration) error {
+// callback that throws, or runs out of time or memory, is an error, and so is the end of ctx. The
+// callbacks are app code, and run before the GC returns, so that they do not run in the next render.
+func collectWithin(ctx context.Context, vm *VM, kind beastjs.GCKind, timeout time.Duration) error {
 	if err := vm.SetTimeout(evalTimeout(timeout)); err != nil {
 		return err
 	}
-	if err := vm.GC(context.Background(), kind); err != nil {
-		return fmt.Errorf("ssr: FinalizationRegistry callback: %w", err)
-	}
-	return nil
-}
-
-// runFinalizers runs the jobs a GC outside a render queued: the callbacks of a FinalizationRegistry
-// whose targets it freed. The GC runs no JavaScript, and they would otherwise run in the next
-// render. They are app code, so they run under a time budget of their own, timeout, and the
-// memory limit of the VM, and until no job is left, the jobs they queue included. A callback that
-// throws, or runs out of time or memory, is an error.
-func runFinalizers(vm *VM, timeout time.Duration) error {
-	if err := vm.SetTimeout(evalTimeout(timeout)); err != nil {
-		return err
-	}
-	if err := vm.RunUntilIdle(context.Background()); err != nil {
+	if err := vm.GC(ctx, kind); err != nil {
 		return fmt.Errorf("ssr: FinalizationRegistry callback: %w", err)
 	}
 	return nil
