@@ -88,7 +88,7 @@ AGENTS.md and .claude/skills/tifa are up to date (Tifa v0.0.11)
 - `--check` changes nothing. It names each file that is out of date and exits with status 1, so a CI job can fail on it. It exits with 0 when both are up to date.
 - `--skills-dir` is the folder of the skill, relative to the app root, for an agent that reads skills from another place.
 - The version in the line of each file is the one the command was built from: `Tifa v0.0.11`, or `a development build of Tifa` for a command built in a checkout or from a replaced module.
-- It reads the values the notes fill in from the app. The module path comes from `go.mod`. The root package is the one the Go files in the root declare, and when there is none, the module path decides it as in `tifa new`. When it has to guess, it prints a `note:` line.
+- It reads the values the notes fill in from the app. The module path comes from `go.mod`. The root package is the one the Go files in the root declare, and when there is none, the module path decides it as in `tifa new`. The app has a database when its root has a `db.go` or `go.mod` requires `github.com/liustack/sqlite` directly. Without one, the notes leave out `db.go`, `options.go`, the test database and the backup. When it has to guess or leave something out, it prints a `note:` line.
 - It does not write `CLAUDE.md`, which `tifa new` writes with the line `@AGENTS.md`. When the app has none, it says that Claude Code reads `CLAUDE.md`.
 
 ### The managed block of AGENTS.md

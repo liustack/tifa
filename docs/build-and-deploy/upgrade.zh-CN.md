@@ -3,7 +3,7 @@ summary: '升级 Tifa，并让 agent 读的文件保持最新：`tifa upgrade`�
 description: '用一条命令把应用升到新版 Tifa，在 git diff 里看清改了什么，并让编程 agent 读的说明和文档跟上版本。'
 audience: app
 order: 9
-translatedFrom: 46ebdeb1d6d9
+translatedFrom: 0afff919cc86
 read_when:
   - '修改 `tifa upgrade`，或者把应用升级到更新的 Tifa'
   - '修改 `tifa docs` 或 `tifa new` 写出的 `AGENTS.md`，或者其中由 Tifa 管理的那一块'
@@ -89,7 +89,7 @@ AGENTS.md and .claude/skills/tifa are up to date (Tifa v0.0.11)
 - `--check` 不改变任何东西。它会点出每个已过期的文件并以状态 1 退出，这样 CI 任务可以据此失败。两者都是最新时以 0 退出。
 - `--skills-dir` 是 skill 所在的文件夹，相对于应用根目录，用于从别处读取 skill 的 agent。
 - 每个文件那一行里的版本，是命令构建时所用的版本：`Tifa v0.0.11`，在检出目录里构建或来自被替换模块的命令则是 `a development build of Tifa`。
-- 它会从应用里读取这些说明要填入的值。模块路径来自 `go.mod`。根包是根目录里的 Go 文件声明的那个包，没有时，由模块路径决定，方式和 `tifa new` 一样。需要猜的时候，它会打印一行 `note:`。
+- 它会从应用里读取这些说明要填入的值。模块路径来自 `go.mod`。根包是根目录里的 Go 文件声明的那个包，没有时，由模块路径决定，方式和 `tifa new` 一样。根目录有 `db.go`，或者 `go.mod` 直接依赖 `github.com/liustack/sqlite`，就认为应用有数据库。没有数据库时，说明里不写 `db.go`、`options.go`、测试数据库和备份。需要猜或者省掉内容的时候，它会打印一行 `note:`。
 - 它不写 `CLAUDE.md`，`tifa new` 写的 `CLAUDE.md` 里有一行 `@AGENTS.md`。当应用没有它时，它会说明 Claude Code 读取的是 `CLAUDE.md`。
 
 ### AGENTS.md 里由 Tifa 管理的部分 {#the-managed-block-of-agentsmd}

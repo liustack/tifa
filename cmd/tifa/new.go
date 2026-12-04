@@ -57,6 +57,9 @@ type newApp struct {
 	Written string
 	// Empty is set by --empty: the skeleton without the todo list.
 	Empty bool
+	// DB is set when the app has a database: the notes then tell about db.go, the test database and
+	// the backup. tifa new makes such an app. tifa agents reads it from the app.
+	DB bool
 	// Node is set when the app has a package.json, which the CI workflow installs from.
 	Node bool
 	// PnpmVersion is the major version pnpm/action-setup gets when package.json has no
@@ -162,6 +165,7 @@ table, a root Layout and a home page of one line.`,
 				return err
 			}
 			app.Empty = empty
+			app.DB = true
 			out := cmd.OutOrStdout()
 			if app.PM, app.PMVersion, err = newPackageManager(out); err != nil {
 				return err

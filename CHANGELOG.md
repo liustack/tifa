@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa agents` no longer writes the database into the notes of an app that has none. The notes of such an app leave out `db.go`, `options.go`, `useTestDB`, `app.db` and the `db.backup` option. It takes an app to have a database when its root has a `db.go` or `go.mod` requires `github.com/liustack/sqlite` directly. When it finds none it prints a `note:` line that says so, where before it printed nothing. An app with a database gets the same notes as before. Upgrading: run `go tool tifa agents` to refresh the notes of an app without a database.
+
 ## [0.12.6] - 2026-12-05
 
 ### Fixed

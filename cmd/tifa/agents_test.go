@@ -143,7 +143,7 @@ func TestAgentsWritesNotesForAnExistingApp(t *testing.T) {
 
 func TestAgentsTakesThePackageNameFromTheModulePathWhenThereIsNoGoFile(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/Order-Desk/v2\n\ngo 1.27.0\n")
+	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/Order-Desk/v2\n\ngo 1.27.0\n\nrequire github.com/liustack/sqlite v0.2.0\n")
 	out, _, err := run(t, "agents", "--dir", dir)
 	if err != nil {
 		t.Fatal(err)
@@ -497,5 +497,69 @@ func TestEmbeddedDocsAreTheAppDocs(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("embedded docs:\n%s\nwant the English docs for apps:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// An app with no database gets notes without the database: no db.go, useTestDB, app.db or options.go
+// to look for. The output says what was decided, so the guess can be checked.
+func TestAgentsLeavesTheDatabaseOutOfNotesForAnAppWithoutOne(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/shop-front\n\ngo 1.27.0\n\nrequire github.com/liustack/tifa v0.12.6\n")
+	writeFile(t, filepath.Join(dir, "app.go"), "package shopfront\n")
+	out, _, err := run(t, "agents", "--dir", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := readText(t, filepath.Join(dir, "AGENTS.md"))
+	for _, bad := range []string{"useTestDB", "db.go", "app.db", "options.go", "sqlite.Open", "db.backup", "shopfront.DB"} {
+		if strings.Contains(notes, bad) {
+			t.Errorf("notes of an app without a database mention %q:\n%s", bad, notes)
+		}
+	}
+	for _, want := range []string{"tifatest.Start(t, tifaapp.App)", "`tifa.yaml` lists every setting"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes have no %q:\n%s", want, notes)
+		}
+	}
+	if !strings.Contains(out, "note: ") || !strings.Contains(out, "database") {
+		t.Errorf("the output does not say that the app was taken to have no database:\n%s", out)
+	}
+}
+
+// A database is found from the sqlite driver that go.mod requires directly, or from a db.go in the
+// root, and then the notes carry the database parts.
+func TestAgentsFindsTheDatabaseOfAnApp(t *testing.T) {
+	driver := "module example.com/shop-front\n\ngo 1.27.0\n\nrequire github.com/liustack/sqlite v0.2.0\n"
+	indirect := "module example.com/shop-front\n\ngo 1.27.0\n\nrequire github.com/liustack/sqlite v0.2.0 // indirect\n"
+	for name, c := range map[string]struct {
+		files map[string]string
+		has   bool
+	}{
+		"driver in go.mod": {map[string]string{"go.mod": driver, "app.go": "package shopfront\n"}, true},
+		"db.go":            {map[string]string{"db.go": "package shopfront\n"}, true},
+		"indirect only":    {map[string]string{"go.mod": indirect, "app.go": "package shopfront\n"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if _, ok := c.files["go.mod"]; !ok {
+				writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/shop-front\n\ngo 1.27.0\n")
+			}
+			for f, content := range c.files {
+				writeFile(t, filepath.Join(dir, f), content)
+			}
+			out, _, err := run(t, "agents", "--dir", dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			notes := readText(t, filepath.Join(dir, "AGENTS.md"))
+			for _, want := range []string{"useTestDB(t)", "`db.go` opens SQLite", "`options.go` holds the options", "`db.backup`", "`shopfront.DB`"} {
+				if strings.Contains(notes, want) != c.has {
+					t.Errorf("notes contain %q = %v, want %v", want, !c.has, c.has)
+				}
+			}
+			if c.has && strings.Contains(out, "database") {
+				t.Errorf("output talks of a database that was found:\n%s", out)
+			}
+		})
 	}
 }
