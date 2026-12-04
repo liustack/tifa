@@ -218,12 +218,32 @@ func existingAppValues(root string) (app newApp, notes []string, err error) {
 	} else {
 		notes = append(notes, fmt.Sprintf("the root has no Go file, so the root package is %s, from the module path %s", app.Package, app.Module))
 	}
+	if app.DB = hasDatabase(root, mf); !app.DB {
+		notes = append(notes, "the app has no database (no db.go in the root, and go.mod does not require github.com/liustack/sqlite), so the notes leave out db.go, the test database and the backup")
+	}
 	if app.PM, err = notesPackageManager(root); err != nil {
 		return app, nil, err
 	}
 	info, _ := debug.ReadBuildInfo()
 	app.Written = writtenBy(info)
 	return app, notes, nil
+}
+
+// sqliteModule is the driver that tifa new opens the database of an app with.
+const sqliteModule = "github.com/liustack/sqlite"
+
+// hasDatabase tells whether the app has a database: a db.go in the root, which tifa new writes, or
+// the sqlite driver as a direct requirement of go.mod (Tifa's own requirements are indirect).
+func hasDatabase(root string, mf *modfile.File) bool {
+	if _, err := os.Stat(filepath.Join(root, "db.go")); err == nil {
+		return true
+	}
+	for _, r := range mf.Require {
+		if r.Mod.Path == sqliteModule && !r.Indirect {
+			return true
+		}
+	}
+	return false
 }
 
 // installRowRE finds the install command in the command table of the managed block of AGENTS.md.
