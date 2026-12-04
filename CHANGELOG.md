@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-04
+
 ### Changed
 
 - `tifa new` pins `github.com/liustack/sqlite` v0.5.0. Its queue no longer gives up: `Consume` tries a failing database again by itself and goes on once it works, returns `ctx.Err()` when its context ends, and hands each error it meets to `queue.OnError`, which replaces `queue.Logger`. [Background work](docs/guides/jobs.md) uses it, and no longer says to restart the program when `Consume` returns. `go tool tifa deploy stats` shows for each `Consume` its stuck workers and the last error of the database. Upgrading: an app that follows the guide and moves to sqlite v0.5.0 replaces `queue.Logger(slog.Default())` with `queue.OnError(func(err error) { slog.Error("queue", "err", err) })`, and logs the error `Consume` returns only when `ctx.Err() == nil`. An app that stays on v0.4.1 changes nothing.
