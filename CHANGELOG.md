@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `vitest run` on tests that run in the `node` environment, such as a `.test.ts` of plain functions, works in an app whose `vite.config.ts` has the `tifa()` plugin and no separate Vitest config. Before, Vitest stopped with "Cannot read properties of undefined (reading 'delete')", as the plugin read its state before any build had set it. Tests under `jsdom` were not affected. `vite build` and `tifa dev` work as before.
+
 ## [0.12.6] - 2026-12-05
 
 ### Fixed

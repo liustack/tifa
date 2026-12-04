@@ -840,3 +840,54 @@ func TestGeneratedResolvesRouteGen(t *testing.T) {
 		}
 	}
 }
+
+// Vitest runs the plugin in its own server for the SSR environment of a test in the node
+// environment, and never calls buildStart there. A module still loads and transforms, and the
+// buildEnd that follows has nothing to warn of, so the plugin does not fail on its state.
+func TestPluginHooksRunWithoutBuildStart(t *testing.T) {
+	testModules(t)
+	dir := t.TempDir()
+	plugin := filepath.Join(dir, "plugin.mjs")
+	if err := os.WriteFile(plugin, []byte(js.VitePlugin), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(dir, "app.ts")
+	if err := os.WriteFile(app, []byte("export const key = import.meta.env.VITE_KEY\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := "const fs = await import('node:fs')\n" +
+		"const { ssrPlugin } = await import(process.argv[1])\n" +
+		"const vite = await import('vite')\n" +
+		"const root = fs.realpathSync(process.argv[2])\n" +
+		"const ssr = ssrPlugin(() => root, async () => vite, {})[0]\n" +
+		"const warnings = []\n" +
+		"const ctx = { warn: (m) => warnings.push(String(m)), environment: { mode: 'dev' }, error: (m) => { throw new Error(m) } }\n" +
+		"const id = root + '/app.ts'\n" +
+		"const loaded = await ssr.load.call(ctx, id)\n" +
+		"await ssr.transform.handler.call(ctx, fs.readFileSync(id, 'utf8'), id)\n" +
+		"ssr.buildEnd.call({ ...ctx, environment: { mode: 'build' } })\n" +
+		"process.stdout.write(JSON.stringify({ loaded, devWarnings: ssr.api.devWarnings([id]), warnings }))\n"
+	cmd := exec.Command("node", "--input-type=module", "-e", script, plugin, dir)
+	cmd.Dir = testdata(t)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got struct {
+		Loaded      any
+		DevWarnings []string
+		Warnings    []string
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if got.Loaded != nil {
+		t.Errorf("load gave %v, want null for a module of the app", got.Loaded)
+	}
+	if len(got.DevWarnings) != 1 || !strings.Contains(got.DevWarnings[0], "VITE_KEY") {
+		t.Errorf("devWarnings %q, want one that names VITE_KEY", got.DevWarnings)
+	}
+	if len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "VITE_KEY") {
+		t.Errorf("warnings %q, want one at the end of the build that names VITE_KEY", got.Warnings)
+	}
+}

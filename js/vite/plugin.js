@@ -2571,17 +2571,19 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
   let coreJSAdapted = false // whether it got the property-backed state
   let namesDropped = false // whether React's key paths have no names of components
   let keyPathsDropped = false // whether React makes key paths only when a module has $$FORM_ACTION
-  let serverActions // the modules outside React DOM with $$FORM_ACTION in their code
-  let lucide // folder of lucide-react's ES modules to whether the plugin knows its files
-  let jsxRuntimes // the files of React's JSX runtime in the bundle to whether the plugin knows them
-  let reactHooks // React's react.production.js files to the hooks they export as wrappers of the dispatcher
-  let rawQueryWarned // the places of the reads of the raw query the build has warned about
+  // The state of one build. Vitest runs the hooks of the plugin in its own server and never calls
+  // buildStart there, so each starts empty and buildStart empties it again for the next build.
+  let serverActions = new Set() // the modules outside React DOM with $$FORM_ACTION in their code
+  let lucide = new Map() // folder of lucide-react's ES modules to whether the plugin knows its files
+  let jsxRuntimes = new Map() // the files of React's JSX runtime in the bundle to whether the plugin knows them
+  let reactHooks = new Map() // React's react.production.js files to the hooks they export as wrappers of the dispatcher
+  let rawQueryWarned = new Set() // the places of the reads of the raw query the build has warned about
   // The reads of import.meta.env.VITE_* in the app by module id: file, line, column and name. Under
   // tifa dev a module is transformed again after each edit, which replaces its reads.
-  let viteEnvFound
+  let viteEnvFound = new Map()
   // The warnings of the raw query reads by module id, which tifa dev lists for the modules of the
   // server render (see devWarnings).
-  let rawQueryFound
+  let rawQueryFound = new Map()
   const plugin = {
     name: 'tifa:ssr',
     applyToEnvironment: (env) => env.name === 'ssr',
@@ -2590,8 +2592,8 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
       // buildEnd does not run after each edit: those of the raw query reads, and the one of the
       // reads of import.meta.env.VITE_*.
       devWarnings(ids) {
-        const warnings = ids.flatMap((id) => rawQueryFound?.get(id) ?? [])
-        const env = viteEnvWarning(ids.flatMap((id) => viteEnvFound?.get(id) ?? []))
+        const warnings = ids.flatMap((id) => rawQueryFound.get(id) ?? [])
+        const env = viteEnvWarning(ids.flatMap((id) => viteEnvFound.get(id) ?? []))
         return env ? [...warnings, env] : warnings
       },
     },
