@@ -158,3 +158,20 @@ func TestDevAnswersAreNotedByTheLink(t *testing.T) {
 		t.Fatalf("the module compiled by __tifa_eval has no source map to ask for: %+v", s)
 	}
 }
+
+// An import that is rejected leaves nothing behind in the VM: the requests it started and the jobs
+// they queue have run by the time the error returns, as after one that succeeds.
+func TestDevRejectedImportLeavesNothingInFlight(t *testing.T) {
+	vm, _ := devLinkVM(t, 100*time.Millisecond, `() => {}`, nil)
+	err := vm.link.await(vm, `globalThis.late = false;
+(async () => {
+  __tifa_vite('fetchModule', '[1]').then(() => { globalThis.late = true })
+  throw new Error('import failed')
+})()`)
+	if err == nil || !strings.Contains(err.Error(), "import failed") {
+		t.Fatalf("got %v, want the rejection", err)
+	}
+	if late, err := vm.Eval(context.Background(), "globalThis.late"); err != nil || late != true {
+		t.Fatalf("the request of the rejected import was left in flight: late = %v, %v", late, err)
+	}
+}

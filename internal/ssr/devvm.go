@@ -599,10 +599,12 @@ func (l *devLink) awaitValue(vm *VM, promise beastjs.Value) error {
 }
 
 // settled ends a wait for what the VM imports, which err ended: it runs what the import left
-// (settle), and answers of two epochs of the dependencies fail it, whatever err is.
+// (settle) also when err is a rejection, so that no job or request of the import is left in the VM
+// for the next update, and answers of two epochs of the dependencies fail it, whatever err is.
+// The error of the import comes before the one of settle.
 func (l *devLink) settled(vm *VM, err error) error {
-	if err == nil {
-		_, err = l.settle(vm)
+	if _, settleErr := l.settle(vm); err == nil {
+		err = settleErr
 	}
 	if l.ctx.Err() != nil {
 		return ErrClosed
