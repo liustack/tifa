@@ -727,17 +727,6 @@ func TestStackDepthLimitsRecursion(t *testing.T) {
 	}
 }
 
-// The pool never interrupts a VM itself, so an interrupt is the time budget whatever Go's clock
-// says. The page interrupts its VM long before the deadline, as the engine's timer would.
-func TestInterruptIsTheTimeBudget(t *testing.T) {
-	t.Skip("beastjs v0.36.0 has no VM.Interrupt: the stop comes from the context of the render")
-	p := newTestPool(t, testSource(t), testConfig(1))
-	_, err := p.Render(context.Background(), input("interrupt", ""))
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("got %v", err)
-	}
-}
-
 // A render whose deadline has passed fails as a timed out render before it takes a VM, and one
 // whose deadline comes before ssr.timeout gets only what is left of it.
 func TestRenderKeepsToTheDeadlineOfTheInput(t *testing.T) {
