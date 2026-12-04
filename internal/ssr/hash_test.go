@@ -1,9 +1,11 @@
 package ssr
 
 import (
+	"context"
 	"testing"
 
 	"github.com/liustack/beastjs"
+	beastjstifa "github.com/liustack/beastjs/tifa"
 )
 
 // emotionHash is murmur2 of @emotion/hash 0.9.2 (MIT, Copyright (c) Emotion team and other
@@ -41,15 +43,15 @@ const emotionHash = `function emotionHash(str) {
 
 func hashVM(t *testing.T) *beastjs.VM {
 	t.Helper()
-	vm, err := beastjs.NewVM()
+	vm, err := beastjs.NewVM(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { vm.Close() })
-	if err := registerHash(vm); err != nil {
+	if err := beastjstifa.RegisterHook(vm, "__tifa_murmur2__"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := vm.Eval(emotionHash, beastjs.EvalGlobal); err != nil {
+	if _, err := vm.Eval(context.Background(), emotionHash); err != nil {
 		t.Fatal(err)
 	}
 	return vm
@@ -60,7 +62,7 @@ func hashVM(t *testing.T) *beastjs.VM {
 // lone surrogates, and long styles.
 func TestMurmur2IsTheHashOfEmotion(t *testing.T) {
 	vm := hashVM(t)
-	got, err := vm.Eval(`(() => {
+	got, err := vm.Eval(context.Background(), `(() => {
   let seed = 7
   const next = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
   const strings = ['', 'a', 'ab', 'abc', 'abcd', 'abcde', 'color:red;', 'éÿĀ', '😀x', 'x\ud83d', '\udc00\ud800']
@@ -75,7 +77,7 @@ func TestMurmur2IsTheHashOfEmotion(t *testing.T) {
   }
   const wrong = strings.filter((s) => __tifa_murmur2__(s) !== emotionHash(s))
   return strings.length + ' ' + wrong.length + ' ' + wrong.slice(0, 3).map((s) => JSON.stringify(s)).join(' ')
-})()`, beastjs.EvalGlobal)
+})()`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,7 @@ func TestMurmur2IsTheHashOfEmotion(t *testing.T) {
 // undefined, and murmur2 hashes in JavaScript.
 func TestMurmur2LeavesTheRestToJavaScript(t *testing.T) {
 	vm := hashVM(t)
-	got, err := vm.Eval(`(() => {
+	got, err := vm.Eval(context.Background(), `(() => {
   const out = []
   for (const v of [undefined, null, 1, true, {}, ['a'], new String('abc'), { toString: () => 'abc' }]) out.push(__tifa_murmur2__(v))
   out.push(__tifa_murmur2__('abc') === emotionHash('abc'))
@@ -104,7 +106,7 @@ func TestMurmur2LeavesTheRestToJavaScript(t *testing.T) {
   out.push(__tifa_murmur2__('abc') === emotionHash('abc'))
   out.push(Object.keys(globalThis).includes('__tifa_murmur2__'))
   return JSON.stringify(out)
-})()`, beastjs.EvalGlobal)
+})()`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -89,15 +89,7 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 // eval timeout. A new beastjs VM has 128 MiB and 10 s, which a large bundle (MUI, core-js) can pass
 // on a slow CI runner, and the test timeout of go test already stops a run that never ends.
 func newVM() (*beastjs.VM, error) {
-	vm, err := beastjs.NewVM()
-	if err != nil {
-		return nil, err
-	}
-	vm.SetMemoryLimit(^uintptr(0))
-	if err := vm.SetEvalTimeout(0); err != nil {
-		return nil, errors.Join(err, vm.Close())
-	}
-	return vm, nil
+	return beastjs.NewVM(&beastjs.Options{MemoryLimit: beastjs.NoLimit, Timeout: beastjs.NoLimit})
 }
 
 // evalModule runs code, a bundle, in vm as an ES module, as the server loads it: compiled in a VM
@@ -107,11 +99,11 @@ func evalModule(vm *beastjs.VM, code string) error {
 	if err != nil {
 		return err
 	}
-	bytecode, err := compiler.Compile(code, beastjs.EvalModule)
+	bytecode, err := compiler.CompileModule(context.Background(), "", code)
 	if err = errors.Join(err, compiler.Close()); err != nil {
 		return err
 	}
-	_, err = vm.EvalBytecode(bytecode)
+	_, err = vm.EvalBytecode(context.Background(), bytecode)
 	return err
 }
 
@@ -137,10 +129,10 @@ func evalResultWith(t *testing.T, code string, setup func(*beastjs.VM)) string {
 	if err := evalModule(vm, code); err != nil {
 		t.Fatalf("evaluate bundle: %v", err)
 	}
-	if _, err := vm.ExecutePendingJobs(); err != nil {
+	if err := vm.RunUntilIdle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	value, err := vm.Eval("String(globalThis.result)", beastjs.EvalGlobal)
+	value, err := vm.Eval(context.Background(), "String(globalThis.result)")
 	if err != nil {
 		t.Fatal(err)
 	}

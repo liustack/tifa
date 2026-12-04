@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -335,15 +336,15 @@ func TestSSRBoundsTheI18nextCache(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer vm.Close()
-		if _, err := vm.Eval("fill(0, 10)", beastjs.EvalGlobal); err != nil {
+		if _, err := vm.Eval(context.Background(), "fill(0, 10)"); err != nil {
 			t.Fatal(err)
 		}
-		vm.RunGC()
+		vm.GC(context.Background(), beastjs.FullGC)
 		before := vm.MemorySize()
-		if _, err := vm.Eval("fill(10, 10000)", beastjs.EvalGlobal); err != nil {
+		if _, err := vm.Eval(context.Background(), "fill(10, 10000)"); err != nil {
 			t.Fatal(err)
 		}
-		vm.RunGC()
+		vm.GC(context.Background(), beastjs.FullGC)
 		if grown := vm.MemorySize() - before; grown > 2<<20 {
 			t.Errorf("10000 translations of about 1 KB each grew the VM by %d bytes", grown)
 		}
@@ -655,15 +656,15 @@ func TestSSRI18nextCacheAddsNothingToTheFormattersOfI18next(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer vm.Close()
-			if _, err := vm.Eval("grow(100)", beastjs.EvalGlobal); err != nil {
+			if _, err := vm.Eval(context.Background(), "grow(100)"); err != nil {
 				t.Fatal(err)
 			}
-			vm.RunGC()
+			vm.GC(context.Background(), beastjs.FullGC)
 			before := vm.MemoryUsage().MemoryUsedSize
-			if _, err := vm.Eval("grow(5000)", beastjs.EvalGlobal); err != nil {
+			if _, err := vm.Eval(context.Background(), "grow(5000)"); err != nil {
 				t.Fatal(err)
 			}
-			vm.RunGC()
+			vm.GC(context.Background(), beastjs.FullGC)
 			return vm.MemoryUsage().MemoryUsedSize - before
 		}
 		plain, cached := grown(`{}`), grown(`{ i18nextCache: true }`)
@@ -705,15 +706,15 @@ func TestSSRI18nextCacheForgetsInstancesThatAreGone(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer vm.Close()
-			if _, err := vm.Eval("serve(10)", beastjs.EvalGlobal); err != nil {
+			if _, err := vm.Eval(context.Background(), "serve(10)"); err != nil {
 				t.Fatal(err)
 			}
-			vm.RunGC()
+			vm.GC(context.Background(), beastjs.FullGC)
 			before := vm.MemorySize()
-			if _, err := vm.Eval("serve(2000)", beastjs.EvalGlobal); err != nil {
+			if _, err := vm.Eval(context.Background(), "serve(2000)"); err != nil {
 				t.Fatal(err)
 			}
-			vm.RunGC()
+			vm.GC(context.Background(), beastjs.FullGC)
 			return int64(vm.MemorySize()) - int64(before)
 		}
 		plain, cached := grown(`{}`), grown(`{ i18nextCache: true }`)

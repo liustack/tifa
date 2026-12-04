@@ -154,7 +154,7 @@ func TestSoakVMMemory(t *testing.T) {
 		return func() (*ssr.VM, error) { return ssr.Load(bytecode, memory, stack, cfg.Timeout, false) }
 	}
 	format := func(vm *ssr.VM) {
-		if _, err := vm.Eval(formats, beastjs.EvalGlobal); err != nil {
+		if _, err := vm.Eval(context.Background(), formats); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -149,7 +149,7 @@ func TestSoakVMMemory(t *testing.T) {
 		return func() (*VM, error) { return Load(bytecode, memory, stack, timeout, false) }
 	}
 	format := func(vm *VM) {
-		if _, err := vm.Eval(formats, beastjs.EvalGlobal); err != nil {
+		if _, err := vm.Eval(context.Background(), formats); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -161,7 +161,7 @@ func TestSoakVMMemory(t *testing.T) {
 	}
 
 	bare := func() beastjs.MemoryUsage {
-		vm, err := beastjs.NewVM()
+		vm, err := beastjs.NewVM(nil)
 		if err != nil {
 			t.Fatal(err)
 		}

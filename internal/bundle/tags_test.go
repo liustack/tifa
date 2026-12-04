@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/liustack/beastjs"
+	beastjstifa "github.com/liustack/beastjs/tifa"
 )
 
 // tagsPage renders elements of many kinds with props of every kind the start tag of React DOM writes:
@@ -52,19 +54,18 @@ const tagsPage = "import './host'\n" +
 func engineTags(t *testing.T) func(*beastjs.VM) {
 	return func(vm *beastjs.VM) {
 		t.Helper()
-		if err := vm.RegisterStartTag("__engine_start_tag"); err != nil {
-			t.Fatal(err)
+		for _, name := range []string{"__tifa_start_tag", "__tifa_end_tag"} {
+			if err := beastjstifa.RegisterHook(vm, name); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if err := vm.RegisterEndTag("__tifa_end_tag"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := vm.Eval("globalThis.startCalls = 0, globalThis.declined = 0\n"+
+		if _, err := vm.Eval(context.Background(), "globalThis.__engine_start_tag = __tifa_start_tag, globalThis.startCalls = 0, globalThis.declined = 0\n"+
 			"globalThis.__tifa_start_tag = (target, props, type, context, has, decline) => {\n"+
 			"  startCalls++\n"+
 			"  const r = __engine_start_tag(target, props, type, context, has, decline)\n"+
 			"  if (r === decline) declined++\n"+
 			"  return r\n"+
-			"}", beastjs.EvalGlobal); err != nil {
+			"}"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -164,11 +165,11 @@ func TestSSRChecksTheTagsOfTheEngine(t *testing.T) {
 	want := evalResult(t, plain)
 	check := func(vm *beastjs.VM) {
 		engineTags(t)(vm)
-		if _, err := vm.Eval("globalThis.verdicts = { same: 0, declined: 0, differ: 0 }, globalThis.differences = []\n"+
+		if _, err := vm.Eval(context.Background(), "globalThis.verdicts = { same: 0, declined: 0, differ: 0 }, globalThis.differences = []\n"+
 			"globalThis.__tifa_emit_check = (verdict, tag, props, c, js) => {\n"+
 			"  verdicts[verdict]++\n"+
 			"  if (verdict === 'differ') differences.push(tag + ' ' + props + '\\n  C:     ' + c + '\\n  React: ' + js)\n"+
-			"}", beastjs.EvalGlobal); err != nil {
+			"}"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -228,13 +229,13 @@ func anchorTags(t *testing.T) func(*beastjs.VM) {
 	return func(vm *beastjs.VM) {
 		t.Helper()
 		engineTags(t)(vm)
-		if _, err := vm.Eval("globalThis.asked = {}\n"+
+		if _, err := vm.Eval(context.Background(), "globalThis.asked = {}\n"+
 			"const asking = globalThis.__tifa_start_tag\n"+
 			"globalThis.__tifa_start_tag = (target, props, type, context, has, decline) => {\n"+
 			"  const r = asking(target, props, type, context, has, decline)\n"+
 			"  asked[props['data-case']] = r === decline ? 'react' : 'engine'\n"+
 			"  return r\n"+
-			"}", beastjs.EvalGlobal); err != nil {
+			"}"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -302,11 +303,11 @@ func TestSSRChecksTheTagsOfAnchorsAndButtons(t *testing.T) {
 	code, _ := buildPrinting(t, root, "anchors.tsx")
 	check := func(vm *beastjs.VM) {
 		engineTags(t)(vm)
-		if _, err := vm.Eval("globalThis.tagsSame = {}, globalThis.differences = []\n"+
+		if _, err := vm.Eval(context.Background(), "globalThis.tagsSame = {}, globalThis.differences = []\n"+
 			"globalThis.__tifa_emit_check = (verdict, tag, props, c, js) => {\n"+
 			"  if (verdict === 'same') tagsSame[tag] = (tagsSame[tag] || 0) + 1\n"+
 			"  if (verdict === 'differ') differences.push(tag + ' ' + props + '\\n  C:     ' + c + '\\n  React: ' + js)\n"+
-			"}", beastjs.EvalGlobal); err != nil {
+			"}"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -368,7 +369,7 @@ func modeTags(t *testing.T, params int) func(*beastjs.VM) {
 		if params == 7 {
 			formals += ", mode"
 		}
-		if _, err := vm.Eval("globalThis.modes = [], globalThis.longest = 0\n"+
+		if _, err := vm.Eval(context.Background(), "globalThis.modes = [], globalThis.longest = 0\n"+
 			"const asking = globalThis.__tifa_start_tag\n"+
 			"globalThis.__tifa_start_tag = function ("+formals+") {\n"+
 			"  longest = Math.max(longest, arguments.length)\n"+
@@ -377,7 +378,7 @@ func modeTags(t *testing.T, params int) func(*beastjs.VM) {
 			"    return decline\n"+
 			"  }\n"+
 			"  return asking(target, props, type, context, has, decline)\n"+
-			"}", beastjs.EvalGlobal); err != nil {
+			"}"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -455,11 +456,11 @@ func TestSSRChecksTheSelfClosingTags(t *testing.T) {
 	code, _ := buildPrinting(t, root, "void.tsx")
 	check := func(vm *beastjs.VM) {
 		modeTags(t, 7)(vm)
-		if _, err := vm.Eval("globalThis.verdicts = { same: 0, declined: 0, differ: 0 }, globalThis.differences = []\n"+
+		if _, err := vm.Eval(context.Background(), "globalThis.verdicts = { same: 0, declined: 0, differ: 0 }, globalThis.differences = []\n"+
 			"globalThis.__tifa_emit_check = (verdict, tag, props, c, js) => {\n"+
 			"  verdicts[verdict]++\n"+
 			"  if (verdict === 'differ') differences.push(tag + ' ' + props + '\\n  C:     ' + c + '\\n  React: ' + js)\n"+
-			"}", beastjs.EvalGlobal); err != nil {
+			"}"); err != nil {
 			t.Fatal(err)
 		}
 	}

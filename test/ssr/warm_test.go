@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liustack/beastjs"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -157,11 +158,11 @@ func TestShopWarmVMIsNotReplaced(t *testing.T) {
 		if _, err := ssr.RenderVM(vm, data, in.Texts, cfg.Timeout); err != nil {
 			t.Fatalf("%s: %v", in.URL, err)
 		}
-		vm.RunYoungGC()
+		vm.GC(context.Background(), beastjs.YoungGC)
 	}
 	live := ssr.VMMemory(vm.VM, true).MallocSize
 	t.Logf("%d pages: a VM holds %.1f MB after them, %.2f times its baseline of %.1f MB", len(inputs), float64(live)/1e6, float64(live)/float64(baseline), float64(baseline)/1e6)
-	if uintptr(live) <= baseline+baseline/2+baseline/4 {
+	if int64(live) <= baseline+baseline/2+baseline/4 {
 		t.Errorf("the pages took a VM to %d bytes, not past 175%% of its baseline %d: the test tests nothing", live, baseline)
 	}
 }

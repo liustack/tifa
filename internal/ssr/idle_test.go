@@ -8,8 +8,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/liustack/beastjs"
 )
 
 // waitFor polls until cond holds or the time is up, then fails the test with what.
@@ -29,26 +27,22 @@ func waitFor(t *testing.T, limit time.Duration, what string, cond func() bool) {
 // engine would collect during the render and the pool would give the memory back at once.
 func renderBig(t *testing.T, p *Pool) {
 	t.Helper()
-	var live uintptr
+	var live int64
 	idleVM(p, func(vm *pooledVM) { live = vm.live })
 	if _, err := p.Render(context.Background(), input("hold", fmt.Sprint(9*live/10/objectSize(t, holdJS)))); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// A VM that waited idle for idleRelease gives back the memory it keeps free, and the engine counts
-// what it gave back.
+// A VM that waited idle for idleRelease gives back the memory it keeps free: a ReleaseMemory then
+// finds no free chunk left to give back.
 func TestIdleVMGivesBackFreeMemory(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
 	renderBig(t, p)
-	var before beastjs.MemoryUsage
-	idleVM(p, func(vm *pooledVM) { before = vm.MemoryUsage() })
 	waitFor(t, 5*idleRelease, "no idle VM was released", func() bool { return p.stats().trimmed == 1 })
 	idleVM(p, func(vm *pooledVM) {
-		u := vm.MemoryUsage()
-		if u.ReleaseCandidate <= before.ReleaseCandidate {
-			t.Fatalf("the idle VM kept its memory: offered back %d, %d before, footprint %d, %d before",
-				u.ReleaseCandidate, before.ReleaseCandidate, u.Footprint, before.Footprint)
+		if left := leftToGive(t, vm.VM.VM); left > maxChunk {
+			t.Fatalf("the idle VM kept %d bytes of free chunks that a ReleaseMemory then gave back", left)
 		}
 	})
 	// The VM is clean until it renders again: it is not released twice.

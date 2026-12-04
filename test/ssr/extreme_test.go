@@ -143,8 +143,8 @@ type once struct {
 	html  string
 	err   error
 	took  time.Duration
-	vm    uintptr // the VM's memory right after the render, before any GC between renders
-	stack uint64  // how much the goroutine stacks of the process grew during the render
+	vm    int64  // the VM's memory right after the render, before any GC between renders
+	stack uint64 // how much the goroutine stacks of the process grew during the render
 }
 
 // renderOnce loads a VM from bytecode with the limits of cfg and renders in it on a new
@@ -272,22 +272,18 @@ func injection(b *testing.B, p extremePage) (report func()) {
 	begin := time.Now()
 	escaped := ssr.EscapeAboveFFFF(p.answer)
 	escape := time.Since(begin)
-	vm, err := beastjs.NewVM()
+	// A new VM stops a call after 10 s, and parsing the largest answers can take longer on a slow runner.
+	vm, err := beastjs.NewVM(&beastjs.Options{MemoryLimit: 1 << 30, Timeout: beastjs.NoLimit})
 	if err != nil {
 		b.Fatal(err)
 	}
 	defer vm.Close()
-	vm.SetMemoryLimit(1 << 30)
-	// A new VM stops a call after 10 s, and parsing the largest answers can take longer on a slow runner.
-	if err := vm.SetEvalTimeout(0); err != nil {
-		b.Fatal(err)
-	}
-	if _, err := vm.Eval("globalThis.parse = (text) => JSON.parse(text) && text.length", beastjs.EvalGlobal); err != nil {
+	if _, err := vm.Eval(context.Background(), "globalThis.parse = (text) => JSON.parse(text) && text.length"); err != nil {
 		b.Fatal(err)
 	}
 	begin = time.Now()
 	for _, text := range p.input.Texts {
-		if _, err := vm.Call("parse", text); err != nil {
+		if _, err := vm.Call(context.Background(), "parse", text); err != nil {
 			b.Fatal(err)
 		}
 	}

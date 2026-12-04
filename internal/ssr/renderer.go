@@ -8,10 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/liustack/beastjs"
+	beastjstifa "github.com/liustack/beastjs/tifa"
 )
 
 // fromVM reads JSON the VM wrote with JSON.stringify. A JavaScript string may hold a lone
@@ -29,20 +29,12 @@ var fromVM = jsontext.AllowInvalidUTF8(true)
 // ssr.vm_memory. The caller closes the bytecode, and its memory goes once the last VM that loaded
 // it is closed too.
 func Compile(source string, memory uintptr, timeout time.Duration) (bytecode *beastjs.SharedBytecode, err error) {
-	vm, err := beastjs.NewVM()
+	vm, err := beastjs.NewVM(&beastjs.Options{MemoryLimit: int64(memory), Timeout: evalTimeout(timeout)})
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, vm.Close()) }()
-	vm.SetMemoryLimit(memory)
-	if err := vm.SetEvalTimeout(timeout); err != nil {
-		return nil, err
-	}
-	code, err := vm.Compile(source, beastjs.EvalModule)
-	if err != nil {
-		return nil, err
-	}
-	return beastjs.NewSharedBytecode(code)
+	return vm.CompileModule(context.Background(), "", source)
 }
 
 // Check compiles the bundle as NewPool does, without running it, so that tifa build finds code
@@ -110,82 +102,54 @@ type vmChecks struct{ dev, reads bool }
 // finalizer callbacks after it get too, and stop, which ends the load with an interrupt once it is
 // closed. A nil stop never does.
 func load(bytecode *beastjs.SharedBytecode, memory, stack uintptr, timeout time.Duration, checks vmChecks, limit time.Duration, stop <-chan struct{}) (*VM, error) {
-	return loadWith(func(vm *VM) error {
-		_, err := vm.EvalSharedBytecode(bytecode)
+	return loadWith(func(ctx context.Context, vm *VM) error {
+		_, err := vm.EvalBytecode(ctx, bytecode)
 		return err
 	}, memory, stack, timeout, checks, limit, stop)
 }
 
+// emitCheck, when set, defines on each VM what a bundle built with TIFA_EMIT_CHECK=1 reports its
+// comparisons of the tags to. Only a build with the tag tifa_emit_check sets it, see emitcheck.go.
+var emitCheck func(vm *beastjs.VM) error
+
 // loadWith is load with run in place of running the bundle: what defines startRender, after the
 // globals every VM has. The dev VMs of tifa dev import the server modules there, see devServer.
-func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration, checks vmChecks, limit time.Duration, stop <-chan struct{}) (*VM, error) {
-	js, err := beastjs.NewVM()
+func loadWith(run func(context.Context, *VM) error, memory, stack uintptr, timeout time.Duration, checks vmChecks, limit time.Duration, stop <-chan struct{}) (*VM, error) {
+	js, err := beastjs.NewVM(&beastjs.Options{MemoryLimit: int64(memory), StackDepth: int(stack), Timeout: evalTimeout(limit)})
 	if err != nil {
 		return nil, err
 	}
+	// stop cancels the context of the calls of the load.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	if stop != nil {
-		loaded := make(chan struct{})
-		var watch sync.WaitGroup
-		watch.Go(func() {
+		go func() {
 			select {
-			case <-loaded:
-				return
 			case <-stop:
+				cancel()
+			case <-ctx.Done():
 			}
-			// The next call into javascript drops an Interrupt asked between two calls, so it is
-			// asked again until the load ends.
-			tick := time.NewTicker(10 * time.Millisecond)
-			defer tick.Stop()
-			for {
-				js.Interrupt()
-				select {
-				case <-loaded:
-					return
-				case <-tick.C:
-				}
-			}
-		})
-		// No Interrupt reaches the VM once load has returned it.
-		defer func() { close(loaded); watch.Wait() }()
+		}()
 	}
 	if limit == 0 {
 		timeout = 0
 	}
 	vm := &VM{VM: js}
-	vm.SetMemoryLimit(memory)
-	vm.SetMaxStackSize(stack)
-	if err = vm.SetEvalTimeout(limit); err == nil {
-		err = registerRandom(vm.VM)
-	}
-	if err == nil {
-		err = registerHash(vm.VM)
-	}
-	if err == nil {
-		err = registerEscape(vm.VM)
-	}
-	if err == nil {
-		err = registerCopyProps(vm.VM)
-	}
-	if err == nil {
-		err = registerTags(vm.VM)
-	}
+	err = beastjstifa.Register(vm.VM)
 	if err == nil && emitCheck != nil {
 		err = emitCheck(vm.VM)
 	}
-	if err == nil {
-		err = registerAsyncContext(vm.VM)
-	}
 	if err == nil && checks.dev {
-		_, err = vm.Eval(intlCheck, beastjs.EvalGlobal)
+		_, err = vm.Eval(ctx, intlCheck)
 	}
 	if err == nil && (checks.dev || checks.reads) {
-		_, err = vm.Eval(readCheck, beastjs.EvalGlobal)
+		_, err = vm.Eval(ctx, readCheck)
 	}
 	if err == nil && checks.dev {
-		_, err = vm.Eval(consoleCheck, beastjs.EvalGlobal)
+		_, err = vm.Eval(ctx, consoleCheck)
 	}
 	if err == nil {
-		err = run(vm)
+		err = run(ctx, vm)
 	}
 	if err == nil {
 		err = vm.takeFunctions()
@@ -193,10 +157,10 @@ func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration,
 	// What the bundle read as it loaded is the same for every render, and what it printed is not
 	// printed again by each VM of the pool.
 	if err == nil && (checks.dev || checks.reads) {
-		_, err = vm.Eval(takeReads, beastjs.EvalGlobal)
+		_, err = vm.Eval(ctx, takeReads)
 	}
 	if err == nil && checks.dev {
-		_, err = vm.Eval(takeConsole, beastjs.EvalGlobal)
+		_, err = vm.Eval(ctx, takeConsole)
 	}
 	if err != nil {
 		return nil, errors.Join(err, vm.Close())
@@ -205,27 +169,35 @@ func loadWith(run func(*VM) error, memory, stack uintptr, timeout time.Duration,
 	// keeps, and the first render gets the threshold of the next ones. The memory it took goes
 	// back to the system: a VM of the pool may wait long for its first render, which takes it
 	// again.
-	vm.RunGC()
-	if err := runFinalizers(vm, timeout); err != nil {
+	if err := collectWithin(ctx, vm, beastjs.FullGC, timeout); err != nil {
 		return nil, errors.Join(err, vm.Close())
 	}
-	vm.SetGCThreshold(gcThreshold(vm.MemorySize(), 0, memory))
-	if _, err := vm.ReleaseMemory(0); err != nil {
+	if err := vm.SetGCThreshold(gcThreshold(vm.MemorySize(), 0, int64(memory))); err != nil {
+		return nil, errors.Join(err, vm.Close())
+	}
+	if _, err := vm.ReleaseMemory(); err != nil {
 		return nil, errors.Join(err, vm.Close())
 	}
 	return vm, nil
 }
 
-// runFinalizers runs the jobs a GC outside a render queued: the callbacks of a FinalizationRegistry
-// whose targets it freed. The GC runs no JavaScript, and they would otherwise run in the next
-// render. They are app code, so they run under a time budget of their own, timeout, and the
-// memory limit of the VM, and until no job is left, the jobs they queue included. A callback that
-// throws, or runs out of time or memory, is an error.
-func runFinalizers(vm *VM, timeout time.Duration) error {
-	if err := vm.SetEvalTimeout(timeout); err != nil {
+// evalTimeout is d as the timeout of a VM: 0 or less is none.
+func evalTimeout(d time.Duration) time.Duration {
+	if d <= 0 {
+		return beastjs.NoLimit
+	}
+	return d
+}
+
+// collectWithin runs a GC of kind on vm, which runs the callbacks of a FinalizationRegistry it
+// queued, under the eval timeout timeout, which counts the callbacks and not the collection. A
+// callback that throws, or runs out of time or memory, is an error, and so is the end of ctx. The
+// callbacks are app code, and run before the GC returns, so that they do not run in the next render.
+func collectWithin(ctx context.Context, vm *VM, kind beastjs.GCKind, timeout time.Duration) error {
+	if err := vm.SetTimeout(evalTimeout(timeout)); err != nil {
 		return err
 	}
-	if _, err := vm.ExecutePendingJobs(); err != nil {
+	if err := vm.GC(ctx, kind); err != nil {
 		return fmt.Errorf("ssr: FinalizationRegistry callback: %w", err)
 	}
 	return nil
@@ -259,18 +231,14 @@ type VM struct {
 	global, reset, startRender, readResult beastjs.Value
 }
 
-// takeFunctions takes the functions RenderVM calls from the global object.
-func (vm *VM) takeFunctions() error {
+// takeFunctions takes the functions RenderVM calls from the global object. Those it took before
+// an error stay for the next freeFunctions or Close, which free them.
+func (vm *VM) takeFunctions() (err error) {
 	values := [...]*beastjs.Value{&vm.global, &vm.reset, &vm.startRender, &vm.readResult}
 	for i, source := range [...]string{"globalThis", resetResult, "globalThis.startRender", readResult} {
-		v, err := vm.EvalValue(source, beastjs.EvalGlobal)
-		if err != nil {
-			for _, taken := range values[:i] {
-				taken.Free()
-			}
+		if *values[i], err = vm.EvalValue(context.Background(), source); err != nil {
 			return err
 		}
-		*values[i] = v
 	}
 	return nil
 }
@@ -291,14 +259,13 @@ func (vm *VM) freeFunctions() {
 	}
 }
 
-// runJobs runs the jobs queued in vm, as ExecutePendingJobs does. A dev VM of tifa dev also waits
-// for the answers of Vite's dev server the jobs ask for, and runs the jobs they queue, until none
-// is pending (see devLink.settle). The time it waits moves *deadline later: the render does not pay
+// runJobs runs the jobs queued in vm until none is left. A dev VM of tifa dev also waits for the
+// answers of Vite's dev server the jobs ask for, and runs the jobs they queue, until none is
+// pending (see devLink.settle). The time it waits moves *deadline later: the render does not pay
 // for the work of the dev server.
-func (vm *VM) runJobs(deadline *time.Time) error {
+func (vm *VM) runJobs(ctx context.Context, deadline *time.Time) error {
 	if vm.link == nil {
-		_, err := vm.ExecutePendingJobs()
-		return err
+		return vm.RunUntilIdle(ctx)
 	}
 	waited, err := vm.link.settle(vm)
 	*deadline = deadline.Add(waited)
@@ -316,13 +283,16 @@ func (vm *VM) runJobs(deadline *time.Time) error {
 // state.
 func RenderVM(vm *VM, input []byte, texts []string, timeout time.Duration) (string, error) {
 	deadline := time.Now().Add(timeout)
+	// The context of every call of the render. Its budget stays the eval timeout, which does not
+	// count the waits of a dev render for Vite, where a deadline of the context would.
+	ctx := context.Background()
 	// Each phase gets only what is left of the request's budget.
 	budget := func() error {
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			return timedOut(timeout, nil)
 		}
-		return vm.SetEvalTimeout(remaining)
+		return vm.SetTimeout(remaining)
 	}
 	phase := func(name string, err error) error {
 		if err == nil {
@@ -339,7 +309,7 @@ func RenderVM(vm *VM, input []byte, texts []string, timeout time.Duration) (stri
 	if err := budget(); err != nil {
 		return "", err
 	}
-	if _, err := vm.reset.Call(beastjs.UndefinedValue); err != nil {
+	if _, err := vm.reset.Call(ctx, beastjs.Value{}); err != nil {
 		return "", phase("reset result", err)
 	}
 	if err := budget(); err != nil {
@@ -350,19 +320,19 @@ func RenderVM(vm *VM, input []byte, texts []string, timeout time.Duration) (stri
 	for i, text := range texts {
 		args[1+i] = text
 	}
-	if _, err := vm.startRender.Call(vm.global, args...); err != nil {
+	if _, err := vm.startRender.Call(ctx, vm.global, args...); err != nil {
 		return "", phase("startRender", err)
 	}
 	if err := budget(); err != nil {
 		return "", err
 	}
-	if err := vm.runJobs(&deadline); err != nil {
+	if err := vm.runJobs(ctx, &deadline); err != nil {
 		return "", phase("microtasks", err)
 	}
 	if err := budget(); err != nil {
 		return "", err
 	}
-	value, err := vm.readResult.Call(beastjs.UndefinedValue)
+	value, err := vm.readResult.Call(ctx, beastjs.Value{})
 	if err != nil {
 		return "", phase("read result", err)
 	}
@@ -370,13 +340,13 @@ func RenderVM(vm *VM, input []byte, texts []string, timeout time.Duration) (stri
 		if err := budget(); err != nil {
 			return "", err
 		}
-		if err := vm.runJobs(&deadline); err != nil {
+		if err := vm.runJobs(ctx, &deadline); err != nil {
 			return "", phase("microtasks", err)
 		}
 		if err := budget(); err != nil {
 			return "", err
 		}
-		if value, err = vm.readResult.Call(beastjs.UndefinedValue); err != nil {
+		if value, err = vm.readResult.Call(ctx, beastjs.Value{}); err != nil {
 			return "", phase("read result", err)
 		}
 	}
@@ -438,16 +408,14 @@ var ErrOutOfMemory = errors.New("ssr: VM out of memory")
 // or promise handler runs, so the bundle never reports it as an error of its own. What page code
 // throws never counts, whatever its name and message.
 func outOfMemory(err error) bool {
-	var e *beastjs.Error
-	return errors.As(err, &e) && e.OutOfMemory
+	return errors.Is(err, beastjs.ErrOutOfMemory)
 }
 
 // interrupted reports that the eval timeout stopped the call. Nothing else interrupts a VM of the
 // pool, so it is the time budget. What page code throws never counts, whatever its name and
 // message.
 func interrupted(err error) bool {
-	var e *beastjs.Error
-	return errors.As(err, &e) && e.Interrupted
+	return errors.Is(err, beastjs.ErrInterrupted)
 }
 
 func timedOut(timeout time.Duration, cause error) error {

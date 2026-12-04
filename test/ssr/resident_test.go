@@ -16,6 +16,7 @@ package ssr_test
 // each render, a full one at the end).
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -27,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liustack/beastjs"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -212,7 +214,7 @@ func engineMemory(t *testing.T, source string, pages []shopPage, rounds int) {
 	defer vm.Close()
 	report := func(when string) {
 		u := ssr.VMMemory(vm.VM, false)
-		fmt.Printf("engine %s: malloc %d footprint %d chunks %d release-candidate %d\n", when, u.MallocSize, u.Footprint, u.Chunks, u.ReleaseCandidate)
+		fmt.Printf("engine %s: malloc %d footprint %d\n", when, u.MallocSize, u.Footprint)
 	}
 	report("loaded")
 	for i := range rounds * len(pages) {
@@ -223,12 +225,12 @@ func engineMemory(t *testing.T, source string, pages []shopPage, rounds int) {
 			t.Fatal(err)
 		}
 		page.check(t, html)
-		vm.RunYoungGC()
+		vm.GC(context.Background(), beastjs.YoungGC)
 	}
 	report("rendered")
-	vm.RunGC()
+	vm.GC(context.Background(), beastjs.FullGC)
 	report("full GC")
-	released, err := vm.ReleaseMemory(0)
+	released, err := vm.ReleaseMemory()
 	if err != nil {
 		t.Fatal(err)
 	}

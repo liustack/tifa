@@ -375,17 +375,13 @@ func (ds *devServer) plan(link *devLink, u DevUpdate) (changed []string, fresh b
 // load loads a dev VM: the globals every VM has, the module runner, then the server entry. Its
 // modules are those of the latest update.
 func (ds *devServer) load(p *Pool, limit time.Duration, stop <-chan struct{}) (*VM, error) {
-	return loadWith(func(vm *VM) error {
+	return loadWith(func(ctx context.Context, vm *VM) error {
 		link, err := newDevLink(ds, vm, stop)
 		if err != nil {
 			return err
 		}
 		link.preload = ds.preload(link.ctx)
-		module, err := vm.EvalFile(ds.name, ds.script, beastjs.EvalModule)
-		if err != nil {
-			return err
-		}
-		if err := link.awaitValue(vm, module); err != nil {
+		if err := link.settled(vm, vm.EvalModule(ctx, ds.name, ds.script)); err != nil {
 			return err
 		}
 		ds.mu.Lock()
@@ -452,7 +448,7 @@ func (p *Pool) refreshTo(vm *pooledVM, u DevUpdate) (*pooledVM, error) {
 // setAssets sets globalThis.__TIFA_ASSETS__, which the server entry reads for each render under
 // tifa dev with the module runner.
 func (vm *VM) setAssets(assets string) error {
-	_, err := vm.Call(`(assets) => { globalThis.__TIFA_ASSETS__ = assets }`, assets)
+	_, err := vm.Call(context.Background(), `(assets) => { globalThis.__TIFA_ASSETS__ = assets }`, assets)
 	return err
 }
 
@@ -462,8 +458,6 @@ type devLink struct {
 	server *devServer
 	ctx    context.Context
 	cancel context.CancelFunc
-	// never is a promise nothing settles, which settle waits on to run every job and answer.
-	never beastjs.Value
 	// maps are the numbers of the source maps of the modules the VM got, by module ID, until eval
 	// takes them.
 	maps map[string]string
@@ -505,33 +499,20 @@ func newDevLink(ds *devServer, vm *VM, stop <-chan struct{}) (*devLink, error) {
 	}
 	link := &devLink{server: ds, ctx: ctx, cancel: cancel, maps: map[string]string{}}
 	vm.link = link
-	if err := vm.RegisterAsyncFunc("__tifa_vite", link.invoke); err != nil {
+	if err := vm.SetGlobal("__tifa_vite", beastjs.Async(link.invoke)); err != nil {
 		return nil, err
 	}
-	eval := beastjs.NewBuiltin("__tifa_eval", 3, link.eval)
-	fn, err := vm.NewBuiltinFunction(eval)
-	if err != nil {
-		return nil, err
-	}
-	defer fn.Free()
-	global := vm.GlobalObject()
-	defer global.Free()
-	atom, err := vm.NewAtom("__tifa_eval")
-	if err != nil {
-		return nil, err
-	}
-	return link, vm.SetPropertyValue(global, atom, fn)
+	return link, vm.SetGlobal("__tifa_eval", link.eval)
 }
 
 // close ends the requests of the link in flight.
 func (l *devLink) close() {
 	l.cancel()
-	l.never.Free()
 }
 
 // invoke is __tifa_vite(name, data): it asks the dev server what the module runner asks for,
 // with data the JSON of its arguments, and returns the JSON text of the answer, {result} or
-// {error}, which the runner's transport hands on. The VM gets a promise of it, see RegisterAsyncFunc.
+// {error}, which the runner's transport hands on. The VM gets a promise of it, see beastjs.Async.
 func (l *devLink) invoke(ctx context.Context, name, data string) (string, error) {
 	if name == "fetchModule" {
 		if r, ok := l.preload[data]; ok {
@@ -586,26 +567,15 @@ func (l *devLink) mixedNow() bool {
 
 // settle runs the jobs of vm and applies the answers of the dev server they wait for until no job
 // is left and no request is in flight, and returns how long that took, which a render does not pay
-// for. The JavaScript that runs in it is held to the eval timeout set before it, which Await counts
-// without the wait. The time JavaScript ran in it is given back with the wait, which only lets the
-// next phase of a render have a little more than what is left of its timeout.
+// for. The JavaScript that runs in it is held to the eval timeout set before it, which RunUntilIdle
+// counts without the wait. The time JavaScript ran in it is given back with the wait, which only
+// lets the next phase of a render have a little more than what is left of its timeout.
 func (l *devLink) settle(vm *VM) (time.Duration, error) {
 	start := time.Now()
-	if l.never.IsUndefined() {
-		var err error
-		if l.never, err = vm.EvalValue("new Promise(() => {})", beastjs.EvalGlobal); err != nil {
-			return 0, err
-		}
-	}
-	// Await of a promise nothing settles ends with ErrNeverSettles once nothing is left to run or
-	// wait for. Any other error, such as one of the script, fails the settle, and a stop of the link
-	// is its context.
-	_, err := vm.Await(l.ctx, l.never)
-	switch {
-	case l.ctx.Err() != nil:
+	// A stop of the link is its context.
+	err := vm.RunUntilIdle(l.ctx)
+	if l.ctx.Err() != nil {
 		return time.Since(start), ErrClosed
-	case errors.Is(err, beastjs.ErrNeverSettles):
-		return time.Since(start), nil
 	}
 	return time.Since(start), err
 }
@@ -613,7 +583,7 @@ func (l *devLink) settle(vm *VM) (time.Duration, error) {
 // await evaluates source, which gives a promise, and waits until it settles. A rejection is the
 // error, with the stack trace of the reason.
 func (l *devLink) await(vm *VM, source string) error {
-	promise, err := vm.EvalValue(source, beastjs.EvalGlobal)
+	promise, err := vm.EvalValue(context.Background(), source)
 	if err != nil {
 		return err
 	}
@@ -623,26 +593,26 @@ func (l *devLink) await(vm *VM, source string) error {
 // awaitValue is await of the promise, which it frees.
 func (l *devLink) awaitValue(vm *VM, promise beastjs.Value) error {
 	defer promise.Free()
-	settled := false
-	var failed error
-	then, err := promise.Then(func(beastjs.Value) { settled = true }, func(reason beastjs.Value) {
-		settled = true
-		failed = beastjs.ErrorFromValue(reason)
-	})
-	then.Free()
-	if err != nil {
-		return err
+	v, err := vm.Await(l.ctx, promise)
+	v.Free()
+	return l.settled(vm, err)
+}
+
+// settled ends a wait for what the VM imports, which err ended: it runs what the import left
+// (settle) also when err is a rejection, so that no job or request of the import is left in the VM
+// for the next update, and answers of two epochs of the dependencies fail it, whatever err is.
+// The error of the import comes before the one of settle.
+func (l *devLink) settled(vm *VM, err error) error {
+	if _, settleErr := l.settle(vm); err == nil {
+		err = settleErr
 	}
-	if _, err := l.settle(vm); err != nil {
-		return err
-	}
-	if !settled {
-		return errors.New("ssr: the server modules wait for work that nothing settles")
+	if l.ctx.Err() != nil {
+		return ErrClosed
 	}
 	if l.mixedNow() {
 		return errors.New("ssr: Vite optimized the dependencies again while the VM imported the server modules")
 	}
-	return failed
+	return err
 }
 
 // update drops the modules of changed and those that import them, imports the entry again and
@@ -655,7 +625,7 @@ func (l *devLink) update(vm *VM, changed []string) error {
 	if err != nil {
 		return err
 	}
-	if err := vm.SetEvalTimeout(startTimeout); err != nil {
+	if err := vm.SetTimeout(evalTimeout(startTimeout)); err != nil {
 		return err
 	}
 	if err := l.await(vm, "globalThis.__tifa_dev.update("+strconv.Quote(string(ids))+")"); err != nil {
@@ -666,7 +636,7 @@ func (l *devLink) update(vm *VM, changed []string) error {
 		return err
 	}
 	for _, check := range []string{takeReads, takeConsole} {
-		if _, err := vm.Eval(check, beastjs.EvalGlobal); err != nil {
+		if _, err := vm.Eval(context.Background(), check); err != nil {
 			return err
 		}
 	}
@@ -684,7 +654,7 @@ func (l *devLink) eval(a beastjs.Args) (beastjs.Value, error) {
 	id, ok2 := a.String(1)
 	params, ok3 := a.String(2)
 	if !ok1 || !ok2 || !ok3 {
-		return beastjs.UndefinedValue, errors.New("__tifa_eval: want the code, the module ID and the parameters")
+		return beastjs.Value{}, errors.New("__tifa_eval: want the code, the module ID and the parameters")
 	}
 	l.server.mu.Lock()
 	rev, ok := l.maps[id]
@@ -697,7 +667,7 @@ func (l *devLink) eval(a beastjs.Args) (beastjs.Value, error) {
 	wrapped := "(async function (" + params + ") {\"use strict\";\n" + code + "\n})"
 	name := strings.ReplaceAll(id, "\x00", "�")
 	l.server.modules.set(name, wrapped, sourceMap)
-	return a.VM().EvalFile(name, wrapped, beastjs.EvalGlobal)
+	return a.VM().EvalFileValue(context.Background(), name, wrapped)
 }
 
 // devSources names the places of the modules of the dev VMs in their sources: by the source map

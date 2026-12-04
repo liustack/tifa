@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/liustack/beastjs"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -291,10 +291,10 @@ func evalWithIntl(t *testing.T, code string) string {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	if _, err := vm.ExecutePendingJobs(); err != nil {
+	if err := vm.RunUntilIdle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	value, err := vm.Eval("String(globalThis.result)", beastjs.EvalGlobal)
+	value, err := vm.Eval(context.Background(), "String(globalThis.result)")
 	if err != nil {
 		t.Fatal(err)
 	}

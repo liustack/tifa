@@ -28,11 +28,11 @@ func TestPoolSharesTheSource(t *testing.T) {
 	plain := newTestPool(t, testSource(t), testConfig(2))
 	padded := newTestPool(t, testSource(t)+"\nglobalThis.padded = "+fn+";\n", testConfig(2))
 
-	var small, large uintptr
+	var small, large int64
 	borrow(t, plain, func(vm *pooledVM) { small = vm.live })
 	borrow(t, padded, func(vm *pooledVM) {
 		large = vm.live
-		got, err := vm.Eval("String(globalThis.padded)", 0)
+		got, err := vm.Eval(context.Background(), "String(globalThis.padded)")
 		if err != nil {
 			t.Fatal(err)
 		}

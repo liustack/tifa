@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/liustack/beastjs"
+	beastjstifa "github.com/liustack/beastjs/tifa"
 )
 
 // propsPage makes elements with createElement and cloneElement from configs of every kind a
@@ -221,11 +223,11 @@ func propsRun(t *testing.T, root string, setup func(*beastjs.VM)) ([]propsOutcom
 func engineCopyProps(t *testing.T) func(*beastjs.VM) {
 	return func(vm *beastjs.VM) {
 		t.Helper()
-		if err := vm.RegisterCopyProps("__engine_copy_props"); err != nil {
+		if err := beastjstifa.RegisterHook(vm, "__tifa_copy_props"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := vm.Eval("globalThis.copied = 0\n"+
-			"globalThis.__tifa_copy_props = (...args) => { const r = __engine_copy_props(...args); r && globalThis.copied++; return r }", beastjs.EvalGlobal); err != nil {
+		if _, err := vm.Eval(context.Background(), "globalThis.__engine_copy_props = __tifa_copy_props, globalThis.copied = 0\n"+
+			"globalThis.__tifa_copy_props = (...args) => { const r = __engine_copy_props(...args); r && globalThis.copied++; return r }"); err != nil {
 			t.Fatal(err)
 		}
 	}

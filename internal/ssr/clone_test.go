@@ -1,6 +1,7 @@
 package ssr
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -69,15 +70,15 @@ func TestHostStructuredCloneWithoutBridge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vm, err := beastjs.NewVM()
+	vm, err := beastjs.NewVM(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	if _, err = vm.Eval(string(host), beastjs.EvalGlobal); err != nil {
+	if _, err = vm.Eval(context.Background(), string(host)); err != nil {
 		t.Fatal(err)
 	}
-	result, err := vm.Eval(`(()=>{const a={n:1};a.self=a;const b=structuredClone(a);return b!==a&&b.self===b&&b.n===1})()`, beastjs.EvalGlobal)
+	result, err := vm.Eval(context.Background(), `(()=>{const a={n:1};a.self=a;const b=structuredClone(a);return b!==a&&b.self===b&&b.n===1})()`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/liustack/beastjs"
+	"github.com/liustack/tifa/internal/config"
 )
 
 // The objects of the cycles and hold renders of testdata/app.js.
@@ -23,7 +24,7 @@ const oldCyclesJS = "globalThis.oldCycle = []; oldCycle.self = oldCycle; for (le
 // objectSize returns the bytes each of the 10000 objects js makes takes, measured on a VM of the
 // test bundle that does not collect, so that the tests size renders by the live size of the VM
 // on any platform.
-func objectSize(t *testing.T, js string) uintptr {
+func objectSize(t *testing.T, js string) int64 {
 	t.Helper()
 	cfg := testConfig(1)
 	bytecode, err := Compile(testSource(t), uintptr(cfg.VMMemory), cfg.Timeout)
@@ -36,9 +37,11 @@ func objectSize(t *testing.T, js string) uintptr {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	vm.SetGCThreshold(^uintptr(0))
+	if err := vm.SetGCThreshold(beastjs.NoLimit); err != nil {
+		t.Fatal(err)
+	}
 	before := vm.MemorySize()
-	if _, err := vm.Eval(js, beastjs.EvalGlobal); err != nil {
+	if _, err := vm.Eval(context.Background(), js); err != nil {
 		t.Fatal(err)
 	}
 	return (vm.MemorySize() - before) / 10000
@@ -57,7 +60,7 @@ func idleVM(p *Pool, look func(vm *pooledVM)) {
 // threshold for the next render is twice that. A full GC runs only every fullGCEvery renders.
 func TestPoolRunsAYoungGCAfterEachRender(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
-	var loaded uintptr
+	var loaded int64
 	idleVM(p, func(vm *pooledVM) { loaded = vm.MemorySize() })
 	for i := range 300 {
 		html, err := p.Render(context.Background(), input("garbage", fmt.Sprint(i)))
@@ -93,7 +96,7 @@ func TestPoolRunsAYoungGCAfterEachRender(t *testing.T) {
 // over that, and no render collects.
 func TestFullGCWhenOldGarbageGrows(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
-	var live uintptr
+	var live int64
 	idleVM(p, func(vm *pooledVM) { live = vm.live })
 	// Each render leaves about 0.3 times the live size that only a full GC frees.
 	count := fmt.Sprint(live * 3 / 10 / objectSize(t, oldCyclesJS))
@@ -153,7 +156,7 @@ func TestLoadCollects(t *testing.T) {
 	if got := vm.GCThreshold(); got != 2*loaded {
 		t.Fatalf("GC threshold %d after Load, want twice the live size %d", got, loaded)
 	}
-	vm.RunGC()
+	vm.GC(context.Background(), beastjs.FullGC)
 	if got := vm.MemorySize(); got != loaded {
 		t.Fatalf("a GC after Load freed %d bytes", loaded-got)
 	}
@@ -162,7 +165,7 @@ func TestLoadCollects(t *testing.T) {
 // With a memory limit under three times the live size, the threshold stays half way from the live
 // size to the limit, so cycles are collected before they fill the VM.
 func TestGCThresholdStaysUnderTheLimit(t *testing.T) {
-	var live uintptr
+	var live int64
 	idleVM(newTestPool(t, testSource(t), testConfig(1)), func(vm *pooledVM) { live = vm.live })
 	cfg := testConfig(1)
 	cfg.VMMemory = int64(live * 5 / 2)
@@ -172,7 +175,7 @@ func TestGCThresholdStaysUnderTheLimit(t *testing.T) {
 			t.Fatalf("render %d: %v", i, err)
 		}
 		idleVM(p, func(vm *pooledVM) {
-			limit := vm.live + (p.memory-vm.live)/2
+			limit := vm.live + (int64(p.memory)-vm.live)/2
 			if limit >= 2*vm.live {
 				t.Fatalf("render %d: live size %d, limit %d leave room for twice the live size", i, vm.live, p.memory)
 			}
@@ -192,7 +195,7 @@ func TestGCThresholdStaysUnderTheLimit(t *testing.T) {
 // threshold back before the next render.
 func TestGCThresholdIsResetAfterTheEnginesGC(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
-	var live uintptr
+	var live int64
 	idleVM(p, func(vm *pooledVM) { live = vm.live })
 	// About 1.15 times the live size: the engine collects once, at twice the live size, and what is
 	// left after the render stays under 1.5 times.
@@ -215,7 +218,7 @@ func TestGCThresholdIsResetAfterTheEnginesGC(t *testing.T) {
 // render held. The pool keeps that threshold for the next renders, which then do not collect.
 func TestGCThresholdLeavesRoomForWhatARenderHolds(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
-	var live uintptr
+	var live int64
 	idleVM(p, func(vm *pooledVM) { live = vm.live })
 	// The render holds about 1.5 times the live size.
 	count := fmt.Sprint(live * 3 / 2 / objectSize(t, holdJS))
@@ -228,7 +231,7 @@ func TestGCThresholdLeavesRoomForWhatARenderHolds(t *testing.T) {
 		}
 	}
 	idleVM(p, func(vm *pooledVM) {
-		if got := vm.GCThreshold(); got <= 2*vm.live || got > vm.live/2+p.memory/2 {
+		if got := vm.GCThreshold(); got <= 2*vm.live || got > vm.live/2+int64(p.memory)/2 {
 			t.Fatalf("GC threshold %d, want more than twice the live size %d and under the limit", got, vm.live)
 		}
 	})
@@ -281,7 +284,7 @@ func TestCloseWaitsForGCBetweenRenders(t *testing.T) {
 // live size, and the renders after it, which hold little, bring it back down toward twice.
 func TestGCThresholdComesBackAfterABigRender(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
-	var live uintptr
+	var live int64
 	idleVM(p, func(vm *pooledVM) { live = vm.live })
 	if _, err := p.Render(context.Background(), input("hold", fmt.Sprint(3*live/objectSize(t, holdJS)))); err != nil {
 		t.Fatal(err)
@@ -310,7 +313,7 @@ func TestGCThresholdComesBackAfterABigRender(t *testing.T) {
 // and a render of garbage makes the engine collect, so a full GC follows each. Old garbage, which
 // young GCs keep, is collected during renders or between them, before it fills the VM.
 func TestGCBetweenRendersUnderALowLimit(t *testing.T) {
-	var live uintptr
+	var live int64
 	idleVM(newTestPool(t, testSource(t), testConfig(1)), func(vm *pooledVM) { live = vm.live })
 	cfg := testConfig(1)
 	// The garbage of one render is about half the live size and a render needs about 0.65 times
@@ -379,7 +382,12 @@ func TestFinalizerRunsBetweenRenders(t *testing.T) {
 		default:
 		}
 	})()
-	p := newTestPool(t, testSource(t), testConfig(1))
+	// The callback throws on line 41 of the test bundle, which the source map names app/page.tsx.
+	p, err := NewPool(testSource(t), sourceMapOf(mapping{40, 0, "app/page.tsx", 11, 4}), testConfig(1), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { p.Close() })
 	if _, err := p.Render(context.Background(), input("finalizer", "the first render")); err != nil {
 		t.Fatal(err)
 	}
@@ -390,8 +398,8 @@ func TestFinalizerRunsBetweenRenders(t *testing.T) {
 	if !strings.Contains(html, `data-renders="1"`) {
 		t.Fatalf("the VM of the failed callback was reused: %s", html)
 	}
-	if msg := <-logs; !strings.Contains(msg, "FinalizationRegistry") || !strings.Contains(msg, "finalizer of the first render failed") {
-		t.Fatalf("logged %q", msg)
+	if msg := <-logs; !strings.Contains(msg, "FinalizationRegistry") || !strings.Contains(msg, "finalizer of the first render failed") || !strings.Contains(msg, "app/page.tsx:12") {
+		t.Fatalf("logged %q, want the error of the callback with its place in app/page.tsx", msg)
 	}
 	if s := p.stats(); s.created != 2 || s.closed != 1 {
 		t.Fatalf("want the VM replaced, got %+v", s)
@@ -469,7 +477,7 @@ globalThis.startRender = () => { globalThis.renderResult = '<p>ok</p>' }`
 
 // Once Close has started, a VM that needs a GC goes back to the pool as it is, for Close to close.
 func TestNoGCBetweenRendersOnceClosing(t *testing.T) {
-	var live uintptr
+	var live int64
 	idleVM(newTestPool(t, testSource(t), testConfig(1)), func(vm *pooledVM) { live = vm.live })
 	// About 0.75 times the live size: no GC during the render, a young one after it.
 	count := fmt.Sprint(live * 3 / 4 / objectSize(t, cyclesJS))
@@ -515,7 +523,9 @@ func TestNoGCBetweenRendersOnceClosing(t *testing.T) {
 // for later holds what its bundle keeps.
 func TestLoadGivesBackFreeMemory(t *testing.T) {
 	cfg := testConfig(1)
-	bytecode, err := Compile(testSource(t), uintptr(cfg.VMMemory), cfg.Timeout)
+	// A bundle whose top level leaves garbage, as a real one does, so that loading leaves free chunks.
+	source := testSource(t) + "\n{ const kept = []; for (let i = 0; i < 20000; i++) kept.push({ i, s: 'x'.repeat(64) + i }) }\n"
+	bytecode, err := Compile(source, uintptr(cfg.VMMemory), cfg.Timeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,21 +535,32 @@ func TestLoadGivesBackFreeMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	u := vm.MemoryUsage()
-	if u.ReleaseCandidate == 0 {
-		t.Fatalf("Load gave nothing back: footprint %d, %d bytes in use", u.Footprint, u.MallocSize)
+	if left := leftToGive(t, vm.VM); left > maxChunk {
+		t.Fatalf("Load kept %d bytes of free chunks that a ReleaseMemory then gave back", left)
 	}
 }
 
 // maxChunk is the largest chunk the VM takes from the system.
 const maxChunk = 128 << 10
 
+// leftToGive is how much a ReleaseMemory of vm now gives back of the memory it took from the system,
+// as its Footprint drops. It is about nothing when the free memory was given back already, and the
+// free chunks a VM kept otherwise when it is not.
+func leftToGive(t *testing.T, vm *beastjs.VM) int64 {
+	t.Helper()
+	before := vm.MemoryUsage().Footprint
+	if _, err := vm.ReleaseMemory(); err != nil {
+		t.Fatal(err)
+	}
+	return before - vm.MemoryUsage().Footprint
+}
+
 // A render that holds far more than the live size raises the threshold, and the VM grows to fit
 // it. The full GC after the render gives all that memory back though the threshold stays raised,
 // since the VM takes what it needs again when the next big render comes.
 func TestFullGCGivesBackWhatABigRenderTook(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
-	var live uintptr
+	var live int64
 	var before beastjs.MemoryUsage
 	idleVM(p, func(vm *pooledVM) { live, before = vm.live, vm.MemoryUsage() })
 	if _, err := p.Render(context.Background(), input("hold", fmt.Sprint(3*live/objectSize(t, holdJS)))); err != nil {
@@ -553,10 +574,6 @@ func TestFullGCGivesBackWhatABigRenderTook(t *testing.T) {
 		if vm.GCThreshold() <= 2*vm.live {
 			t.Fatalf("the threshold %d is back to twice the live size %d, the render did not raise it", vm.GCThreshold(), vm.live)
 		}
-		if given := u.ReleaseCandidate - before.ReleaseCandidate; given < int64(live/2) {
-			t.Fatalf("the full GC gave back %d bytes, live size %d, threshold %d, footprint %d before the render, %d now",
-				given, live, vm.GCThreshold(), before.Footprint, u.Footprint)
-		}
 		// What the VM holds after the full GC is what it held before the render. The bytes in use are
 		// the exact measure. The chunks the VM took from the system depend on how the free blocks lie,
 		// so a chunk of up to 128 KiB can stay pinned by one live block: allow one, and a render
@@ -567,6 +584,9 @@ func TestFullGCGivesBackWhatABigRenderTook(t *testing.T) {
 		if u.Footprint-before.Footprint > maxChunk {
 			t.Fatalf("the VM still holds %d bytes of chunks after the big render, %d before it, more than one chunk of %d", u.Footprint, before.Footprint, maxChunk)
 		}
+		if left := leftToGive(t, vm.VM.VM); left > maxChunk {
+			t.Fatalf("the full GC kept %d bytes of free chunks that a ReleaseMemory then gave back", left)
+		}
 	})
 }
 
@@ -575,7 +595,7 @@ func TestFullGCGivesBackWhatABigRenderTook(t *testing.T) {
 // of a bit less than the live size.
 func TestFullGCGivesBackFreeMemory(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(1))
-	var live uintptr
+	var live int64
 	idleVM(p, func(vm *pooledVM) { live = vm.live })
 	count := fmt.Sprint(live / 2 / objectSize(t, holdJS))
 	for i := range fullGCEvery - 1 {
@@ -583,18 +603,46 @@ func TestFullGCGivesBackFreeMemory(t *testing.T) {
 			t.Fatalf("render %d: %v", i, err)
 		}
 	}
-	var before beastjs.MemoryUsage
-	idleVM(p, func(vm *pooledVM) { before = vm.MemoryUsage() })
 	if _, err := p.Render(context.Background(), input("hold", count)); err != nil {
 		t.Fatal(err)
 	}
 	idleVM(p, func(vm *pooledVM) {
-		u := vm.MemoryUsage()
 		if s := p.stats(); s.idleGCs != 1 {
 			t.Fatalf("want one full GC, got %+v", s)
 		}
-		if given := u.ReleaseCandidate - before.ReleaseCandidate; given < int64(vm.live/4) {
-			t.Fatalf("the full GC gave back %d bytes, live size %d, threshold %d, footprint %d", given, vm.live, vm.GCThreshold(), u.Footprint)
+		if left := leftToGive(t, vm.VM.VM); left > maxChunk {
+			t.Fatalf("the full GC kept %d bytes of free chunks that a ReleaseMemory then gave back, live size %d, threshold %d", left, vm.live, vm.GCThreshold())
 		}
 	})
+}
+
+// A load with no time limit (a VM that refills the pool after start) still ends when its stop
+// channel closes, also when a FinalizationRegistry callback of the GC at its end loops.
+func TestStopEndsALoadInAFinalizerThatLoops(t *testing.T) {
+	source := `globalThis.registry = new FinalizationRegistry(() => { for (;;) {} })
+{ const target = {}; target.self = target; registry.register(target) }
+globalThis.startRender = () => { globalThis.renderResult = '<p>ok</p>' }`
+	bytecode, err := Compile(source, 8<<20, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bytecode.Close()
+	stop := make(chan struct{})
+	time.AfterFunc(100*time.Millisecond, func() { close(stop) })
+	done := make(chan error, 1)
+	go func() {
+		vm, err := load(bytecode, 8<<20, uintptr(config.Default().SSR.VMStackDepth), time.Second, vmChecks{}, 0, stop)
+		if err == nil {
+			vm.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("the load ended without an error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the load did not stop when its stop channel closed")
+	}
 }

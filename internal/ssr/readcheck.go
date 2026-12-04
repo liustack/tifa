@@ -80,10 +80,10 @@ type read struct {
 // takeReads takes the reads of the render vm just ran, which leaves the list empty for the next
 // one, and adds those of the app to the Reads of ctx, if it has one.
 func (p *Pool) takeReads(ctx context.Context, vm *beastjs.VM) error {
-	if err := vm.SetEvalTimeout(p.timeout); err != nil {
+	if err := vm.SetTimeout(evalTimeout(p.timeout)); err != nil {
 		return err
 	}
-	value, err := vm.Eval(takeReads, beastjs.EvalGlobal)
+	value, err := vm.Eval(context.Background(), takeReads)
 	if err != nil {
 		return err
 	}

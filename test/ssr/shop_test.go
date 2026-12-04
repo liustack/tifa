@@ -480,7 +480,7 @@ func TestShopReuseKeepsRequestsApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	if _, err := vm.Eval("globalThis.reuseMark = 'the VM of this test'", beastjs.EvalGlobal); err != nil {
+	if _, err := vm.Eval(context.Background(), "globalThis.reuseMark = 'the VM of this test'"); err != nil {
 		t.Fatal(err)
 	}
 	previous := ""
@@ -498,7 +498,7 @@ func TestShopReuseKeepsRequestsApart(t *testing.T) {
 		if previous != "" && strings.Contains(html, previous) {
 			t.Fatalf("request %d: previous customer leaked into HTML", i)
 		}
-		if mark, err := vm.Eval("globalThis.reuseMark", beastjs.EvalGlobal); err != nil || mark != "the VM of this test" {
+		if mark, err := vm.Eval(context.Background(), "globalThis.reuseMark"); err != nil || mark != "the VM of this test" {
 			t.Fatalf("request %d: the mark is %v, %v", i, mark, err)
 		}
 		previous = name
@@ -524,7 +524,7 @@ func dataLiterals(t *testing.T, vm *beastjs.VM, html string) []string {
 	t.Helper()
 	var out []string
 	for _, m := range regexp.MustCompile(`\$_TSR\.t\.get\("tifa\.data"\)\("((?:[^"\\]|\\.)*)"\)`).FindAllStringSubmatch(html, -1) {
-		v, err := vm.Eval(`"`+m[1]+`"`, beastjs.EvalGlobal)
+		v, err := vm.Eval(context.Background(), `"`+m[1]+`"`)
 		if err != nil {
 			t.Fatalf("read %.60s: %v", m[1], err)
 		}
@@ -551,7 +551,7 @@ func TestShopSlotsAtTheLengthWhereTheyStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	reader, err := beastjs.NewVM()
+	reader, err := beastjs.NewVM(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

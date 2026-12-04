@@ -9,8 +9,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/liustack/beastjs"
 )
 
 // devLinkVM loads a dev VM that has only the Go functions of a dev VM and the startRender of the
@@ -29,11 +27,11 @@ func devLinkVM(t *testing.T, delay time.Duration, startRender string, stop <-cha
 	}))
 	t.Cleanup(srv.Close)
 	ds := &devServer{runner: DevRunner{Addr: srv.Listener.Addr().String()}, client: srv.Client(), modules: &devSources{modules: map[string]*sources{}}, changed: map[int][]string{}}
-	vm, err := loadWith(func(vm *VM) error {
+	vm, err := loadWith(func(_ context.Context, vm *VM) error {
 		if _, err := newDevLink(ds, vm, stop); err != nil {
 			return err
 		}
-		_, err := vm.Eval("globalThis.startRender = "+startRender, beastjs.EvalGlobal)
+		_, err := vm.Eval(context.Background(), "globalThis.startRender = "+startRender)
 		return err
 	}, 64<<20, 4096, 10*time.Second, vmChecks{}, time.Minute, stop)
 	if err != nil {
@@ -81,7 +79,7 @@ func TestDevRenderLeavesNothingInFlight(t *testing.T) {
 	if html, err := RenderVM(vm, []byte(`{}`), nil, 5*time.Second); err != nil || html != "<p>x</p>" {
 		t.Fatalf("render gives %q, %v", html, err)
 	}
-	if got, err := vm.Eval("globalThis.late", beastjs.EvalGlobal); err != nil || got != true {
+	if got, err := vm.Eval(context.Background(), "globalThis.late"); err != nil || got != true {
 		t.Fatalf("the second request was %v, %v when the render returned, want answered", got, err)
 	}
 }
@@ -131,18 +129,18 @@ func TestDevAnswersAreNotedByTheLink(t *testing.T) {
 	defer srv.Close()
 	ds := &devServer{runner: DevRunner{Addr: srv.Listener.Addr().String()}, client: srv.Client(), modules: &devSources{modules: map[string]*sources{}}}
 	var link *devLink
-	vm, err := loadWith(func(vm *VM) error {
+	vm, err := loadWith(func(_ context.Context, vm *VM) error {
 		var err error
 		link, err = newDevLink(ds, vm, nil)
 		if err != nil {
 			return err
 		}
-		_, err = vm.Eval(`globalThis.startRender = () => {
+		_, err = vm.Eval(context.Background(), `globalThis.startRender = () => {
 			__tifa_vite('fetchModule', '[1]').then(() => {
 				globalThis.f = __tifa_eval('globalThis.ran = 1', '/app/a.ts', 'x')
 				return __tifa_vite('fetchModule', '[2]')
 			}).then(() => { globalThis.renderResult = '<p></p>' })
-		}`, beastjs.EvalGlobal)
+		}`)
 		return err
 	}, 64<<20, 4096, 10*time.Second, vmChecks{}, time.Minute, nil)
 	if err != nil {
@@ -158,5 +156,22 @@ func TestDevAnswersAreNotedByTheLink(t *testing.T) {
 	s := ds.modules.modules["/app/a.ts"]
 	if s == nil || s.fetch == nil {
 		t.Fatalf("the module compiled by __tifa_eval has no source map to ask for: %+v", s)
+	}
+}
+
+// An import that is rejected leaves nothing behind in the VM: the requests it started and the jobs
+// they queue have run by the time the error returns, as after one that succeeds.
+func TestDevRejectedImportLeavesNothingInFlight(t *testing.T) {
+	vm, _ := devLinkVM(t, 100*time.Millisecond, `() => {}`, nil)
+	err := vm.link.await(vm, `globalThis.late = false;
+(async () => {
+  __tifa_vite('fetchModule', '[1]').then(() => { globalThis.late = true })
+  throw new Error('import failed')
+})()`)
+	if err == nil || !strings.Contains(err.Error(), "import failed") {
+		t.Fatalf("got %v, want the rejection", err)
+	}
+	if late, err := vm.Eval(context.Background(), "globalThis.late"); err != nil || late != true {
+		t.Fatalf("the request of the rejected import was left in flight: late = %v, %v", late, err)
 	}
 }

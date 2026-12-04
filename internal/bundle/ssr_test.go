@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/liustack/beastjs"
+	beastjstifa "github.com/liustack/beastjs/tifa"
 
 	"github.com/liustack/tifa/internal/config"
 	"github.com/liustack/tifa/internal/ssr"
@@ -174,11 +176,11 @@ const escapesPage = "import './host'\n" +
 func engineEscape(t *testing.T) func(*beastjs.VM) {
 	return func(vm *beastjs.VM) {
 		t.Helper()
-		if err := vm.RegisterEscapeText("__engine_escape"); err != nil {
+		if err := beastjstifa.RegisterHook(vm, "__tifa_escape"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := vm.Eval("globalThis.escapeCalls = 0\n"+
-			"globalThis.__tifa_escape = (text) => (globalThis.escapeCalls++, __engine_escape(text))", beastjs.EvalGlobal); err != nil {
+		if _, err := vm.Eval(context.Background(), "globalThis.__engine_escape = __tifa_escape, globalThis.escapeCalls = 0\n"+
+			"globalThis.__tifa_escape = (text) => (globalThis.escapeCalls++, __engine_escape(text))"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1967,7 +1969,7 @@ func TestSSRRunsTheTopLevelAwaitOfADependency(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	if got, err := vm.Eval("globalThis.result", beastjs.EvalGlobal); err != nil || got != "loaded late" {
+	if got, err := vm.Eval(context.Background(), "globalThis.result"); err != nil || got != "loaded late" {
 		t.Errorf("result = %v, %v, want what the dependency awaited", got, err)
 	}
 }

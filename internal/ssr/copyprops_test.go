@@ -1,10 +1,9 @@
 package ssr
 
 import (
+	"context"
 	"testing"
 	"time"
-
-	"github.com/liustack/beastjs"
 )
 
 // Load gives every VM __tifa_copy_props, which the bundle's React asks for when it loads, and the
@@ -26,7 +25,7 @@ func TestLoadDefinesCopyProps(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	got, err := vm.Eval(`globalThis.copied`, beastjs.EvalGlobal)
+	got, err := vm.Eval(context.Background(), `globalThis.copied`)
 	if err != nil {
 		t.Fatal(err)
 	}

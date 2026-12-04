@@ -1,11 +1,10 @@
 package bundle
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/liustack/beastjs"
 )
 
 // lazyTree renders, with Render, a tree whose components load the ways a page may wait for them:
@@ -95,19 +94,19 @@ func TestSSRPrerenderToStringStopsWhenItsSignalAborts(t *testing.T) {
 	if err := evalModule(vm, code); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := vm.ExecutePendingJobs(); err != nil {
+	if err := vm.RunUntilIdle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := vm.Eval("String(globalThis.result)", beastjs.EvalGlobal); err != nil || got != "undefined" {
+	if got, err := vm.Eval(context.Background(), "String(globalThis.result)"); err != nil || got != "undefined" {
 		t.Fatalf("result before stop = %v, %v, want none", got, err)
 	}
-	if _, err := vm.Eval("globalThis.stop()", beastjs.EvalGlobal); err != nil {
+	if _, err := vm.Eval(context.Background(), "globalThis.stop()"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := vm.ExecutePendingJobs(); err != nil {
+	if err := vm.RunUntilIdle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := vm.Eval("String(globalThis.result)", beastjs.EvalGlobal)
+	got, err := vm.Eval(context.Background(), "String(globalThis.result)")
 	if err != nil || !strings.HasPrefix(got.(string), "true 1 true <p><!--$!-->") {
 		t.Errorf("result = %v, %v, want what renderToString writes and its error", got, err)
 	}
