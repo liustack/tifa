@@ -4,12 +4,15 @@ package devserver
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // holdPage starts a watcher of dir that, while hold is set, finds app/page.tsx held by another
@@ -21,14 +24,15 @@ func holdPage(t *testing.T, dir string) (w *watcher, hold *atomic.Bool, hits <-c
 	page := filepath.Join(dir, "app", "page.tsx")
 	hold = new(atomic.Bool)
 	hit := make(chan struct{}, 100)
+	open := openToHash
 	openToHash = func(name string) (*os.File, error) {
 		if name == page && hold.Load() {
 			hit <- struct{}{}
 			return nil, &fs.PathError{Op: "open", Path: name, Err: errSharingViolation}
 		}
-		return os.Open(name)
+		return open(name)
 	}
-	t.Cleanup(func() { openToHash = os.Open })
+	t.Cleanup(func() { openToHash = open })
 	return startWatcher(t, dir), hold, hit
 }
 
@@ -116,5 +120,69 @@ func TestWatcherKeepsAFileHeldForLong(t *testing.T) {
 	}
 	if sum, ok := changedTo(w); !ok || sum != want {
 		t.Fatalf("the next save was not seen: recorded %q, %v", sum, ok)
+	}
+}
+
+// holdForDelete opens name as a delete or a rename of it does while it runs: with DELETE access,
+// letting others read, write and delete. The handle closes when the test ends.
+func holdForDelete(t *testing.T, name string) {
+	t.Helper()
+	p, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := windows.CreateFile(p, windows.DELETE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { windows.CloseHandle(h) })
+}
+
+// A program that deletes or renames a directory or a file holds it with DELETE access for a
+// moment, as a generator does that writes its output again. os.Open does not let others delete
+// what it opens, so it fails on what such a program holds. The watcher lists and hashes what is
+// held this way, and lets others delete what it has open.
+func TestWatcherReadsWhatIsBeingDeleted(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "app/gen/a.ts", "v0")
+	w, err := newWatcher(dir, nil, func(msg string) { t.Log(msg) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.close)
+	gen := filepath.Join(dir, "app", "gen")
+	a := filepath.Join(gen, "a.ts")
+	writeFile(t, dir, "app/gen/a.ts", "v1")
+	holdForDelete(t, gen)
+	holdForDelete(t, a)
+	if _, err := os.ReadDir(gen); !errors.Is(err, errSharingViolation) {
+		t.Fatalf("os.ReadDir of a directory being deleted: %v, want a sharing violation", err)
+	}
+	if err := w.list("app/gen", rescan); err != nil {
+		t.Fatalf("listing a directory being deleted ended the watcher: %v", err)
+	}
+	if err := w.look("app/gen/a.ts", hinted); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.held) != 0 {
+		t.Fatalf("the watcher could not hash a file being deleted: %v", w.held)
+	}
+	want, err := checksum(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.changes.after["app/gen/a.ts"]; got != want {
+		t.Fatalf("recorded %q for the file being deleted, want %q", got, want)
+	}
+
+	f, err := openShared(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := os.Remove(a); err != nil {
+		t.Fatalf("a file the watcher has open cannot be deleted: %v", err)
 	}
 }

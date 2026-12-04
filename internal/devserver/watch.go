@@ -394,7 +394,7 @@ var testHookLinkPoll func(rel string)
 var testHookChecksum func(rel string)
 
 // openToHash opens a file to hash. Tests replace it.
-var openToHash = os.Open
+var openToHash = openShared
 
 // testHookList lets tests see each directory listed after an event.
 var testHookList func(rel string)
@@ -821,7 +821,7 @@ func (w *watcher) relist(dir string) error {
 
 // list brings the snapshot of the entries of the directory node dir in line with the disk.
 func (w *watcher) list(dir string, h how) error {
-	entries, err := os.ReadDir(w.abs(dir))
+	entries, err := readDir(w.abs(dir))
 	if vanished(err) {
 		w.drop(dir)
 		return nil
@@ -897,7 +897,8 @@ func (w *watcher) check(rel string, info os.FileInfo, link bool, h how) error {
 		testHookChecksum(rel)
 	}
 	sum, err := checksum(w.abs(rel))
-	if held(err) {
+	if held(err) || denied(err) {
+		// Denied: delete pending since the stat, see errAccessDenied.
 		w.holdOn(rel)
 		return nil
 	}
