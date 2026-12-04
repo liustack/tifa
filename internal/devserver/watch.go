@@ -819,19 +819,6 @@ func (w *watcher) relist(dir string) error {
 	return w.list(dir, listed)
 }
 
-// readDir is os.ReadDir through openShared: it neither fails on a directory that is being deleted
-// or renamed nor stands in the way of that.
-func readDir(name string) ([]os.DirEntry, error) {
-	f, err := openShared(name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	entries, err := f.ReadDir(-1)
-	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
-	return entries, err
-}
-
 // list brings the snapshot of the entries of the directory node dir in line with the disk.
 func (w *watcher) list(dir string, h how) error {
 	entries, err := readDir(w.abs(dir))

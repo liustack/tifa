@@ -24,14 +24,15 @@ func holdPage(t *testing.T, dir string) (w *watcher, hold *atomic.Bool, hits <-c
 	page := filepath.Join(dir, "app", "page.tsx")
 	hold = new(atomic.Bool)
 	hit := make(chan struct{}, 100)
+	open := openToHash
 	openToHash = func(name string) (*os.File, error) {
 		if name == page && hold.Load() {
 			hit <- struct{}{}
 			return nil, &fs.PathError{Op: "open", Path: name, Err: errSharingViolation}
 		}
-		return os.Open(name)
+		return open(name)
 	}
-	t.Cleanup(func() { openToHash = os.Open })
+	t.Cleanup(func() { openToHash = open })
 	return startWatcher(t, dir), hold, hit
 }
 
@@ -153,12 +154,12 @@ func TestWatcherReadsWhatIsBeingDeleted(t *testing.T) {
 	t.Cleanup(w.close)
 	gen := filepath.Join(dir, "app", "gen")
 	a := filepath.Join(gen, "a.ts")
+	writeFile(t, dir, "app/gen/a.ts", "v1")
 	holdForDelete(t, gen)
 	holdForDelete(t, a)
 	if _, err := os.ReadDir(gen); !errors.Is(err, errSharingViolation) {
 		t.Fatalf("os.ReadDir of a directory being deleted: %v, want a sharing violation", err)
 	}
-	writeFile(t, dir, "app/gen/a.ts", "v1")
 	if err := w.list("app/gen", rescan); err != nil {
 		t.Fatalf("listing a directory being deleted ended the watcher: %v", err)
 	}
