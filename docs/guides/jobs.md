@@ -100,11 +100,12 @@ func stopBackground() {
 	background.Wait()
 }
 
-// consume handles the messages of q with h until ctx ends. The Logger writes a line for each
-// failed run and each message that dies.
+// consume handles the messages of q with h until ctx ends. OnError logs each failed run, each
+// message that dies and each failure of the database, which Consume tries again by itself.
 func consume(ctx context.Context, q *queue.Queue, h func(context.Context, *queue.Message) error) {
-	if err := q.Consume(ctx, h, queue.Logger(slog.Default())); err != nil {
-		// the database failed for a minute, or was closed
+	err := q.Consume(ctx, h, queue.OnError(func(err error) { slog.Error("queue", "err", err) }))
+	if err != nil && ctx.Err() == nil {
+		// the database was closed, or the subscription removed
 		slog.Error("queue stopped", "err", err)
 	}
 }
@@ -151,7 +152,7 @@ When the context ends, `Consume` stops taking messages and waits up to 8 seconds
 
 A handler that ignores its context can outlive `Consume`, and may then reach a database that `OnShutdown` has closed. So every handler passes its context to every call it makes and returns when it ends, and `stopBackground` runs before `DB.Close`.
 
-`Consume` returns an error only when it cannot go on: the database failed for a minute, it was closed, or every worker is stuck in a handler. `consume` logs it. Restart the program when it does.
+`Consume` does not give up while the program runs. When the database fails, it tries again by itself, up to 5 seconds apart, and goes on once the database works, and `OnError` gets at most one error of each kind of statement every 5 seconds. It returns `ctx.Err()` when its context ends, which `consume` does not log. Before that, it returns only when the database was closed or its subscription removed, or at once when its options are wrong or its subscription does not exist.
 
 ## Publish from a request
 
@@ -233,7 +234,7 @@ What the handler returns decides what happens to the message:
 | returns `queue.RetryIn(d)` | comes again after `d`, and the take does not count. Use it when a service asks you to wait. After `MaxRun` (30 minutes), `RetryIn` counts as a failure |
 | returns `queue.NoRetry(err)` | is dead now. Use it for a message that can never work, such as one that does not parse |
 
-After 20 takes that do not succeed, a message is dead too. Every take counts, also one where the program died before the handler returned. A message that came due and was not taken for 7 days is dead as well, for example when no worker runs. The queue keeps a dead message with its error for 30 days, but only the newest 10,000 of each subscription, so they can go sooner. Nothing hands a dead message out again until you requeue it, and `Consume(ctx, h, queue.Dead())` hands them to a handler of yours, for example to report them. Nothing tells you that a message died unless you look: the `Logger` writes a line at level Error for each message that dies in a handler, but not one for each that dies of the 7 days, and the `sqlite` section of `go tool tifa deploy stats`, which the template adds, has the numbers of each queue.
+After 20 takes that do not succeed, a message is dead too. Every take counts, also one where the program died before the handler returned. A message that came due and was not taken for 7 days is dead as well, for example when no worker runs. The queue keeps a dead message with its error for 30 days, but only the newest 10,000 of each subscription, so they can go sooner. Nothing hands a dead message out again until you requeue it, and `Consume(ctx, h, queue.Dead())` hands them to a handler of yours, for example to report them. Nothing tells you that a message died unless you look: `OnError` gets a `*queue.MessageError` with `Dead` set for each message that dies while a `Consume` runs, which `consume` logs, but a message that dies of the 7 days because no worker took it in time reaches no `OnError`, and the `sqlite` section of `go tool tifa deploy stats`, which the template adds, has the numbers of each queue.
 
 A message may be handled twice: the program can die after the handler did its work and before the queue wrote that down. Write handlers that are safe to repeat. Within one subscription `m.ID` stays the same each time the message comes, so use it as the key of what the handler writes, or as the idempotency key of the service it calls.
 
@@ -324,10 +325,10 @@ A retry waits about a second (0.9 to 1.1 seconds) at least, so a test that needs
 
 ## Check it on the real program
 
-`tifa build`, start the program, and publish a message from a route. The log has the line of the handler. Then make the handler fail on purpose, for example with `SMTP_HOST` pointing at a port with nothing on it, publish again and read the line `queue: handler failed` with its `retry_in`. Stop the program with SIGTERM while that message waits: it exits at once. Start it again and the message is handled when its time comes.
+`tifa build`, start the program, and publish a message from a route. The log has the line of the handler. Then make the handler fail on purpose, for example with `SMTP_HOST` pointing at a port with nothing on it, publish again and read a line whose message is `queue` and whose `err` has `handler failed, the message comes again at` and a time. Stop the program with SIGTERM while that message waits: it exits at once. Start it again and the message is handled when its time comes.
 
 ```sh
-go tool tifa deploy stats    # the sqlite section: for each queue, waiting, delayed, held, dead, oldest wait
+go tool tifa deploy stats    # the sqlite section: for each queue, waiting, delayed, held, dead, oldest wait, and for each Consume its stuck workers and the last error of the database
 ```
 
-A growing oldest wait means no worker keeps up: raise `queue.Workers`, or look at what the handler waits for. Subscriptions and `Prefetch` are in the [queue reference](https://github.com/liustack/sqlite/blob/main/docs/queue.md).
+A growing oldest wait means no worker keeps up: raise `queue.Workers`, or look at what the handler waits for. `StuckWorkers` above 0 means handlers that ignore their context, and an `Errors` that keeps growing means the database keeps failing, with the last error in `LastError`. Subscriptions and `Prefetch` are in the [queue reference](https://github.com/liustack/sqlite/blob/main/docs/queue.md).

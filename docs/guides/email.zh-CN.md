@@ -3,7 +3,7 @@ summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、队�
 description: '通过 SMTP 发送欢迎邮件、收据和重置链接，访客不用等待，邮件服务器宕机时邮件也不会丢。'
 audience: app
 order: 5
-translatedFrom: d3576dfbd759
+translatedFrom: a674f18a30f2
 read_when:
   - '从 Tifa 应用发欢迎邮件、收据、密码重置或其他任何邮件'
   - '添加 SMTP 设置，或者不让 SMTP 密码出现在代码里'
@@ -358,4 +358,4 @@ func TestSendSMTPDeliversToTheServer(t *testing.T) {
 
 ## 试一试 {#try-it}
 
-做一个类似的假服务器小程序，跑在 2525 端口上，让它一直接收邮件，用 `SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_TLS=none MAIL_NOTIFY=me@example.com` 启动构建好的应用，然后加一个待办。假服务器会打印出邮件，主题编码成 `=?UTF-8?q?...?=`，正文是 quoted-printable。停掉假服务器，再加一个待办，日志会说 `queue: handler failed`，错误是 `connection refused`，还有一个 `retry_in`。停掉再启动应用，把假服务器重新开起来，邮件会在重试时间之后到达。
+做一个类似的假服务器小程序，跑在 2525 端口上，让它一直接收邮件，用 `SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_TLS=none MAIL_NOTIFY=me@example.com` 启动构建好的应用，然后加一个待办。假服务器会打印出邮件，主题编码成 `=?UTF-8?q?...?=`，正文是 quoted-printable。停掉假服务器，再加一个待办，日志里会有一行，消息是 `queue`，`err` 里写着 `handler failed, the message comes again at`、一个时间和 `connection refused`。停掉再启动应用，把假服务器重新开起来，邮件会在重试时间之后到达。
