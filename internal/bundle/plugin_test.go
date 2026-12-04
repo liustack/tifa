@@ -841,9 +841,9 @@ func TestGeneratedResolvesRouteGen(t *testing.T) {
 	}
 }
 
-// Vitest runs the plugin in its own server for the SSR environment of a test in the node
-// environment, and never calls buildStart there. A module still loads and transforms, and the
-// buildEnd that follows has nothing to warn of, so the plugin does not fail on its state.
+// The hooks of the plugin do not depend on the order they are called in: a module loads and
+// transforms before any buildStart, as in the ssr environment of a server that never started a
+// build, and the plugin does not fail on its state.
 func TestPluginHooksRunWithoutBuildStart(t *testing.T) {
 	testModules(t)
 	dir := t.TempDir()
@@ -889,5 +889,46 @@ func TestPluginHooksRunWithoutBuildStart(t *testing.T) {
 	}
 	if len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "VITE_KEY") {
 		t.Errorf("warnings %q, want one at the end of the build that names VITE_KEY", got.Warnings)
+	}
+}
+
+// Vitest runs tests in real Node, so the SSR plugin, which makes the bundle for the engine and
+// fails a build on code the engine cannot run, stays out of its way: a config that Vitest resolved,
+// that has the plugins of Vitest, named vitest or vitest:<name>, leaves the plugin out of the ssr
+// environment. A build and tifa dev keep it, also with the test key of the Vitest settings in their
+// vite.config.ts, which the config keeps.
+func TestPluginStaysOutOfVitest(t *testing.T) {
+	testModules(t)
+	dir := t.TempDir()
+	plugin := filepath.Join(dir, "plugin.mjs")
+	if err := os.WriteFile(plugin, []byte(js.VitePlugin), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := "const { ssrPlugin } = await import(process.argv[1])\n" +
+		"const apply = (config) => {\n" +
+		"  const p = ssrPlugin(() => '', async () => ({}), {})[0]\n" +
+		"  if (config) p.configResolved(config)\n" +
+		"  return { ssr: p.applyToEnvironment({ name: 'ssr' }), client: p.applyToEnvironment({ name: 'client' }) }\n" +
+		"}\n" +
+		"process.stdout.write(JSON.stringify({\n" +
+		"  build: apply({ mode: 'production', plugins: [{ name: 'tifa' }] }),\n" +
+		"  buildWithTestKey: apply({ mode: 'production', test: { include: ['app/**/*.test.ts'] }, plugins: [{ name: 'tifa' }] }),\n" +
+		"  vitest: apply({ mode: 'test', test: {}, plugins: [{ name: 'tifa' }, { name: 'vitest:config' }] }),\n" +
+		"  none: apply(),\n" +
+		"}))\n"
+	out, err := exec.Command("node", "--input-type=module", "-e", script, plugin).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	type applied struct{ Ssr, Client bool }
+	var got struct{ Build, BuildWithTestKey, Vitest, None applied }
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if got.Build != (applied{Ssr: true}) || got.BuildWithTestKey != (applied{Ssr: true}) || got.None != (applied{Ssr: true}) {
+		t.Errorf("build %+v, with a test key %+v, no config %+v, want the plugin in the ssr environment only", got.Build, got.BuildWithTestKey, got.None)
+	}
+	if got.Vitest != (applied{}) {
+		t.Errorf("vitest %+v, want the plugin in no environment", got.Vitest)
 	}
 }

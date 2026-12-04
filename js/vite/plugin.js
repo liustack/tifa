@@ -2566,13 +2566,14 @@ function plainStylesheet(id) {
 export function ssrPlugin(getRoot, loadVite, settings = {}) {
   const emitCheck = process.env.TIFA_EMIT_CHECK === '1'
   const reactTargets = new Map() // server.edge.js path to the renderer modules it imports
+  let underVitest = false
   let coreJS // real directory of the core-js package the application resolves, '' for none
   let coreJSState = false // whether the internal state module of coreJS is in the bundle
   let coreJSAdapted = false // whether it got the property-backed state
   let namesDropped = false // whether React's key paths have no names of components
   let keyPathsDropped = false // whether React makes key paths only when a module has $$FORM_ACTION
-  // The state of one build. Vitest runs the hooks of the plugin in its own server and never calls
-  // buildStart there, so each starts empty and buildStart empties it again for the next build.
+  // The state of one build. A hook may run before buildStart, or without it, whatever the order of the callers, so
+  // each starts empty and buildStart empties it again for the next build.
   let serverActions = new Set() // the modules outside React DOM with $$FORM_ACTION in their code
   let lucide = new Map() // folder of lucide-react's ES modules to whether the plugin knows its files
   let jsxRuntimes = new Map() // the files of React's JSX runtime in the bundle to whether the plugin knows them
@@ -2586,7 +2587,14 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
   let rawQueryFound = new Map()
   const plugin = {
     name: 'tifa:ssr',
-    applyToEnvironment: (env) => env.name === 'ssr',
+    // Vitest runs tests in real Node, where the Node stand-ins, the rewrites for the engine and the
+    // checks that fail a build on code the engine cannot run do not belong. Vitest puts its own
+    // plugins, named vitest or vitest:<name>, in the config it resolves. The key test does not tell:
+    // an app may keep its Vitest settings in vite.config.ts, and a build resolves them as well.
+    configResolved(config) {
+      underVitest = config.plugins.some((p) => p.name === 'vitest' || p.name.startsWith('vitest:'))
+    },
+    applyToEnvironment: (env) => env.name === 'ssr' && !underVitest,
     api: {
       // devWarnings returns the warnings of the transforms of the modules ids under tifa dev, where
       // buildEnd does not run after each edit: those of the raw query reads, and the one of the
