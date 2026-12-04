@@ -919,12 +919,16 @@ func TestPluginsStayOutOfVitest(t *testing.T) {
 		"  mocker: cfg(['vitest:mocker:msw', 'vitest:mocks', 'vitest:automock']),\n" +
 		"  vitest: cfg(['vitest:config', 'vitest:config:cli', 'vitest:test-config'], { mode: 'test' }),\n" +
 		"  project: cfg(['vitest:project', 'vitest:project-root', 'vitest:config:cli', 'vitest:test-config'], { mode: 'test' }),\n" +
+		"  vitest4: cfg(['vitest', 'vitest:resolve-root', 'vitest:resolve-core'], { mode: 'test' }),\n" +
+		"  project4: cfg(['vitest:project', 'vitest:project:name', 'vitest:resolve-core'], { mode: 'test' }),\n" +
 		"}\n" +
-		"const result = { plugins: {}, config: {} }\n" +
+		"const result = { plugins: {}, config: {}, target: {} }\n" +
 		"for (const [name, config] of Object.entries(cases)) {\n" +
 		"  result.plugins[name] = plugins.filter((p) => p.applyToEnvironment?.(env('ssr', config)) === true).map((p) => p.name)\n" +
 		"  const tifaPlugin = plugins.find((p) => p.name === 'tifa')\n" +
-		"  const out = tifaPlugin.config({ root, plugins: config.plugins }, { command: 'serve', mode: config.mode })\n" +
+		"  const app = { root, plugins: config.plugins, build: { target: 'es2017' } }\n" +
+		"  const out = tifaPlugin.config(app, { command: 'serve', mode: config.mode })\n" +
+		"  result.target[name] = { kept: app.build.target ?? null, moved: out.environments?.client?.build?.target ?? null }\n" +
 		"  result.config[name] = Object.keys(out.environments ?? {})\n" +
 		"}\n" +
 		"// two configs, asked in turn\n" +
@@ -940,6 +944,7 @@ func TestPluginsStayOutOfVitest(t *testing.T) {
 	var got struct {
 		Plugins map[string][]string
 		Config  map[string][]string
+		Target  map[string]struct{ Kept, Moved *string }
 		Mixed   []bool
 	}
 	if err := json.Unmarshal(out, &got); err != nil {
@@ -949,6 +954,11 @@ func TestPluginsStayOutOfVitest(t *testing.T) {
 	if !slices.Contains(engine, "tifa:ssr") || len(engine) < 4 {
 		t.Fatalf("a build has %q in the ssr environment, want tifa:ssr and the plugins that rewrite for the engine", engine)
 	}
+	for _, name := range []string{"build"} {
+		if k := got.Target[name]; k.Kept != nil || k.Moved == nil || *k.Moved != "es2017" {
+			t.Errorf("%s gives build.target %v and moves %v to the client environment, want es2017 moved there", name, k.Kept, k.Moved)
+		}
+	}
 	for _, name := range []string{"buildWithTestKey", "mocker"} {
 		if !slices.Equal(got.Plugins[name], engine) {
 			t.Errorf("%s has %q in the ssr environment, want those of a build, %q", name, got.Plugins[name], engine)
@@ -957,12 +967,15 @@ func TestPluginsStayOutOfVitest(t *testing.T) {
 			t.Errorf("%s sets the environments %q, want client and ssr", name, got.Config[name])
 		}
 	}
-	for _, name := range []string{"vitest", "project"} {
+	for _, name := range []string{"vitest", "project", "vitest4", "project4"} {
 		if len(got.Plugins[name]) != 0 {
 			t.Errorf("%s has %q in the ssr environment, want none", name, got.Plugins[name])
 		}
 		if len(got.Config[name]) != 0 {
 			t.Errorf("%s sets the environments %q, want none", name, got.Config[name])
+		}
+		if k := got.Target[name]; k.Kept == nil || *k.Kept != "es2017" {
+			t.Errorf("%s leaves build.target %v in the config of the app, want es2017", name, k.Kept)
 		}
 	}
 	if !slices.Equal(got.Mixed, []bool{false, true, false}) {

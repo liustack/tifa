@@ -1348,13 +1348,16 @@ function buildChecks(build) {
  * settings.i18nextCache is build.i18next_cache, see ssrPlugin. settings.query gives the query
  * parameters the server renders the page and the Layout of each folder with, see rawQueryReads.
  */
-// underVitest reports whether the plugins of a config, from the config hook or the resolved config,
-// have those of a Vitest run: vitest:config:cli and vitest:test-config are in the plugins of a root
-// and of a project, and no other package adds them. The test key of the Vitest settings does not
-// tell, as a vite.config.ts may hold it for a build too, and so is a plugin named vitest:mocker:msw,
+// The plugins only Vitest puts in a config: vitest:config:cli and vitest:test-config in Vitest 5, for a
+// root and a project, and vitest and vitest:project in Vitest 4. The test key of the Vitest settings
+// does not tell, as a vite.config.ts may hold it for a build too, and neither does vitest:mocker:msw,
 // which @vitest/mocker gives an app that uses it outside Vitest.
+const vitestPlugins = new Set(['vitest:config:cli', 'vitest:test-config', 'vitest', 'vitest:project'])
+
+// underVitest reports whether the plugins of a config, from the config hook or the resolved config,
+// are those of a Vitest run.
 export function underVitest(plugins) {
-  return [plugins].flat(Infinity).some((p) => p?.name === 'vitest:config:cli' || p?.name === 'vitest:test-config')
+  return [plugins].flat(Infinity).some((p) => vitestPlugins.has(p?.name))
 }
 
 // ssrBundle is the applyToEnvironment of the plugins that make the SSR bundle for the engine: they
@@ -1376,8 +1379,10 @@ export function tifa(settings = {}) {
       // The browser bundle has the build.target of vite.config.ts, and Vite's default without one.
       // It moves from the top of the config to the client environment: Vite would add a list given
       // there to the target of the SSR bundle, which stays ES2022 for the engine.
+      // A run of Vitest leaves the config of the app as it is.
+      const vitest = underVitest(config.plugins)
       const target = config.build?.target
-      if (target !== undefined) delete config.build.target
+      if (target !== undefined && !vitest) delete config.build.target
       return {
         base: command === 'serve' ? devBase : '/',
         // Vite sets import.meta.env.BASE_URL to base. Under tifa dev that is the module prefix, and a
@@ -1400,7 +1405,7 @@ export function tifa(settings = {}) {
         // The two bundles are the build of the app and its dev VMs. A run of Vitest has neither: the
         // ssr environment would inline every dependency, with the conditions of the worker, the
         // production NODE_ENV and no Node modules, where a test runs in Node.
-        ...(underVitest(config.plugins) ? {} : { environments: {
+        ...(vitest ? {} : { environments: {
           client: {
             build: {
               outDir: dist,
