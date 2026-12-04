@@ -3,7 +3,7 @@ summary: '在 Tifa 应用里做请求之外的工作：sqlite 队列、发布、
 description: '把慢活挪出请求，重启后接着做、失败自动重试，按时间表运行任务，部署时干净停下，不用另跑队列服务。'
 audience: app
 order: 6
-translatedFrom: dec94d7b1162
+translatedFrom: 335ca006ae1d
 read_when:
   - '发邮件、调用慢的服务，或者做任何不该让访客等待的工作'
   - '重启时工作不能丢，失败要重试，或者消息必须在写入保存之后才存在'
@@ -101,11 +101,12 @@ func stopBackground() {
 	background.Wait()
 }
 
-// consume handles the messages of q with h until ctx ends. The Logger writes a line for each
-// failed run and each message that dies.
+// consume handles the messages of q with h until ctx ends. OnError logs each failed run, each
+// message that dies and each failure of the database, which Consume tries again by itself.
 func consume(ctx context.Context, q *queue.Queue, h func(context.Context, *queue.Message) error) {
-	if err := q.Consume(ctx, h, queue.Logger(slog.Default())); err != nil {
-		// the database failed for a minute, or was closed
+	err := q.Consume(ctx, h, queue.OnError(func(err error) { slog.Error("queue", "err", err) }))
+	if err != nil && ctx.Err() == nil {
+		// the database was closed, or the subscription removed
 		slog.Error("queue stopped", "err", err)
 	}
 }
@@ -152,7 +153,7 @@ context 结束时，`Consume` 不再取新消息，最多等 8 秒让正在运�
 
 不理会自己 context 的处理函数，可能比 `Consume` 活得更久，到那时它碰到的可能是 `OnShutdown` 已经关掉的数据库。所以每个处理函数都要把 context 传给它调用的每一个函数，并在 context 结束时返回，`stopBackground` 也要在 `DB.Close` 之前运行。
 
-`Consume` 只有在无法继续时才返回错误：数据库连续一分钟出错，数据库被关闭，或者所有 worker 都卡在处理函数里。`consume` 会把它记到日志里。出现这种情况就重启程序。
+程序运行期间 `Consume` 不会放弃。数据库出错时它自己重试，间隔最长 5 秒，数据库恢复后接着干，每种语句的错误 `OnError` 每 5 秒最多收到一条。上下文结束时它返回 `ctx.Err()`，`consume` 不记这个。在那之前，它只在数据库被关闭或订阅被删除时返回，参数用不了时则立刻返回。
 
 ## 从请求里发布 {#publish-from-a-request}
 
@@ -234,7 +235,7 @@ func Digest(ctx context.Context, m *queue.Message) error {
 | 返回 `queue.RetryIn(d)` | `d` 之后再来，这次取走不计数。服务要求你等一等时用它。如果是在 `MaxRun`（30 分钟）之后才返回，`RetryIn` 算作失败 |
 | 返回 `queue.NoRetry(err)` | 立即成为死信。永远不可能成功的消息用它，比如解析不了的 |
 
-取走 20 次都没成功，消息也会成为死信。每次取走都计数，程序在处理函数返回之前死掉的那一次也算。到期后 7 天都没有被取走的消息同样会成为死信，比如没有 worker 在运行时。队列把死信连同它的错误保存 30 天，但每个订阅只保留最新的 10,000 条，所以可能更早被删。在你重新排入之前不会再有人处理死信，而 `Consume(ctx, h, queue.Dead())` 可以把它们交给你自己的处理函数，比如用来上报。除非你去看，否则没有任何东西会告诉你有消息死了：`Logger` 为每一条在处理函数里死掉的消息写一行 Error 级别的日志，但不会为因 7 天没被取走而死的消息逐条写，模板加上的 `go tool tifa deploy stats` 的 `sqlite` 部分里有每个队列的数字。
+取走 20 次都没成功，消息也会成为死信。每次取走都计数，程序在处理函数返回之前死掉的那一次也算。到期后 7 天都没有被取走的消息同样会成为死信，比如没有 worker 在运行时。队列把死信连同它的错误保存 30 天，但每个订阅只保留最新的 10,000 条，所以可能更早被删。在你重新排入之前不会再有人处理死信，而 `Consume(ctx, h, queue.Dead())` 可以把它们交给你自己的处理函数，比如用来上报。除非你去看，否则没有任何东西会告诉你有消息死了：`Consume` 运行期间死掉的每条消息，`OnError` 都会收到一个设了 `Dead` 的 `*queue.MessageError`，`consume` 会把它记进日志，但因为没有 worker 运行、7 天没被取走而死的消息不会到达任何 `OnError`，模板加上的 `go tool tifa deploy stats` 的 `sqlite` 部分里有每个队列的数字。
 
 一条消息可能被处理两次：程序可能在处理函数做完事之后、队列记下这件事之前死掉。要把处理函数写成重复执行也没问题。在同一个订阅里，`m.ID` 在消息每次出现时都不变，所以可以把它当作处理函数写入的键，或者当作它调用的服务的幂等键。
 
@@ -325,10 +326,10 @@ func TestAPublishedDigestIsHandled(t *testing.T) {
 
 ## 在真实程序上检查 {#check-it-on-the-real-program}
 
-`tifa build`，启动程序，从一个路由发布一条消息。日志里有处理函数的那一行。然后故意让处理函数失败，比如让 `SMTP_HOST` 指向一个没有任何服务的端口，再发布一次，读到带 `retry_in` 的 `queue: handler failed` 那一行。在那条消息等待时用 SIGTERM 停掉程序：它马上退出。再启动，消息会在到点时被处理。
+`tifa build`，启动程序，从一个路由发布一条消息。日志里有处理函数的那一行。然后故意让处理函数失败，比如让 `SMTP_HOST` 指向一个没有任何服务的端口，再发布一次，读到 `queue` 那一行，里面有 `handler failed, the message comes again at` 和时间。在那条消息等待时用 SIGTERM 停掉程序：它马上退出。再启动，消息会在到点时被处理。
 
 ```sh
-go tool tifa deploy stats    # the sqlite section: for each queue, waiting, delayed, held, dead, oldest wait
+go tool tifa deploy stats    # the sqlite section: for each queue, waiting, delayed, held, dead, oldest wait, and for each Consume its stuck workers and the last error of the database
 ```
 
-最久等待时间一直增长，说明没有 worker 跟得上：调高 `queue.Workers`，或者看看处理函数在等什么。订阅（subscription）和 `Prefetch` 见[队列参考文档](https://github.com/liustack/sqlite/blob/main/docs/queue.md)。
+最久等待时间一直增长，说明没有 worker 跟得上：调高 `queue.Workers`，或者看看处理函数在等什么。`StuckWorkers` 大于 0 说明有处理函数不理会自己的上下文，`Errors` 一直增长说明数据库一直出错，最后一个错误在 `LastError` 里。订阅（subscription）和 `Prefetch` 见[队列参考文档](https://github.com/liustack/sqlite/blob/main/docs/queue.md)。
