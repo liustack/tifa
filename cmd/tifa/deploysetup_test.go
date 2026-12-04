@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1969,5 +1970,54 @@ func TestSetupSSHHostDNSConflict(t *testing.T) {
 	}
 	if _, err := os.Stat(cfgPath); err == nil {
 		t.Error("the ssh config was written")
+	}
+}
+
+// While the ssh host name of CI has a record in the way, CI stays as it was: the workflow, the
+// secrets and the variables that a working CI over another connection uses are not touched, no
+// token or key is made for it, and the plan says why.
+func TestSetupSSHHostDNSConflictLeavesCI(t *testing.T) {
+	homeOf(t)
+	root := setupApp(t, "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n  connect: cloudflare\n  auto: {}\n", nil)
+	srv := newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
+	cf := cfSetup(t, "example.com")
+	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
+	gh := newFakeGH()
+	gh.install(t)
+	if out, err := runSetup(t, root, false, "", "--yes"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	host := gh.secrets[secretHost]
+	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts+"ghkey acme/shop\n"))
+	for i, r := range cf.records["example.com"] {
+		if r["name"] == host {
+			cf.records["example.com"][i] = map[string]any{"id": "a1", "name": host, "type": "A", "content": "192.0.2.9", "proxied": false}
+		}
+	}
+	// CI as it works now over another connection: its workflow, secrets and variables.
+	workflow := filepath.Join(root, githubWorkflowPath)
+	old, _ := os.ReadFile(workflow)
+	writeFile(t, workflow, strings.Replace(string(old), "ProxyCommand", "# before\n          ProxyCommand", 1))
+	before, _ := os.ReadFile(workflow)
+	gh.vars[varTSClient], gh.vars[varTSAudience] = "client", "audience"
+	gh.secrets[secretHost], gh.secrets[secretKnownHosts] = "ssh://203.0.113.7:22", "203.0.113.7 ssh-ed25519 AAAA"
+	delete(gh.secrets, secretCFID)
+	delete(gh.secrets, secretCFSecret)
+	delete(gh.secrets, secretSSHKey)
+	secrets, vars := maps.Clone(gh.secrets), maps.Clone(gh.vars)
+	cf.calls = nil
+
+	out, err := runSetup(t, root, false, "", "--yes")
+	if err == nil || !strings.Contains(out, ". github: deploys from GitHub Actions through the tunnel\n     CI stays as it was") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	after, _ := os.ReadFile(workflow)
+	if string(after) != string(before) || !maps.Equal(gh.secrets, secrets) || !maps.Equal(gh.vars, vars) {
+		t.Errorf("CI changed: workflow %v, secrets %v, vars %v\n%s", string(after) != string(before), gh.secrets, gh.vars, out)
+	}
+	for _, w := range cf.writes() {
+		if strings.Contains(w, "service-tokens") || strings.Contains(w, "policies") {
+			t.Errorf("a token or policy for CI: %s", w)
+		}
 	}
 }
