@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, `tifa dev` reads the files and folders of the app in a way that lets other programs delete or rename them meanwhile. Before, a program that deleted or renamed a folder while `tifa dev` read it, such as a generator that writes its output folder again, could stop the file watcher with "The process cannot access the file because it is being used by another process", and could itself fail on what `tifa dev` had open. A file that is being deleted when `tifa dev` reads it is looked at again, where before it could also stop the watcher.
+
 ## [0.12.5] - 2026-12-04
 
 ### Fixed
