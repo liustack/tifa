@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-04
+
 ### Fixed
 
 - `tifa deploy setup` with `front: cloudflare` adds the CNAME of the domain next to TXT, MX and CAA records of the same name, such as a site verification record at the root of the zone, where before any record of the name stopped it. Only an A, AAAA or CNAME record, or an NS record below the root, keeps the CNAME out, as Cloudflare allows. Such a record is now in the list of things you need to do, with the `cf` command that deletes it, and setup changes nothing until it is gone, where before the plan showed the DNS record as a change, and applying it made the steps before it and then failed. When the domain is the custom domain of a Worker, the item names the Worker and where to remove the domain in the Cloudflare dashboard. Such a record on the ssh host name of `connect: cloudflare` is listed the same way, and until it is gone setup changes neither your ssh config nor anything CI uses (workflow, secrets, variables, the service token of the repository), so a CI that works over another connection keeps working. Setup still deletes no record it did not make. The plan of a server without the user `tifa` finds the tunnel the server already has, so its own record of the domain is no conflict. A failed read of the DNS records, or of the route of the tunnel, now stops the plan with the error of cf instead of showing a change.
