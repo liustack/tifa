@@ -910,7 +910,8 @@ func (w *watcher) check(rel string, info os.FileInfo, link bool, h how) error {
 		testHookChecksum(rel)
 	}
 	sum, err := checksum(w.abs(rel))
-	if held(err) {
+	if held(err) || denied(err) {
+		// Denied: delete pending since the stat, see errAccessDenied.
 		w.holdOn(rel)
 		return nil
 	}

@@ -665,3 +665,32 @@ func TestWatcherSurvivesAccessDenied(t *testing.T) {
 		t.Fatal("a denied path left the snapshot")
 	}
 }
+
+// A file may become delete pending between its stat and its hash. The watcher looks at it again,
+// as at a file another program held.
+func TestWatcherSurvivesAccessDeniedWhenHashing(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "app/page.tsx", "v0")
+	w, err := newWatcher(dir, nil, func(msg string) { t.Log(msg) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.close)
+	page := filepath.Join(dir, "app", "page.tsx")
+	open := openToHash
+	openToHash = func(name string) (*os.File, error) {
+		if name == page {
+			return nil, &os.PathError{Op: "open", Path: name, Err: errAccessDenied}
+		}
+		return open(name)
+	}
+	onWindows = true
+	t.Cleanup(func() { openToHash, onWindows = open, runtime.GOOS == "windows" })
+	writeFile(t, dir, "app/page.tsx", "v1")
+	if err := w.look("app/page.tsx", hinted); err != nil {
+		t.Fatalf("a file denied when hashed ended the watcher: %v", err)
+	}
+	if w.held["app/page.tsx"] == 0 {
+		t.Fatal("the watcher does not look again at a file denied when hashed")
+	}
+}
