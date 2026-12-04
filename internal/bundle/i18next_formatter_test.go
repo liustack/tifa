@@ -1,13 +1,13 @@
 package bundle
 
 import (
+	"context"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/liustack/beastjs"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -71,14 +71,14 @@ func TestSSRBoundsTheFormattersI18nextKeeps(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer vm.Close()
-			if _, err := vm.ExecutePendingJobs(); err != nil {
+			if err := vm.RunUntilIdle(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			if got, err := vm.Eval("globalThis.result", beastjs.EvalGlobal); err != nil || got != "Costs 1,234.50|Mine AB" {
+			if got, err := vm.Eval(context.Background(), "globalThis.result"); err != nil || got != "Costs 1,234.50|Mine AB" {
 				t.Fatalf("result = %v, %v", got, err)
 			}
 			run := func(n int) int64 {
-				if _, err := vm.Eval("run("+strconv.Itoa(n)+")", beastjs.EvalGlobal); err != nil {
+				if _, err := vm.Eval(context.Background(), "run("+strconv.Itoa(n)+")"); err != nil {
 					t.Fatal(err)
 				}
 				return ssr.VMMemory(vm.VM, true).MemoryUsedSize

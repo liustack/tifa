@@ -248,19 +248,19 @@ func TestShopVMMemory(t *testing.T) {
 	}
 	defer bytecode.Close()
 
-	bare, err := beastjs.NewVM()
+	bare, err := beastjs.NewVM(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer bare.Close()
 	builtins := ssr.VMMemory(bare, true)
 
-	withHost, err := beastjs.NewVM()
+	withHost, err := beastjs.NewVM(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer withHost.Close()
-	if _, err := withHost.Eval(string(host), beastjs.EvalGlobal); err != nil {
+	if _, err := withHost.Eval(context.Background(), string(host)); err != nil {
 		t.Fatal(err)
 	}
 	hosted := ssr.VMMemory(withHost, true)
@@ -301,7 +301,7 @@ func TestShopVMMemory(t *testing.T) {
 		}
 		out.WriteString("\n")
 	}
-	t.Logf("memory of one VM (sizes in bytes, from JS_ComputeMemoryUsage):\n%s", out.String())
+	t.Logf("memory of one VM (sizes in bytes, from MemoryUsage):\n%s", out.String())
 }
 
 var memoryRows = []struct {
@@ -311,22 +311,10 @@ var memoryRows = []struct {
 	{"malloc size", func(m *beastjs.MemoryUsage) int64 { return m.MallocSize }},
 	{"malloc count", func(m *beastjs.MemoryUsage) int64 { return m.MallocCount }},
 	{"memory used size", func(m *beastjs.MemoryUsage) int64 { return m.MemoryUsedSize }},
-	{"atoms", func(m *beastjs.MemoryUsage) int64 { return m.AtomCount }},
-	{"atom size", func(m *beastjs.MemoryUsage) int64 { return m.AtomSize }},
 	{"strings", func(m *beastjs.MemoryUsage) int64 { return m.StrCount }},
 	{"string size", func(m *beastjs.MemoryUsage) int64 { return m.StrSize }},
 	{"objects", func(m *beastjs.MemoryUsage) int64 { return m.ObjCount }},
 	{"object size", func(m *beastjs.MemoryUsage) int64 { return m.ObjSize }},
-	{"properties", func(m *beastjs.MemoryUsage) int64 { return m.PropCount }},
-	{"property size", func(m *beastjs.MemoryUsage) int64 { return m.PropSize }},
-	{"shapes", func(m *beastjs.MemoryUsage) int64 { return m.ShapeCount }},
-	{"shape size", func(m *beastjs.MemoryUsage) int64 { return m.ShapeSize }},
 	{"JS functions", func(m *beastjs.MemoryUsage) int64 { return m.JSFuncCount }},
-	{"JS function size", func(m *beastjs.MemoryUsage) int64 { return m.JSFuncSize }},
-	{"bytecode size", func(m *beastjs.MemoryUsage) int64 { return m.JSFuncCodeSize }},
-	{"pc2line size", func(m *beastjs.MemoryUsage) int64 { return m.JSFuncPC2LineSize }},
-	{"C functions", func(m *beastjs.MemoryUsage) int64 { return m.CFuncCount }},
 	{"arrays", func(m *beastjs.MemoryUsage) int64 { return m.ArrayCount }},
-	{"fast array elements", func(m *beastjs.MemoryUsage) int64 { return m.FastArrayElements }},
-	{"binary object size", func(m *beastjs.MemoryUsage) int64 { return m.BinaryObjectSize }},
 }

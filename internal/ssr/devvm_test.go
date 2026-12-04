@@ -1,6 +1,7 @@
 package ssr
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"net/http"
@@ -9,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/liustack/beastjs"
 )
 
 // The VMs of an SSR bundle, those of tifa build and of tifa dev with an SSR bundle alike, have no
@@ -28,7 +27,7 @@ func TestBundleVMsHaveNoDevServer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := vm.Eval(`globalThis.found`, beastjs.EvalGlobal)
+		got, err := vm.Eval(context.Background(), `globalThis.found`)
 		if err != nil {
 			t.Fatal(err)
 		}

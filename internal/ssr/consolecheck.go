@@ -31,10 +31,10 @@ type consoleCalls struct {
 // of the app, when the stack has one. A render for the clock check of tifa dev (see WithReads) is
 // the second render of a page that logged already, so its calls are dropped.
 func (p *Pool) logConsole(ctx context.Context, vm *beastjs.VM, url string) error {
-	if err := vm.SetEvalTimeout(p.timeout); err != nil {
+	if err := vm.SetTimeout(evalTimeout(p.timeout)); err != nil {
 		return err
 	}
-	value, err := vm.Eval(takeConsole, beastjs.EvalGlobal)
+	value, err := vm.Eval(context.Background(), takeConsole)
 	if err != nil {
 		return err
 	}

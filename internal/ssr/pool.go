@@ -165,11 +165,11 @@ type Pool struct {
 type pooledVM struct {
 	*VM
 	// live is the live size, what the VM held after its last full GC between renders, or after Load.
-	live uintptr
+	live int64
 	// young counts the renders since that GC.
 	young int
 	// baseline is the live size after Load, never raised by renders.
-	baseline uintptr
+	baseline int64
 	// renders counts the renders the VM ran, and replacement is set when it was loaded to replace a
 	// grown VM (see refitRenders).
 	renders     int
@@ -177,9 +177,9 @@ type pooledVM struct {
 	// need is the threshold the engine set when it last collected during a render, at most four
 	// times the live size, or 0 before. A render that collects keeps it at least where it was, and
 	// each render that does not takes 1/needDecay of what it is above twice the live size off it.
-	need uintptr
+	need int64
 	// threshold is the GC threshold the pool set last. The engine sets another when it collects.
-	threshold uintptr
+	threshold int64
 	// dirty is set when the VM rendered since its free memory last went back to the system, and
 	// idleSince is when it last came back to the pool. Only the goroutine that holds the VM, or
 	// trimIdle under mu while it is idle, reads or writes them.
@@ -193,9 +193,9 @@ type pooledVM struct {
 const needDecay = 1024
 
 // setThreshold sets the GC threshold of vm from its live size and need under the limit memory.
-func (vm *pooledVM) setThreshold(memory uintptr) {
-	vm.threshold = gcThreshold(vm.live, vm.need, memory)
-	vm.SetGCThreshold(vm.threshold)
+func (vm *pooledVM) setThreshold(memory uintptr) error {
+	vm.threshold = gcThreshold(vm.live, vm.need, int64(memory))
+	return vm.SetGCThreshold(vm.threshold)
 }
 
 // renderGCs counts renders with an engine GC, youngGCs collections between renders that ran only
@@ -703,7 +703,7 @@ func openVM(p *Pool) (*pooledVM, error) {
 	p.mu.Unlock()
 	// Load ended with a GC and set the threshold.
 	size := vm.MemorySize()
-	p.held.Add(int64(size))
+	p.held.Add(size)
 	return &pooledVM{VM: vm, live: size, baseline: size, threshold: vm.GCThreshold()}, nil
 }
 
@@ -759,11 +759,19 @@ func (p *Pool) release(vm *pooledVM) {
 	} else if vm.need > 2*vm.live {
 		vm.need -= (vm.need - 2*vm.live) / needDecay
 	}
-	vm.setThreshold(p.memory)
+	thresholdErr := vm.setThreshold(p.memory)
 	vm.young++
 	vm.renders++
 	vm.dirty = true
-	p.refills.Go(func() { p.collect(vm, engineGC) })
+	p.refills.Go(func() {
+		if thresholdErr != nil {
+			core.Logger().Error("tifa: ssr: setting the GC threshold failed, replacing the VM", "err", thresholdErr)
+			p.closeVM(vm)
+			p.refill()
+			return
+		}
+		p.collect(vm, engineGC)
+	})
 }
 
 // collect runs a GC between renders on vm and puts it back in the pool, a full one after a render
@@ -820,8 +828,8 @@ func (p *Pool) grown(vm *pooledVM) bool {
 // the live size and a 100 KB Markdown document 35 MiB. A VM that leaks is replaced there, before
 // its renders run out of memory. It is at least 175% of the baseline, so a bundle that starts near
 // the limit does not cause repeated reloads without recovering any space.
-func (vm *pooledVM) hardBound(memory uintptr) uintptr {
-	return max(vm.baseline+vm.baseline/2+vm.baseline/4, memory/2)
+func (vm *pooledVM) hardBound(memory uintptr) int64 {
+	return max(vm.baseline+vm.baseline/2+vm.baseline/4, int64(memory/2))
 }
 
 // refitRenders is how many renders a VM loaded to replace a grown VM must run before it grows past
@@ -984,7 +992,7 @@ func (p *Pool) giveBack(vm *pooledVM) (err error) {
 	if p.releasing != nil {
 		p.releasing(vm)
 	}
-	_, err = vm.ReleaseMemory(0)
+	_, err = vm.ReleaseMemory()
 	return err
 }
 
@@ -1035,7 +1043,7 @@ func (p *Pool) replaceGrown() {
 			p.mu.Unlock()
 			return
 		}
-		var freshLive uintptr
+		var freshLive int64
 		if fresh != nil {
 			freshLive = fresh.live
 		}
@@ -1108,7 +1116,9 @@ func (p *Pool) runGC(vm *pooledVM, full bool) (err error) {
 		p.collecting(vm)
 	}
 	if !full && vm.young < fullGCEvery {
-		vm.RunYoungGC()
+		if err := collectWithin(vm.VM, beastjs.YoungGC, p.timeout); err != nil {
+			return err
+		}
 		if vm.MemorySize() < vm.live+vm.live/2 {
 			p.mu.Lock()
 			p.counts.youngGCs++
@@ -1116,16 +1126,20 @@ func (p *Pool) runGC(vm *pooledVM, full bool) (err error) {
 			return nil
 		}
 	}
-	vm.RunGC()
+	if err := collectWithin(vm.VM, beastjs.FullGC, p.timeout); err != nil {
+		return err
+	}
 	vm.young = 0
 	live := vm.MemorySize()
-	p.held.Add(int64(live) - int64(vm.live))
+	p.held.Add(live - vm.live)
 	vm.live = live
-	vm.setThreshold(p.memory)
+	if err := vm.setThreshold(p.memory); err != nil {
+		return err
+	}
 	// What the VM holds free goes back to the system, as after Load. The renders until the next full GC
 	// take what they need again, and a full GC is rare (see fullGCEvery). Keeping the room the
 	// threshold leaves above the live size kept all of it, since that is more than a VM holds free.
-	if _, err := vm.ReleaseMemory(0); err != nil {
+	if _, err := vm.ReleaseMemory(); err != nil {
 		return err
 	}
 	vm.dirty = false
@@ -1142,7 +1156,7 @@ func (p *Pool) runGC(vm *pooledVM, full bool) (err error) {
 // large page, made the engine collect during it, and would again in each render. It is no more than
 // half way to the limit, so that a render that makes more garbage than that still collects it
 // before it runs out of memory.
-func gcThreshold(live, need, memory uintptr) uintptr {
+func gcThreshold(live, need, memory int64) int64 {
 	return min(max(2*live, need), live/2+memory/2)
 }
 

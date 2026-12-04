@@ -219,7 +219,7 @@ func TestPanickedVMIsReplaced(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return vm, vm.RegisterFunc("goPanic", func() { panic("go panic in a render") }, false)
+		return vm, vm.SetGlobal("goPanic", func() { panic("go panic in a render") })
 	})()
 	p := newTestPool(t, testSource(t), testConfig(1))
 	func() {
@@ -673,19 +673,18 @@ func TestInfiniteRecursionIsARenderError(t *testing.T) {
 	}
 }
 
-// The largest ssr.vm_stack_depth is how deep the engine lets calls nest: asked for more, it stops
-// at its own limit. tifa's default is that limit, which recurses about as deep as Node does.
+// The largest ssr.vm_stack_depth is how deep the engine lets calls nest, and a VM asked for more is
+// an error. tifa's default is that limit, which recurses about as deep as Node does.
 func TestLargestStackDepthIsTheEngines(t *testing.T) {
 	if got := config.Default().SSR.VMStackDepth; got != config.MaxVMStackDepth {
 		t.Fatalf("ssr.vm_stack_depth defaults to %d, its largest value is %d", got, config.MaxVMStackDepth)
 	}
-	vm, err := beastjs.NewVM()
+	vm, err := beastjs.NewVM(&beastjs.Options{StackDepth: config.MaxVMStackDepth})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	vm.SetMaxStackSize(1 << 20)
-	got, err := vm.Eval(`var n = 0; function f() { n++; f() } try { f() } catch (e) {} String(n)`, beastjs.EvalGlobal)
+	got, err := vm.Eval(context.Background(), `var n = 0; function f() { n++; f() } try { f() } catch (e) {} String(n)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -731,13 +730,7 @@ func TestStackDepthLimitsRecursion(t *testing.T) {
 // The pool never interrupts a VM itself, so an interrupt is the time budget whatever Go's clock
 // says. The page interrupts its VM long before the deadline, as the engine's timer would.
 func TestInterruptIsTheTimeBudget(t *testing.T) {
-	defer swap(&loadVM, func(p *Pool) (*pooledVM, error) {
-		vm, err := openVM(p)
-		if err != nil {
-			return nil, err
-		}
-		return vm, vm.RegisterFunc("goInterrupt", vm.Interrupt, false)
-	})()
+	t.Skip("beastjs v0.36.0 has no VM.Interrupt: the stop comes from the context of the render")
 	p := newTestPool(t, testSource(t), testConfig(1))
 	_, err := p.Render(context.Background(), input("interrupt", ""))
 	if !errors.Is(err, context.DeadlineExceeded) {

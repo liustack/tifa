@@ -2,7 +2,7 @@
 
 package ssr
 
-// The test hook of the start and end tags written in C (tags.go), for test/e2e only: a program
+// The test hook of the start and end tags written in C (package tifa of beastjs), for test/e2e only: a program
 // built with the tag tifa_emit_check, from a bundle that the tifa plugin built with
 // TIFA_EMIT_CHECK=1, writes each tag both ways and reports how they compare. The bundle's React DOM
 // writes the page with its own functions and hands each comparison to __tifa_emit_check:
@@ -51,15 +51,7 @@ func (c *counts) print() {
 }
 
 func registerEmitCheck(vm *beastjs.VM) error {
-	return vm.RegisterHostFunc("__tifa_emit_check", func(args []any) (any, error) {
-		if len(args) != 5 {
-			return nil, fmt.Errorf("__tifa_emit_check takes 5 arguments, got %d", len(args))
-		}
-		verdict, _ := args[0].(string)
-		tag, _ := args[1].(string)
-		props, _ := args[2].(string)
-		c, _ := args[3].(string)
-		js, _ := args[4].(string)
+	return vm.SetGlobal("__tifa_emit_check", func(verdict, tag, props, c, js string) error {
 		emitCounts.Lock()
 		defer emitCounts.Unlock()
 		switch verdict {
@@ -77,11 +69,11 @@ func registerEmitCheck(vm *beastjs.VM) error {
 			emitCounts.differ++
 			fmt.Fprintf(os.Stderr, "tifa emit check: differ <%s> %s\n  C:     %q\n  React: %q\n", tag, props, c, js)
 		default:
-			return nil, fmt.Errorf("__tifa_emit_check: verdict %q", verdict)
+			return fmt.Errorf("__tifa_emit_check: verdict %q", verdict)
 		}
 		if (emitCounts.same+emitCounts.declined+emitCounts.differ)%1000 == 1 {
 			emitCounts.print()
 		}
-		return nil, nil
+		return nil
 	})
 }

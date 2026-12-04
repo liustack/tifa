@@ -1,10 +1,9 @@
 package ssr
 
 import (
+	"context"
 	"testing"
 	"time"
-
-	"github.com/liustack/beastjs"
 )
 
 // Load gives every VM __tifa_start_tag and __tifa_end_tag, which the bundle's React DOM asks for
@@ -28,7 +27,7 @@ func TestLoadDefinesStartAndEndTags(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	got, err := vm.Eval(`JSON.stringify(globalThis.tags)`, beastjs.EvalGlobal)
+	got, err := vm.Eval(context.Background(), `JSON.stringify(globalThis.tags)`)
 	if err != nil {
 		t.Fatal(err)
 	}

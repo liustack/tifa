@@ -1,8 +1,10 @@
 package ssr_test
 
 import (
+	"context"
 	"testing"
 
+	"github.com/liustack/beastjs"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -34,12 +36,12 @@ func TestShopYoungGCFreesTheRouterOfEachRender(t *testing.T) {
 				t.Fatal(err)
 			}
 			page.check(t, html)
-			vm.RunYoungGC()
+			vm.GC(context.Background(), beastjs.YoungGC)
 		}
 	}
 	// Warm up: the first renders fill caches that stay.
 	renderRound(60)
-	vm.RunGC()
+	vm.GC(context.Background(), beastjs.FullGC)
 	liveSize := vm.MemorySize()
 	const renders = 240
 	renderRound(renders)

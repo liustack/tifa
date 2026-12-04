@@ -10,6 +10,7 @@ package ssr_test
 // GOGC is off in the script, so the collector of Go does not run in one window and not in the next.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/liustack/beastjs"
 	"github.com/liustack/tifa/internal/ssr"
 	"github.com/liustack/tifa/test/ssr/cg"
 )
@@ -199,8 +201,10 @@ func BenchmarkCountPages(b *testing.B) {
 		// sets a threshold that a render rarely reaches. Without this, a GC the engine runs when its
 		// memory crosses the threshold lands in the window of whichever page crosses it, and moves up to
 		// 20% of a page between two builds that differ in what they allocate.
-		vm.RunGC()
-		vm.SetGCThreshold(memory)
+		vm.GC(context.Background(), beastjs.FullGC)
+		if err := vm.SetGCThreshold(int64(memory)); err != nil {
+			b.Fatal(err)
+		}
 		var size int
 		cg.Zero()
 		for range timed {

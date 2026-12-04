@@ -26,7 +26,7 @@ const leakSource = `globalThis.held = []; globalThis.startRender = (json) => {
 func sizeRule(t *testing.T) {
 	// A cleanup, not a defer: it runs after the cleanup that closes a pool made later, whose
 	// goroutines read the bound until then.
-	t.Cleanup(swap(&growthBound, func(vm *pooledVM, memory uintptr) uintptr { return min(2*vm.baseline, vm.hardBound(memory)) }))
+	t.Cleanup(swap(&growthBound, func(vm *pooledVM, memory uintptr) int64 { return min(2*vm.baseline, vm.hardBound(memory)) }))
 }
 
 func awaitSwap(t *testing.T, ch <-chan struct{}) {
@@ -337,7 +337,11 @@ func TestMemorySwapManyVMsLoadOneAtATime(t *testing.T) {
 }
 
 func TestMemorySwapBound(t *testing.T) {
-	for _, tc := range []struct{ baseline, memory, want uintptr }{{100, 1000, 500}, {100, 400, 200}, {100, 300, 175}, {100, 120, 175}} {
+	for _, tc := range []struct {
+		baseline int64
+		memory   uintptr
+		want     int64
+	}{{100, 1000, 500}, {100, 400, 200}, {100, 300, 175}, {100, 120, 175}} {
 		vm := pooledVM{baseline: tc.baseline}
 		if got := vm.hardBound(tc.memory); got != tc.want {
 			t.Errorf("%+v: bound %d", tc, got)

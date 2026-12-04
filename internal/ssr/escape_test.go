@@ -1,10 +1,12 @@
 package ssr
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/liustack/beastjs"
+	beastjstifa "github.com/liustack/beastjs/tifa"
 )
 
 // reactEscape is escapeTextForBrowser of React DOM 19 as its string renderer has it, without the
@@ -36,27 +38,27 @@ const reactEscape = `function reactEscape(text) {
 // __tifa_escape is React DOM's escapeTextForBrowser, written in C in the engine: the VMs of the
 // pool have it, and it gives the text React's function gives for strings, numbers and objects.
 func TestEscapeIsReactsEscape(t *testing.T) {
-	vm, err := beastjs.NewVM()
+	vm, err := beastjs.NewVM(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { vm.Close() })
-	if got, err := vm.Eval(`typeof __tifa_escape`, beastjs.EvalGlobal); err != nil || got != "undefined" {
+	if got, err := vm.Eval(context.Background(), `typeof __tifa_escape`); err != nil || got != "undefined" {
 		t.Fatalf("a new VM has __tifa_escape: %v %v", got, err)
 	}
-	if err := registerEscape(vm); err != nil {
+	if err := beastjstifa.RegisterHook(vm, "__tifa_escape"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := vm.Eval(reactEscape, beastjs.EvalGlobal); err != nil {
+	if _, err := vm.Eval(context.Background(), reactEscape); err != nil {
 		t.Fatal(err)
 	}
-	got, err := vm.Eval(`(() => {
+	got, err := vm.Eval(context.Background(), `(() => {
   const inputs = ['', 'plain', '&', '<>', '"\'', 'a & b < c > d " e \' f', '订单 & 🙂', '\ud800 & lone', 'x'.repeat(5000) + '&',
     0, -0, 1.5, 10n, true, null, undefined, { toString: () => '<b>' }, ['a', '&']]
   for (let c = 0; c < 0x10000; c++) inputs.push('a' + String.fromCharCode(c) + 'b')
   const wrong = inputs.filter((x) => __tifa_escape(x) !== reactEscape(x))
   return inputs.length + ' ' + wrong.length
-})()`, beastjs.EvalGlobal)
+})()`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +82,7 @@ func TestLoadDefinesEscape(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vm.Close()
-	got, err := vm.Eval(`globalThis.escaped`, beastjs.EvalGlobal)
+	got, err := vm.Eval(context.Background(), `globalThis.escaped`)
 	if err != nil {
 		t.Fatal(err)
 	}

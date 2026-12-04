@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -87,17 +88,17 @@ for (let i = 0; i < 16; i++) globalThis.signals.push(...render())
 `); err != nil {
 		t.Fatalf("evaluate: %v", err)
 	}
-	if _, err := vm.ExecutePendingJobs(); err != nil {
+	if err := vm.RunUntilIdle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	left := func() string {
-		value, err := vm.Eval("signals.filter((signal) => signal.deref() !== undefined).length + ' of ' + signals.length + ' signals left'", beastjs.EvalGlobal)
+		value, err := vm.Eval(context.Background(), "signals.filter((signal) => signal.deref() !== undefined).length + ' of ' + signals.length + ' signals left'")
 		if err != nil {
 			t.Fatal(err)
 		}
 		return value.(string)
 	}
-	vm.RunGC()
+	vm.GC(context.Background(), beastjs.FullGC)
 	if got := left(); got != "0 of 80 signals left" {
 		t.Fatalf("after one collection: %s", got)
 	}
@@ -171,7 +172,7 @@ func TestHostScriptPerformanceClockAndExisting(t *testing.T) {
 	}
 	got := evalResultWith(t, string(script)+`globalThis.result = typeof performance.now + ' ' + performance.mine`,
 		func(vm *beastjs.VM) {
-			if _, err := vm.Eval(`globalThis.performance = { mine: 'kept' }`, beastjs.EvalGlobal); err != nil {
+			if _, err := vm.Eval(context.Background(), `globalThis.performance = { mine: 'kept' }`); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -190,10 +191,10 @@ const third = performance.now()
 globalThis.result = [first >= 0, second === first, third > second].join(',')`,
 		func(vm *beastjs.VM) {
 			vm.SetClock(func() time.Time { return clock })
-			if err := vm.RegisterFunc("step", func(ms int) int {
+			if err := vm.SetGlobal("step", func(ms int) int {
 				clock = clock.Add(time.Duration(ms) * time.Millisecond)
 				return 0
-			}, false); err != nil {
+			}); err != nil {
 				t.Fatal(err)
 			}
 		})

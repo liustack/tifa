@@ -1,13 +1,13 @@
 package bundle
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/liustack/beastjs"
 	"github.com/liustack/tifa/internal/ssr"
 )
 
@@ -53,10 +53,10 @@ Math.random = () => { throw new Error('Unexpected insecure random fallback') }
 				t.Fatal(err)
 			}
 			defer vm.Close()
-			if _, err = vm.ExecutePendingJobs(); err != nil {
+			if err = vm.RunUntilIdle(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			got, err := vm.Eval("globalThis.result", beastjs.EvalGlobal)
+			got, err := vm.Eval(context.Background(), "globalThis.result")
 			if err != nil {
 				t.Fatal(err)
 			}

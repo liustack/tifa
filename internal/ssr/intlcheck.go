@@ -1,6 +1,7 @@
 package ssr
 
 import (
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"strings"
@@ -27,10 +28,10 @@ const intlAdvice = "The server formats in en-US and UTC, a browser in the langua
 // warnIntl logs the Intl calls vm wrote down since it was last asked, each place once for the
 // pool, with the places of its stack in the sources.
 func (p *Pool) warnIntl(vm *beastjs.VM) error {
-	if err := vm.SetEvalTimeout(p.timeout); err != nil {
+	if err := vm.SetTimeout(evalTimeout(p.timeout)); err != nil {
 		return err
 	}
-	value, err := vm.Eval("globalThis.__tifa_intl_warnings__()", beastjs.EvalGlobal)
+	value, err := vm.Eval(context.Background(), "globalThis.__tifa_intl_warnings__()")
 	if err != nil {
 		return err
 	}
