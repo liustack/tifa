@@ -31,8 +31,7 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      environment: 'jsdom',
-      include: ['app/**/*.test.tsx'],
+      include: ['app/**/*.test.{ts,tsx}'],
       setupFiles: ['./vitest.setup.ts'],
     },
   }),
@@ -52,6 +51,7 @@ afterEach(cleanup)
 The test sits next to the page, `app/page.test.tsx`. This one is for the home page of the app `tifa new` writes:
 
 ```tsx
+// @vitest-environment jsdom
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TifaError } from 'tifa/client'
@@ -99,7 +99,7 @@ Run it with `pnpm exec vitest run`.
 - A page that uses `page.useParams()`, `page.useSearch()` or `layout.useLoaderData()` needs those in the mock too: add the function to the object `./route.gen` is replaced with.
 - The mock of `@tanstack/react-router` keeps the real module and replaces `Link` and `useRouter`, which need a router around them. `tifa/client` loads the router module as well, so a mock without `importOriginal` fails with `No "createSerializationAdapter" export`.
 - A failed `POST` arrives in the page as a `TifaError` with `status`, `message` and `fields`, the same as in the browser. Build one in the test to try the way the page shows the errors of `tifa.Fields`.
-- The same config also runs tests that render no page, such as a `.test.ts` of plain functions, under the `node` environment. A file that needs `jsdom` for its component says so with `// @vitest-environment jsdom` on its first line.
+- Tests run in the `node` environment unless a file asks for another one. A component test needs a DOM, so its first line is `// @vitest-environment jsdom`, as above. A test of plain functions, such as a `.test.ts` that renders no page, needs nothing. The Tifa plugin that makes the bundle for the server stays out of a Vitest run, so a test sees Node and your code as they are.
 - The test checks the component, not Go: that `Validate` returns that message is for a Go test. How the page and the server fit together is for [a page in a browser](#a-page-in-a-browser).
 
 ## A page in a browser

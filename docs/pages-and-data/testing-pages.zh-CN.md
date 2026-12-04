@@ -3,7 +3,7 @@ summary: '测试应用的页面：用 Vitest 和 Testing Library 测页面组件
 description: '在 Node 里用 Load 会返回的数据测试页面组件，再用 Playwright 在真实浏览器里对着你的应用测整个页面。'
 audience: app
 order: 15
-translatedFrom: 89c92f844e9f
+translatedFrom: c7618f65375d
 read_when:
   - '用 Vitest 和 Testing Library 测试页面组件，或者给页面喂一份 Load 会返回的数据'
   - '用 Playwright 在浏览器里测试页面，或者让 Playwright 对着 Go 测试启动的应用运行'
@@ -32,8 +32,7 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      environment: 'jsdom',
-      include: ['app/**/*.test.tsx'],
+      include: ['app/**/*.test.{ts,tsx}'],
       setupFiles: ['./vitest.setup.ts'],
     },
   }),
@@ -53,6 +52,7 @@ afterEach(cleanup)
 测试放在页面旁边，`app/page.test.tsx`。这一个是给 `tifa new` 写出的应用的首页写的：
 
 ```tsx
+// @vitest-environment jsdom
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TifaError } from 'tifa/client'
@@ -99,7 +99,7 @@ test('shows the message the Go Validate returned', async () => {
 - `PageData` 是 Go `Load` 返回内容的类型，所以一份不再符合 Go 结构体的测试数据会让 `tsc` 和 `tifa check` 失败（它们也检查测试文件）。改了 Go 类型之后，像对待任何页面一样运行 `go tool tifa gen`。
 - 用到 `page.useParams()`、`page.useSearch()` 或 `layout.useLoaderData()` 的页面，在 mock 里也要有它们：把函数加到替换 `./route.gen` 的那个对象里。
 - 对 `@tanstack/react-router` 的 mock 保留真实的模块，只替换 `Link` 和 `useRouter`，它们需要外面有一个路由器。`tifa/client` 也会加载路由器模块，所以不带 `importOriginal` 的 mock 会失败，报 `No "createSerializationAdapter" export`。
-- 同一份配置也能运行不渲染页面的测试，比如只测普通函数的 `.test.ts`，它们在 `node` 环境下运行。需要 `jsdom` 的组件测试文件，在第一行写 `// @vitest-environment jsdom`。
+- 测试默认在 `node` 环境下运行，文件需要别的环境时自己说明。组件测试需要 DOM，所以它的第一行是 `// @vitest-environment jsdom`，如上所示。只测普通函数的测试，比如不渲染页面的 `.test.ts`，什么都不用写。给服务端打包的 Tifa 插件不会参与 Vitest 的运行，所以测试里看到的 Node 和你的代码都保持原样。
 - 失败的 `POST` 在页面里会是一个带 `status`、`message` 和 `fields` 的 `TifaError`，和在浏览器里一样。在测试里造一个，就能试页面怎样显示 `tifa.Fields` 的错误。
 - 这个测试检查的是组件，不是 Go：`Validate` 是否返回那条消息，属于 Go 测试。页面和服务器怎样配合，见[浏览器里的页面](#a-page-in-a-browser)。
 
