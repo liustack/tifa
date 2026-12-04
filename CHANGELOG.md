@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- Server rendering runs on beastjs v0.36.0. The pages and their HTML are the same (160 pages of the example shop were compared byte for byte, crawled the same day). Render time did not change by more than the noise of the measurement: summed over the pages of the example shop +0.36% [-0.84%, +1.57%] and over the three MUI pages +0.51% [-1.59%, +2.66%], where the same binary against itself gave +0.15% and +0.55%, and the instructions of a render went up 0.08%. beastjs measured the one change that touches the render path, a call from Go into a VM with no allocation, on its own build machine: the storefront pages +0.45% at the shipped layout and every kind of page within 1%, with the allocations of a call down to zero. Two fixes of the engine can show in app code: `Object.defineProperty` on the global object for a property that is neither configurable nor writable, such as `NaN` or `undefined`, now throws a `TypeError` as it does on any object, and a top-level `let` or `const` with the name of a read-only global property no longer lets a write through `globalThis` change that property.
+
 ## [0.12.7] - 2026-12-05
 
 ### Fixed
