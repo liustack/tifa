@@ -1419,15 +1419,15 @@ func TestSetupNoDeployUserYet(t *testing.T) {
 	}
 }
 
-// The tunnel is named after the machine id of the server, which a server without the user tifa
-// cannot tell yet. The plan then shows a placeholder and not a cut name.
+// The tunnel is named after the machine ID of the server. On a server without the user tifa,
+// root reads it, and the plan shows the whole name, not a cut one.
 func TestSetupTunnelNameBeforeTheServerIsRead(t *testing.T) {
 	root := setupApp(t, "site:\n  url: https://shop.example.com\ndeploy:\n  front: cloudflare\n", nil)
 	srv := newSetupServer(t, "", freshFacts)
 	srv.deny(t)
 	cfSetup(t, "example.com")
 	out, _ := runSetup(t, root, false, "")
-	if want := "add     cloudflare: the tunnel of the server, tifa-<machine id>"; !strings.Contains(out, want) {
+	if want := "add     cloudflare: the tunnel of the server, tifa-vps-1234"; !strings.Contains(out, want) {
 		t.Errorf("plan lacks %q:\n%s", want, out)
 	}
 	if strings.Contains(out, "server, tifa-\n") {
@@ -1926,5 +1926,48 @@ func writeShopApp(t *testing.T, root string) {
 	writeFile(t, filepath.Join(root, "go.mod"), "module example.com/shop\n\ngo 1.27.0\n")
 	if _, err := os.Stat(filepath.Join(root, "tifa.yaml")); err != nil {
 		writeFile(t, filepath.Join(root, "tifa.yaml"), "deploy:\n  front: none\n")
+	}
+}
+
+// A record in the way of the CNAME of the ssh host name stops what needs that name to reach this
+// server: the block of the ssh config, the check of the tunnel and the connection secrets of CI.
+func TestSetupSSHHostDNSConflict(t *testing.T) {
+	homeOf(t)
+	root := setupApp(t, "site:\n  url: https://deploy-a.example.com\ndeploy:\n  front: cloudflare\n  connect: cloudflare\n  auto: {}\n", nil)
+	srv := newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
+	cf := cfSetup(t, "example.com")
+	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
+	gh := newFakeGH()
+	gh.install(t)
+	if out, err := runSetup(t, root, false, "", "--yes"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	host := gh.secrets[secretHost]
+	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts+"ghkey acme/shop\n"))
+	records := cf.records["example.com"]
+	for i, r := range records {
+		if r["name"] == host {
+			records[i] = map[string]any{"id": "a1", "name": host, "type": "A", "content": "192.0.2.9", "proxied": false}
+		}
+	}
+	delete(gh.vars, varMarker)
+	delete(gh.secrets, secretHost)
+	delete(gh.secrets, secretKnownHosts)
+	cfgPath, _ := sshConfigPath()
+	if err := os.Remove(cfgPath); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runSetup(t, root, false, "", "--yes")
+	if err == nil || !strings.Contains(out, ". cloudflare: DNS "+host+" CNAME the tunnel, proxied\n     "+host+" has the record A 192.0.2.9") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if strings.Contains(out, "this machine: a block for") || strings.Contains(out, "where CI logs in") {
+		t.Errorf("planned what needs the name:\n%s", out)
+	}
+	if gh.secrets[secretHost] != "" || gh.secrets[secretKnownHosts] != "" {
+		t.Errorf("secrets %v", gh.secrets)
+	}
+	if _, err := os.Stat(cfgPath); err == nil {
+		t.Error("the ssh config was written")
 	}
 }

@@ -549,8 +549,9 @@ func (r *setupRun) serverSteps(ctx context.Context, p *setupPlan) error {
 			return merr
 		}
 		// What the app needs to know of a server without the user: who listens on the ports of
-		// the visitors, and whether its user may open them.
-		r.st.LowPort, r.st.Listen, r.st.Used, r.st.UFW = s.LowPort, s.Listen, s.Used, s.UFW
+		// the visitors, whether its user may open them, and the machine ID, which names the tunnel
+		// of the server that may already be there with the DNS record of the domain.
+		r.st.LowPort, r.st.Listen, r.st.Used, r.st.UFW, r.st.Machine = s.LowPort, s.Listen, s.Used, s.UFW, s.Machine
 		p.add(opAdd, fmt.Sprintf("server: the user %s does not exist yet (ssh cannot log in as it), so setup creates it (home %s) with the keys of %s, and starts its systemd at boot", deployUser, deployHome, r.t.dest.admin()), r.serverApply)
 		return nil
 	default:
@@ -810,13 +811,9 @@ func (r *setupRun) domainSteps(ctx context.Context, p *setupPlan) error {
 	if how == "already there" {
 		p.ok(tunnelText)
 	} else {
-		// The name has the machine id of the server, which setup reads once the user tifa is there.
-		var done func() string
-		if r.st.Machine == "" {
-			tunnelText = "cloudflare: the tunnel of the server, tifa-<machine id>"
-			done = func() string { return "cloudflare: the tunnel of the server, tifa-" + r.st.Machine }
-		}
-		p.steps = append(p.steps, planStep{op: opAdd, text: tunnelText, done: done, do: func(ctx context.Context) (string, error) {
+		// The name has the machine ID of the server, which serverSteps read, as root on a server
+		// without the user tifa.
+		p.steps = append(p.steps, planStep{op: opAdd, text: tunnelText, do: func(ctx context.Context) (string, error) {
 			id, _, err := ensureTunnel(ctx, r.st.TunnelID, "tifa-"+r.st.Machine, true)
 			r.tunnelID = id
 			return id, err
@@ -843,7 +840,10 @@ func (r *setupRun) domainSteps(ctx context.Context, p *setupPlan) error {
 		})
 	}
 	routeText := fmt.Sprintf("cloudflare: route %s -> %s", t.domain, r.service())
-	routeOp, err := r.hostSteps(ctx, p, zone, t.domain, false, routeText, "DNS "+t.domain+" CNAME the tunnel, proxied", r.service)
+	// A record in the way of the domain stops the whole setup: what would change next, such as the
+	// removal of the domain the app had before or the move from another front, takes away what
+	// serves visitors now.
+	routeOp, _, err := r.hostSteps(ctx, p, zone, t.domain, false, true, routeText, "DNS "+t.domain+" CNAME the tunnel, proxied", r.service)
 	if err != nil {
 		return err
 	}
@@ -868,9 +868,10 @@ func (r *setupRun) domainSteps(ctx context.Context, p *setupPlan) error {
 
 // hostSteps adds the route and the DNS record of host to the tunnel. fresh says the name was just
 // made, so nothing of it can be there yet and there is nothing to read. It returns what the plan
-// does with the route. Records of host that keep the CNAME out are a step setup cannot do, and a
-// read that fails makes no plan, as for every other read of the plan.
-func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, host string, fresh bool, routeText, dnsText string, service func() string) (planOp, error) {
+// does with the route, and whether records of host keep the CNAME out: a step setup cannot do,
+// which with front set stops the whole setup before it changes anything. A read that fails makes
+// no plan, as for every other read of the plan.
+func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, host string, fresh, front bool, routeText, dnsText string, service func() string) (planOp, bool, error) {
 	target := func() string {
 		if r.tunnelID == "" {
 			return ""
@@ -882,7 +883,7 @@ func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, hos
 	if r.tunnelID != "" && !fresh {
 		how, err := ensureRoute(ctx, r.tunnelID, host, service(), false)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		routeOp = opOf(how)
 	}
@@ -893,7 +894,7 @@ func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, hos
 		case errors.As(err, &conflict):
 			dnsOp = opCannot
 		case err != nil:
-			return "", err
+			return "", false, err
 		default:
 			dnsOp = opOf(how)
 		}
@@ -910,14 +911,18 @@ func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, hos
 	case opOK:
 		p.ok("cloudflare: " + dnsText)
 	case opCannot:
-		p.cannot("cloudflare: "+dnsText, conflict.Error())
+		if front {
+			p.cannotBlock("cloudflare: "+dnsText, conflict.Error())
+		} else {
+			p.cannot("cloudflare: "+dnsText, conflict.Error())
+		}
 	default:
 		p.add(dnsOp, "cloudflare: "+dnsText, func(ctx context.Context) (string, error) {
 			_, err := ensureDNS(ctx, zone.Name, host, target(), r.t.app, true)
 			return "", err
 		})
 	}
-	return routeOp, nil
+	return routeOp, conflict != nil, nil
 }
 
 // removeOldDomains finds the routes of the tunnel that lead to this app and are not keep, and
@@ -1059,6 +1064,8 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 			servers[0].connect, servers[0].hostName = r.sshName, r.sshName
 		}
 	}
+	// Without the ssh host name there is nothing to tell CI, and the items above say why.
+	connectKnown := t.ciConnect != connCloudflare || r.sshName != ""
 	var connects []string
 	for _, s := range servers {
 		connects = append(connects, s.connect)
@@ -1095,7 +1102,7 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 
 	// The connection: where CI logs in and the host keys it trusts. Both are secrets: a repository
 	// that is public must not show where the server is. The marker below says they are current.
-	if r.haveServer && len(r.st.HostKeys) > 0 || !r.haveServer {
+	if connectKnown && (r.haveServer && len(r.st.HostKeys) > 0 || !r.haveServer) {
 		servers[0].st = r.st
 		secrets := func(ctx context.Context) ([]secret, error) {
 			// The first server is read again once the steps before ran.
@@ -1261,9 +1268,16 @@ func (r *setupRun) accessSteps(ctx context.Context, p *setupPlan) error {
 			"Nothing admits anyone to the Access application yet, so setup does not publish them: a route without Access would be open to everyone. Fix what the item above says, and run setup again")
 		return nil
 	}
-	if _, err := r.hostSteps(ctx, p, zone, host, found.host == "", fmt.Sprintf("cloudflare: route %s -> %s", host, sshService),
-		"DNS "+host+" CNAME the tunnel, proxied", func() string { return sshService }); err != nil {
+	_, conflict, err := r.hostSteps(ctx, p, zone, host, found.host == "", false, fmt.Sprintf("cloudflare: route %s -> %s", host, sshService),
+		"DNS "+host+" CNAME the tunnel, proxied", func() string { return sshService })
+	if err != nil {
 		return err
+	}
+	if conflict {
+		// The name may lead elsewhere, an old server among them: nothing here or in CI is pointed
+		// at it, and what was set before stays.
+		r.sshName = ""
+		return nil
 	}
 	// The ssh of this machine goes through the tunnel too.
 	if machine {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -210,8 +211,8 @@ func TestSetupNoTerminalPointsToPlan(t *testing.T) {
 }
 
 // A record that decides where the domain points is a thing the developer does: the plan lists it
-// with what to do and shows no change of the DNS record, setup applies the rest and leaves the
-// record alone, and once it is gone the next run adds the CNAME next to the TXT record. Here the
+// with what to do and shows no change of the DNS record, setup changes nothing, also with --yes,
+// and once the record is gone the next run adds the CNAME next to the TXT record. Here the
 // domain is a custom domain of a Worker, which has a read-only AAAA record 100::.
 func TestSetupPlanDNSConflict(t *testing.T) {
 	root := setupApp(t, "site:\n  url: https://example.com\ndeploy:\n  front: cloudflare\n", nil)
@@ -243,10 +244,10 @@ func TestSetupPlanDNSConflict(t *testing.T) {
 	}
 
 	out, err = runSetup(t, root, false, "", "--yes")
-	if err == nil || !strings.Contains(err.Error(), "needs you") || !strings.Contains(out, "cache rules for example.com") {
+	if err == nil || !strings.Contains(err.Error(), "setup stopped before changing anything") || strings.Contains(out, "done ") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if w := strings.Join(cf.writes(), "\n"); strings.Contains(w, "dns records") || len(cf.records["example.com"]) != 2 {
+	if w := strings.Join(cf.writes(), "\n"); w != "" || len(cf.records["example.com"]) != 2 {
 		t.Errorf("writes:\n%s\nrecords %v", w, cf.records)
 	}
 
@@ -291,6 +292,49 @@ func TestSetupPlanDNSReadFails(t *testing.T) {
 	}
 	out, _, err := runSetupIO(t, root, false, "", "--plan")
 	if planExit(err) != 1 || err == nil || !strings.Contains(err.Error(), "cf dns records list: 500 Internal Server Error") || strings.Contains(out, "cloudflare: DNS") {
+		t.Fatalf("exit %d: %v\n%s", planExit(err), err, out)
+	}
+}
+
+// While the new domain of a renamed app has a record in the way, the old domain keeps serving:
+// setup changes nothing, and its route, record and rules stay.
+func TestSetupDNSConflictKeepsTheOldDomain(t *testing.T) {
+	root := setupApp(t, "site:\n  url: https://shop.example.com\ndeploy:\n  front: cloudflare\n", nil)
+	srv := newSetupServer(t, "", factsOf("shop", 9531, ""))
+	cf := cfSetup(t, "example.com")
+	if out, err := runSetup(t, root, false, "", "--yes"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts))
+	writeFile(t, filepath.Join(root, "tifa.yaml"), withFront("site:\n  url: https://new.example.com\ndeploy:\n  front: cloudflare\n"))
+	cf.records["example.com"] = append(cf.records["example.com"], map[string]any{"id": "a1", "name": "new.example.com", "type": "A", "content": "192.0.2.1", "proxied": false})
+	cf.calls = nil
+	out, err := runSetup(t, root, false, "", "--yes")
+	if err == nil || !strings.Contains(out, "1. cloudflare: DNS new.example.com CNAME the tunnel, proxied") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if w := cf.writes(); len(w) != 0 || len(cf.deleted) != 0 {
+		t.Errorf("writes %v, deletes %v", w, cf.deleted)
+	}
+	ingress, _ := json.Marshal(cf.configs["tunnel-1"]["ingress"])
+	if !strings.Contains(string(ingress), `"shop.example.com"`) || len(cf.records["example.com"]) != 2 {
+		t.Errorf("the old domain went: ingress %s, records %v", ingress, cf.records)
+	}
+}
+
+// A server without the user tifa whose tunnel and the CNAME of the domain are already there: the
+// plan finds the tunnel by the machine ID that root read, and the CNAME is no conflict.
+func TestSetupDNSOwnRecordWithoutTheUser(t *testing.T) {
+	root := setupApp(t, "site:\n  url: https://shop.example.com\ndeploy:\n  front: cloudflare\n", nil)
+	srv := newSetupServer(t, "", freshFacts)
+	srv.deny(t)
+	cf := cfSetup(t, "example.com")
+	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
+	cf.records["example.com"] = []map[string]any{{"id": "r1", "name": "shop.example.com", "type": "CNAME", "content": "tunnel-1.cfargotunnel.com", "proxied": true}}
+	out, _, err := runSetupIO(t, root, false, "", "--plan", "--all")
+	if planExit(err) != 2 || strings.Contains(out, ". cloudflare: DNS") ||
+		!strings.Contains(out, "ok      cloudflare: DNS shop.example.com CNAME the tunnel, proxied") ||
+		!strings.Contains(out, "ok      cloudflare: the tunnel of the server, tifa-vps-1234") {
 		t.Fatalf("exit %d: %v\n%s", planExit(err), err, out)
 	}
 }

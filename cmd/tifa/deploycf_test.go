@@ -478,3 +478,26 @@ func TestEnsureDNSWorkerDomain(t *testing.T) {
 		t.Errorf("writes %v", cf.writes())
 	}
 }
+
+// ensureDNS looks at every record of the name before it decides: an NS record below the apex
+// stays a conflict next to the CNAME of the tunnel, proxied or not, in either order.
+func TestEnsureDNSSeesEveryRecord(t *testing.T) {
+	const target = "tunnel-1.cfargotunnel.com"
+	ns := map[string]any{"id": "r1", "name": "shop.example.com", "type": "NS", "content": "ns1.example.net", "proxied": false}
+	for _, proxied := range []bool{true, false} {
+		tunnel := map[string]any{"id": "r2", "name": "shop.example.com", "type": "CNAME", "content": target, "proxied": proxied}
+		for _, records := range [][]map[string]any{{ns, tunnel}, {tunnel, ns}} {
+			cf := newFakeCF("example.com")
+			cf.install(t)
+			cf.records["example.com"] = records
+			how, err := ensureDNS(context.Background(), "example.com", "shop.example.com", target, "shop", false)
+			var conflict *dnsConflict
+			if !errors.As(err, &conflict) || !strings.Contains(err.Error(), "has the record NS ns1.example.net") {
+				t.Fatalf("proxied %v, first %s: %q %v", proxied, records[0]["type"], how, err)
+			}
+			if !proxied && !strings.Contains(err.Error(), "points at the tunnel but is not proxied") {
+				t.Errorf("the record without the proxy is not named: %v", err)
+			}
+		}
+	}
+}

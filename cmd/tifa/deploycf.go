@@ -444,8 +444,9 @@ type dnsConflict struct {
 }
 
 func (c *dnsConflict) Error() string {
+	var says []string
 	if c.unproxied {
-		return fmt.Sprintf("The DNS record of %s points at the tunnel but is not proxied. Setup does not change the proxy of a record that is there. Turn its proxy on in Cloudflare (DNS, Records), then run setup again", c.host)
+		says = append(says, fmt.Sprintf("The DNS record of %s points at the tunnel but is not proxied. Setup does not change the proxy of a record that is there. Turn its proxy on in Cloudflare (DNS, Records), then run setup again", c.host))
 	}
 	var workerID string
 	var mine, managed, other []cfRecord
@@ -460,7 +461,6 @@ func (c *dnsConflict) Error() string {
 			other = append(other, r)
 		}
 	}
-	var says []string
 	if len(mine) > 0 {
 		worker, where := "the Worker "+c.worker, c.worker
 		if c.worker == "" {
@@ -524,20 +524,20 @@ func ensureDNS(ctx context.Context, zone, hostname, target, app string, apply bo
 	if err := cfJSON(ctx, &records, "dns", "records", "list", "-z", zone, "--name", hostname); err != nil {
 		return "", err
 	}
+	// Every record is looked at before deciding: a record in the way stays one next to the CNAME of
+	// the tunnel too.
 	conflict := &dnsConflict{zone: zone, host: hostname}
+	there := false
 	for _, r := range records {
-		if target != "" && r.Type == "CNAME" && strings.EqualFold(r.Content, target) {
-			if !r.Proxied {
-				conflict.unproxied = true
-				return "", conflict
-			}
-			return "already there", nil
-		}
-		if decidesWhere(r, zone, hostname) {
+		switch {
+		case target != "" && r.Type == "CNAME" && strings.EqualFold(r.Content, target):
+			there = true
+			conflict.unproxied = !r.Proxied
+		case decidesWhere(r, zone, hostname):
 			conflict.records = append(conflict.records, r)
 		}
 	}
-	if len(conflict.records) > 0 {
+	if conflict.unproxied || len(conflict.records) > 0 {
 		for _, r := range conflict.records {
 			if r.Meta.OriginWorkerID != "" {
 				conflict.worker = workerName(ctx, r.Meta.OriginWorkerID)
@@ -545,6 +545,9 @@ func ensureDNS(ctx context.Context, zone, hostname, target, app string, apply bo
 			}
 		}
 		return "", conflict
+	}
+	if there {
+		return "already there", nil
 	}
 	if target == "" {
 		if apply {
