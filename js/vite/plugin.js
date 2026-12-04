@@ -1348,6 +1348,25 @@ function buildChecks(build) {
  * settings.i18nextCache is build.i18next_cache, see ssrPlugin. settings.query gives the query
  * parameters the server renders the page and the Layout of each folder with, see rawQueryReads.
  */
+// The plugins only Vitest puts in a config: vitest:config:cli and vitest:test-config in Vitest 5, for a
+// root and a project, and vitest and vitest:project in Vitest 4. The test key of the Vitest settings
+// does not tell, as a vite.config.ts may hold it for a build too, and neither does vitest:mocker:msw,
+// which @vitest/mocker gives an app that uses it outside Vitest.
+const vitestPlugins = new Set(['vitest:config:cli', 'vitest:test-config', 'vitest', 'vitest:project'])
+
+// underVitest reports whether the plugins of a config, from the config hook or the resolved config,
+// are those of a Vitest run.
+export function underVitest(plugins) {
+  return [plugins].flat(Infinity).some((p) => vitestPlugins.has(p?.name))
+}
+
+// ssrBundle is the applyToEnvironment of the plugins that make the SSR bundle for the engine: they
+// rewrite modules for it and fail a build on code it cannot run, which a test in Node does not
+// want. The config of the environment tells, so two configs resolved at once do not mix.
+function ssrBundle(env) {
+  return env.name === 'ssr' && !underVitest(env.getTopLevelConfig().plugins)
+}
+
 export function tifa(settings = {}) {
   let root = ''
   const plugin = {
@@ -1360,8 +1379,10 @@ export function tifa(settings = {}) {
       // The browser bundle has the build.target of vite.config.ts, and Vite's default without one.
       // It moves from the top of the config to the client environment: Vite would add a list given
       // there to the target of the SSR bundle, which stays ES2022 for the engine.
+      // A run of Vitest leaves the config of the app as it is.
+      const vitest = underVitest(config.plugins)
       const target = config.build?.target
-      if (target !== undefined) delete config.build.target
+      if (target !== undefined && !vitest) delete config.build.target
       return {
         base: command === 'serve' ? devBase : '/',
         // Vite sets import.meta.env.BASE_URL to base. Under tifa dev that is the module prefix, and a
@@ -1381,7 +1402,10 @@ export function tifa(settings = {}) {
             ...(devState().pollFiles ? { usePolling: true, interval: pollInterval, binaryInterval: pollInterval } : {}),
           },
         },
-        environments: {
+        // The two bundles are the build of the app and its dev VMs. A run of Vitest has neither: the
+        // ssr environment would inline every dependency, with the conditions of the worker, the
+        // production NODE_ENV and no Node modules, where a test runs in Node.
+        ...(vitest ? {} : { environments: {
           client: {
             build: {
               outDir: dist,
@@ -1417,7 +1441,7 @@ export function tifa(settings = {}) {
             ...ssrEnvironment(path.join(gen, 'server.ts'), dist, config.environments?.ssr?.build?.sourcemap, app('ssr')),
             ...(command === 'serve' && devState().ssrRunner ? devSSREnvironment(path.join(gen, 'server.ts')) : {}),
           },
-        },
+        } }),
       }
     },
     // app/setup.ts is imported for its top level alone. An app whose package.json says
@@ -1554,7 +1578,7 @@ function devJSXPlugin() {
     name: 'tifa:dev-jsx',
     apply: () => !!devState().ssrRunner,
     enforce: 'pre',
-    applyToEnvironment: (env) => env.name === 'ssr',
+    applyToEnvironment: ssrBundle,
     resolveId(source) {
       return source === 'react/jsx-dev-runtime' ? id : null
     },
@@ -2571,27 +2595,29 @@ export function ssrPlugin(getRoot, loadVite, settings = {}) {
   let coreJSAdapted = false // whether it got the property-backed state
   let namesDropped = false // whether React's key paths have no names of components
   let keyPathsDropped = false // whether React makes key paths only when a module has $$FORM_ACTION
-  let serverActions // the modules outside React DOM with $$FORM_ACTION in their code
-  let lucide // folder of lucide-react's ES modules to whether the plugin knows its files
-  let jsxRuntimes // the files of React's JSX runtime in the bundle to whether the plugin knows them
-  let reactHooks // React's react.production.js files to the hooks they export as wrappers of the dispatcher
-  let rawQueryWarned // the places of the reads of the raw query the build has warned about
+  // The state of one build. A hook may run before buildStart, or without it, whatever the order of the callers, so
+  // each starts empty and buildStart empties it again for the next build.
+  let serverActions = new Set() // the modules outside React DOM with $$FORM_ACTION in their code
+  let lucide = new Map() // folder of lucide-react's ES modules to whether the plugin knows its files
+  let jsxRuntimes = new Map() // the files of React's JSX runtime in the bundle to whether the plugin knows them
+  let reactHooks = new Map() // React's react.production.js files to the hooks they export as wrappers of the dispatcher
+  let rawQueryWarned = new Set() // the places of the reads of the raw query the build has warned about
   // The reads of import.meta.env.VITE_* in the app by module id: file, line, column and name. Under
   // tifa dev a module is transformed again after each edit, which replaces its reads.
-  let viteEnvFound
+  let viteEnvFound = new Map()
   // The warnings of the raw query reads by module id, which tifa dev lists for the modules of the
   // server render (see devWarnings).
-  let rawQueryFound
+  let rawQueryFound = new Map()
   const plugin = {
     name: 'tifa:ssr',
-    applyToEnvironment: (env) => env.name === 'ssr',
+    applyToEnvironment: ssrBundle,
     api: {
       // devWarnings returns the warnings of the transforms of the modules ids under tifa dev, where
       // buildEnd does not run after each edit: those of the raw query reads, and the one of the
       // reads of import.meta.env.VITE_*.
       devWarnings(ids) {
-        const warnings = ids.flatMap((id) => rawQueryFound?.get(id) ?? [])
-        const env = viteEnvWarning(ids.flatMap((id) => viteEnvFound?.get(id) ?? []))
+        const warnings = ids.flatMap((id) => rawQueryFound.get(id) ?? [])
+        const env = viteEnvWarning(ids.flatMap((id) => viteEnvFound.get(id) ?? []))
         return env ? [...warnings, env] : warnings
       },
     },
@@ -3542,7 +3568,7 @@ exports.prerenderToString = tifaPrerenderToString;
 export function prerenderPlugin() {
   return {
     name: 'tifa:prerender',
-    applyToEnvironment: (env) => env.name === 'ssr',
+    applyToEnvironment: ssrBundle,
     transform: {
       filter: { id: [reactStringRenderer, reactServerEntry] },
       handler(code, id) {
@@ -3593,7 +3619,7 @@ export function serovalPlugin() {
   let parses = false // whether a file of seroval the bundle loads has parseObject or parseObjectAsync
   return {
     name: 'tifa:seroval',
-    applyToEnvironment: (env) => env.name === 'ssr',
+    applyToEnvironment: ssrBundle,
     buildStart() {
       seroval = ''
       length = false
@@ -3705,7 +3731,7 @@ export function routerCorePlugin() {
   let unknown // the files of router-core the bundle loads that have no buildLocation in the known form
   return {
     name: 'tifa:router-core',
-    applyToEnvironment: (env) => env.name === 'ssr',
+    applyToEnvironment: ssrBundle,
     buildStart() {
       unknown = new Map()
     },
@@ -3771,7 +3797,7 @@ export function historyPlugin() {
   let unknown // the files of @tanstack/history the bundle loads that have the function in no known form
   return {
     name: 'tifa:history',
-    applyToEnvironment: (env) => env.name === 'ssr',
+    applyToEnvironment: ssrBundle,
     buildStart() {
       unknown = new Map()
     },

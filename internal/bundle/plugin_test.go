@@ -840,3 +840,145 @@ func TestGeneratedResolvesRouteGen(t *testing.T) {
 		}
 	}
 }
+
+// The hooks of the plugin do not depend on the order they are called in: a module loads and
+// transforms before any buildStart, as in the ssr environment of a server that never started a
+// build, and the plugin does not fail on its state.
+func TestPluginHooksRunWithoutBuildStart(t *testing.T) {
+	testModules(t)
+	dir := t.TempDir()
+	plugin := filepath.Join(dir, "plugin.mjs")
+	if err := os.WriteFile(plugin, []byte(js.VitePlugin), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(dir, "app.ts")
+	if err := os.WriteFile(app, []byte("export const key = import.meta.env.VITE_KEY\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := "const fs = await import('node:fs')\n" +
+		"const { ssrPlugin } = await import(process.argv[1])\n" +
+		"const vite = await import('vite')\n" +
+		"const root = fs.realpathSync(process.argv[2])\n" +
+		"const ssr = ssrPlugin(() => root, async () => vite, {})[0]\n" +
+		"const warnings = []\n" +
+		"const ctx = { warn: (m) => warnings.push(String(m)), environment: { mode: 'dev' }, error: (m) => { throw new Error(m) } }\n" +
+		"const id = root + '/app.ts'\n" +
+		"const loaded = await ssr.load.call(ctx, id)\n" +
+		"await ssr.transform.handler.call(ctx, fs.readFileSync(id, 'utf8'), id)\n" +
+		"ssr.buildEnd.call({ ...ctx, environment: { mode: 'build' } })\n" +
+		"process.stdout.write(JSON.stringify({ loaded, devWarnings: ssr.api.devWarnings([id]), warnings }))\n"
+	cmd := exec.Command("node", "--input-type=module", "-e", script, plugin, dir)
+	cmd.Dir = testdata(t)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got struct {
+		Loaded      any
+		DevWarnings []string
+		Warnings    []string
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if got.Loaded != nil {
+		t.Errorf("load gave %v, want null for a module of the app", got.Loaded)
+	}
+	if len(got.DevWarnings) != 1 || !strings.Contains(got.DevWarnings[0], "VITE_KEY") {
+		t.Errorf("devWarnings %q, want one that names VITE_KEY", got.DevWarnings)
+	}
+	if len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "VITE_KEY") {
+		t.Errorf("warnings %q, want one at the end of the build that names VITE_KEY", got.Warnings)
+	}
+}
+
+// Vitest runs tests in real Node, so what the plugins of Tifa do for the engine leaves it alone:
+// the plugins that apply to the ssr environment, which rewrite modules and fail a build on code
+// the engine cannot run, and the settings of that environment, such as the production value of
+// NODE_ENV and the conditions of the worker. The run is told by the plugins Vitest itself puts in
+// the config, vitest:config:cli and vitest:test-config, which a root and a project of Vitest both
+// have. The test key of its settings does not tell, as a vite.config.ts may hold it for a build
+// too, and neither does a plugin of the mocker, vitest:mocker:msw, which an app may use outside
+// Vitest. Each environment is told from its own config, so two configs resolved at the same time
+// from one tifa() do not mix.
+func TestPluginsStayOutOfVitest(t *testing.T) {
+	testModules(t)
+	dir := t.TempDir()
+	plugin := filepath.Join(dir, "plugin.mjs")
+	if err := os.WriteFile(plugin, []byte(js.VitePlugin), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := "const { tifa } = await import(process.argv[1])\n" +
+		"const root = process.argv[2]\n" +
+		"const plugins = tifa().flat()\n" +
+		"const cfg = (names, extra = {}) => ({ mode: 'production', plugins: [{ name: 'tifa' }, [{ name: 'other' }, ...names.map((name) => ({ name }))]], ...extra })\n" +
+		"const env = (name, config) => ({ name, getTopLevelConfig: () => config })\n" +
+		"const cases = {\n" +
+		"  build: cfg([]),\n" +
+		"  buildWithTestKey: cfg([], { test: { include: ['app/**/*.test.ts'] } }),\n" +
+		"  mocker: cfg(['vitest:mocker:msw', 'vitest:mocks', 'vitest:automock']),\n" +
+		"  vitest: cfg(['vitest:config', 'vitest:config:cli', 'vitest:test-config'], { mode: 'test' }),\n" +
+		"  project: cfg(['vitest:project', 'vitest:project-root', 'vitest:config:cli', 'vitest:test-config'], { mode: 'test' }),\n" +
+		"  vitest4: cfg(['vitest', 'vitest:resolve-root', 'vitest:resolve-core'], { mode: 'test' }),\n" +
+		"  project4: cfg(['vitest:project', 'vitest:project:name', 'vitest:resolve-core'], { mode: 'test' }),\n" +
+		"}\n" +
+		"const result = { plugins: {}, config: {}, target: {} }\n" +
+		"for (const [name, config] of Object.entries(cases)) {\n" +
+		"  result.plugins[name] = plugins.filter((p) => p.applyToEnvironment?.(env('ssr', config)) === true).map((p) => p.name)\n" +
+		"  const tifaPlugin = plugins.find((p) => p.name === 'tifa')\n" +
+		"  const app = { root, plugins: config.plugins, build: { target: 'es2017' } }\n" +
+		"  const out = tifaPlugin.config(app, { command: 'serve', mode: config.mode })\n" +
+		"  result.target[name] = { kept: app.build.target ?? null, moved: out.environments?.client?.build?.target ?? null }\n" +
+		"  result.config[name] = Object.keys(out.environments ?? {})\n" +
+		"}\n" +
+		"// two configs, asked in turn\n" +
+		"const ssr = plugins.find((p) => p.name === 'tifa:ssr')\n" +
+		"result.mixed = [ssr.applyToEnvironment(env('ssr', cases.vitest)), ssr.applyToEnvironment(env('ssr', cases.build)), ssr.applyToEnvironment(env('ssr', cases.vitest))]\n" +
+		"process.stdout.write(JSON.stringify(result))\n"
+	cmd := exec.Command("node", "--input-type=module", "-e", script, plugin, dir)
+	cmd.Dir = testdata(t)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got struct {
+		Plugins map[string][]string
+		Config  map[string][]string
+		Target  map[string]struct{ Kept, Moved *string }
+		Mixed   []bool
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	engine := got.Plugins["build"]
+	if !slices.Contains(engine, "tifa:ssr") || len(engine) < 4 {
+		t.Fatalf("a build has %q in the ssr environment, want tifa:ssr and the plugins that rewrite for the engine", engine)
+	}
+	for _, name := range []string{"build"} {
+		if k := got.Target[name]; k.Kept != nil || k.Moved == nil || *k.Moved != "es2017" {
+			t.Errorf("%s gives build.target %v and moves %v to the client environment, want es2017 moved there", name, k.Kept, k.Moved)
+		}
+	}
+	for _, name := range []string{"buildWithTestKey", "mocker"} {
+		if !slices.Equal(got.Plugins[name], engine) {
+			t.Errorf("%s has %q in the ssr environment, want those of a build, %q", name, got.Plugins[name], engine)
+		}
+		if !slices.Equal(got.Config[name], []string{"client", "ssr"}) {
+			t.Errorf("%s sets the environments %q, want client and ssr", name, got.Config[name])
+		}
+	}
+	for _, name := range []string{"vitest", "project", "vitest4", "project4"} {
+		if len(got.Plugins[name]) != 0 {
+			t.Errorf("%s has %q in the ssr environment, want none", name, got.Plugins[name])
+		}
+		if len(got.Config[name]) != 0 {
+			t.Errorf("%s sets the environments %q, want none", name, got.Config[name])
+		}
+		if k := got.Target[name]; k.Kept == nil || *k.Kept != "es2017" {
+			t.Errorf("%s leaves build.target %v in the config of the app, want es2017", name, k.Kept)
+		}
+	}
+	if !slices.Equal(got.Mixed, []bool{false, true, false}) {
+		t.Errorf("tifa:ssr for a Vitest config, a build and a Vitest config in turn is %v, want [false true false]", got.Mixed)
+	}
+}
