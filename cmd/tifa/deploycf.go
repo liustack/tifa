@@ -401,28 +401,156 @@ func removeDomain(ctx context.Context, id, host string) error {
 	return removeRoute(ctx, id, host)
 }
 
-// ensureDNS makes hostname a proxied CNAME to target. A record of hostname that points elsewhere
-// is left alone, and setup stops.
-func ensureDNS(ctx context.Context, zone, hostname, target, app string, apply bool) (string, error) {
-	var records []struct {
-		ID      string `json:"id"`
-		Type    string `json:"type"`
-		Content string `json:"content"`
-		Proxied bool   `json:"proxied"`
+// cfRecord is a DNS record as cf lists it.
+type cfRecord struct {
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Content string `json:"content"`
+	Proxied bool   `json:"proxied"`
+	Meta    struct {
+		// OriginWorkerID is the Worker whose custom domain made the record.
+		OriginWorkerID string `json:"origin_worker_id"`
+		// ReadOnly marks a record that another product of Cloudflare made and manages.
+		ReadOnly bool `json:"read_only"`
+	} `json:"meta"`
+}
+
+// decidesWhere reports whether r decides where hostname points, so that a CNAME cannot be added
+// next to it. Cloudflare refuses a CNAME on a name that has an A, AAAA or CNAME record
+// (https://developers.cloudflare.com/dns/manage-dns-records/troubleshooting/records-with-same-name/),
+// and an NS record below the apex hands the name to other name servers. The other types, such as
+// TXT, MX and CAA, share the name with a proxied CNAME, also at the apex, where Cloudflare
+// flattens the CNAME (https://developers.cloudflare.com/dns/cname-flattening/).
+func decidesWhere(r cfRecord, zone, hostname string) bool {
+	switch r.Type {
+	case "A", "AAAA", "CNAME":
+		return true
+	case "NS":
+		return !strings.EqualFold(hostname, zone)
 	}
+	return false
+}
+
+// dnsConflict is what keeps ensureDNS from making hostname a proxied CNAME to the tunnel: records
+// that decide where it points, or the CNAME to the tunnel without the proxy. Setup leaves them
+// alone, and the plan lists the conflict among what the developer has to do.
+type dnsConflict struct {
+	zone, host string
+	records    []cfRecord
+	// unproxied says the CNAME to the tunnel is there, with the proxy off.
+	unproxied bool
+	// worker is the name of the Worker whose custom domain the host is, when cf could tell it.
+	worker string
+}
+
+func (c *dnsConflict) Error() string {
+	if c.unproxied {
+		return fmt.Sprintf("The DNS record of %s points at the tunnel but is not proxied. Setup does not change the proxy of a record that is there. Turn its proxy on in Cloudflare (DNS, Records), then run setup again", c.host)
+	}
+	var workerID string
+	var mine, managed, other []cfRecord
+	for _, r := range c.records {
+		switch {
+		case r.Meta.OriginWorkerID != "":
+			workerID = r.Meta.OriginWorkerID
+			mine = append(mine, r)
+		case r.Meta.ReadOnly:
+			managed = append(managed, r)
+		default:
+			other = append(other, r)
+		}
+	}
+	var says []string
+	if len(mine) > 0 {
+		worker, where := "the Worker "+c.worker, c.worker
+		if c.worker == "" {
+			worker = fmt.Sprintf("the Worker with the ID %s (cf workers scripts search --id %[1]s prints its name)", workerID)
+			where = "the Worker"
+		}
+		says = append(says, fmt.Sprintf("%s is a custom domain of %s, and Cloudflare made its %s, which a CNAME cannot share the name with. Setup never removes a domain from a Worker. Remove the domain from the Worker in the Cloudflare dashboard (Workers & Pages, %s, Settings, Domains & Routes), then run setup again",
+			c.host, worker, recordsText(mine), where))
+	}
+	if len(managed) > 0 {
+		says = append(says, fmt.Sprintf("%s has the read-only %s, which another product of Cloudflare made for the name. Remove the domain from that product in the Cloudflare dashboard, then run setup again",
+			c.host, recordsText(managed)))
+	}
+	if len(other) > 0 {
+		var cmds []string
+		for _, r := range other {
+			cmds = append(cmds, fmt.Sprintf("cf dns records delete %s -z %s", r.ID, c.zone))
+		}
+		says = append(says, fmt.Sprintf("%s has the %s in Cloudflare, which decides where the name points, so the CNAME of the tunnel cannot be added. Setup leaves records it did not make alone. Delete %s (%s), then run setup again",
+			c.host, recordsText(other), pick(len(other) == 1, "it", "them"), strings.Join(cmds, ", ")))
+	}
+	return strings.Join(says, ". ")
+}
+
+// recordsText names records by type and content: "record A 192.0.2.1", "records A 192.0.2.1 and
+// AAAA 2001:db8::1".
+func recordsText(records []cfRecord) string {
+	parts := make([]string, len(records))
+	for i, r := range records {
+		parts[i] = r.Type + " " + r.Content
+	}
+	if len(parts) == 1 {
+		return "record " + parts[0]
+	}
+	return "records " + strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}
+
+// workerName reads the name of a Worker from its ID, for the item of a conflict. Empty when cf
+// cannot tell it: the item then gives the ID, and the plan does not fail for a name.
+func workerName(ctx context.Context, id string) string {
+	var found []struct {
+		ID         string `json:"id"`
+		ScriptName string `json:"script_name"`
+	}
+	if err := cfJSON(ctx, &found, "workers", "scripts", "search", "--id", id); err != nil {
+		return ""
+	}
+	for _, w := range found {
+		if w.ID == id {
+			return w.ScriptName
+		}
+	}
+	return ""
+}
+
+// ensureDNS makes hostname a proxied CNAME to target. Records of hostname that decide where it
+// points are left alone, and it returns a *dnsConflict. Without target, while the tunnel is not
+// made yet, it only reports that conflict.
+func ensureDNS(ctx context.Context, zone, hostname, target, app string, apply bool) (string, error) {
+	var records []cfRecord
 	if err := cfJSON(ctx, &records, "dns", "records", "list", "-z", zone, "--name", hostname); err != nil {
 		return "", err
 	}
+	conflict := &dnsConflict{zone: zone, host: hostname}
 	for _, r := range records {
-		if r.Type == "CNAME" && strings.EqualFold(r.Content, target) {
+		if target != "" && r.Type == "CNAME" && strings.EqualFold(r.Content, target) {
 			if !r.Proxied {
-				return "", fmt.Errorf("the DNS record of %s points at the tunnel but is not proxied: turn its proxy on in Cloudflare", hostname)
+				conflict.unproxied = true
+				return "", conflict
 			}
 			return "already there", nil
 		}
+		if decidesWhere(r, zone, hostname) {
+			conflict.records = append(conflict.records, r)
+		}
 	}
-	if len(records) > 0 {
-		return "", fmt.Errorf("%s already has a %s record in Cloudflare, which tifa leaves alone: delete it, or change site.url to another name", hostname, records[0].Type)
+	if len(conflict.records) > 0 {
+		for _, r := range conflict.records {
+			if r.Meta.OriginWorkerID != "" {
+				conflict.worker = workerName(ctx, r.Meta.OriginWorkerID)
+				break
+			}
+		}
+		return "", conflict
+	}
+	if target == "" {
+		if apply {
+			return "", errors.New("the DNS record of " + hostname + " needs the tunnel, which is not made yet")
+		}
+		return "added", nil
 	}
 	body, _ := json.Marshal(map[string]any{"type": "CNAME", "name": hostname, "content": target, "proxied": true, "ttl": 1,
 		"comment": dnsComment + app})

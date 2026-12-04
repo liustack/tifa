@@ -29,11 +29,14 @@ type fakeCF struct {
 	loggedOut bool
 	// email is the email of the login. Empty is a login with an API token, which has none.
 	email string
+	// workers are the Workers of the account, id to name.
+	workers map[string]string
 }
 
 func newFakeCF(zones ...string) *fakeCF {
 	return &fakeCF{zones: zones, tunnels: map[string]string{}, configs: map[string]map[string]any{},
-		records: map[string][]map[string]any{}, rulesets: map[string]map[string]any{}, email: "dev@example.com"}
+		records: map[string][]map[string]any{}, rulesets: map[string]map[string]any{}, email: "dev@example.com",
+		workers: map[string]string{}}
 }
 
 func (f *fakeCF) id(kind string) string { f.next++; return fmt.Sprintf("%s-%d", kind, f.next) }
@@ -132,6 +135,12 @@ func (f *fakeCF) answer(args []string) (any, error) {
 		r["id"] = f.id("record")
 		f.records[flag(args, "-z")] = append(f.records[flag(args, "-z")], r)
 		return r, nil
+	case cmd == "workers scripts search":
+		out := []map[string]any{}
+		if name, ok := f.workers[flag(args, "--id")]; ok {
+			out = append(out, map[string]any{"id": flag(args, "--id"), "script_name": name})
+		}
+		return out, nil
 	case cmd == "rulesets entrypoint get":
 		rs, ok := f.rulesets[flag(args, "-z")+" "+args[3]]
 		if !ok {
@@ -345,5 +354,127 @@ func TestTunnelInstall(t *testing.T) {
 	path, service := tunnelUpgradeUnits("/usr/bin/cloudflared")
 	if !strings.Contains(path, "PathChanged=/usr/bin/cloudflared\n") || !strings.Contains(service, "ExecStart=systemctl try-restart tifa-tunnel.service\n") {
 		t.Errorf("upgrade units:\n%s\n%s", path, service)
+	}
+}
+
+// Cloudflare keeps a CNAME off a name with an A, AAAA or CNAME record, and lets the others share
+// it, at the zone apex too. ensureDNS adds the CNAME next to them, stops at a record that decides
+// where the name points, and changes no record it did not make.
+func TestEnsureDNSSharesTheName(t *testing.T) {
+	const target = "tunnel-1.cfargotunnel.com"
+	rec := func(id, name, typ, content string) map[string]any {
+		return map[string]any{"id": id, "name": name, "type": typ, "content": content, "proxied": false}
+	}
+	for _, c := range []struct {
+		name, host string
+		records    []map[string]any
+	}{
+		{"TXT and MX at the apex", "example.com", []map[string]any{
+			rec("t", "example.com", "TXT", "google-site-verification=abc"),
+			rec("m", "example.com", "MX", "mail.example.com"),
+			rec("n", "example.com", "NS", "ns1.example.net"),
+			rec("c", "example.com", "CAA", `0 issue "letsencrypt.org"`),
+		}},
+		{"TXT below the apex", "shop.example.com", []map[string]any{
+			rec("t", "shop.example.com", "TXT", "v=spf1 -all"),
+			rec("o", "other.example.com", "A", "192.0.2.1"),
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cf := newFakeCF("example.com")
+			cf.install(t)
+			cf.records["example.com"] = c.records
+			how, err := ensureDNS(context.Background(), "example.com", c.host, target, "shop", false)
+			if err != nil || how != "added" || len(cf.writes()) != 0 {
+				t.Fatalf("plan: %q %v %v", how, err, cf.writes())
+			}
+			if how, err = ensureDNS(context.Background(), "example.com", c.host, target, "shop", true); err != nil || how != "added" {
+				t.Fatalf("apply: %q %v", how, err)
+			}
+			got := cf.records["example.com"]
+			if len(got) != len(c.records)+1 || got[len(got)-1]["type"] != "CNAME" || got[len(got)-1]["content"] != target || got[len(got)-1]["proxied"] != true {
+				t.Fatalf("records %v", got)
+			}
+			if strings.Join(cf.writes(), "\n") != "dns records create -z example.com" {
+				t.Errorf("writes %v", cf.writes())
+			}
+		})
+	}
+
+	for _, c := range []struct {
+		name, host string
+		record     map[string]any
+		want       []string
+	}{
+		{"A", "shop.example.com", rec("r1", "shop.example.com", "A", "192.0.2.1"),
+			[]string{"shop.example.com has the record A 192.0.2.1 in Cloudflare", "cf dns records delete r1 -z example.com"}},
+		{"AAAA at the apex", "example.com", rec("r1", "example.com", "AAAA", "2001:db8::1"),
+			[]string{"example.com has the record AAAA 2001:db8::1 in Cloudflare", "cf dns records delete r1 -z example.com"}},
+		{"CNAME elsewhere", "shop.example.com", rec("r1", "shop.example.com", "CNAME", "shop.pages.dev"),
+			[]string{"shop.example.com has the record CNAME shop.pages.dev in Cloudflare", "cf dns records delete r1 -z example.com"}},
+		{"CNAME to another tunnel", "shop.example.com", rec("r1", "shop.example.com", "CNAME", "tunnel-9.cfargotunnel.com"),
+			[]string{"has the record CNAME tunnel-9.cfargotunnel.com"}},
+		{"NS below the apex", "shop.example.com", rec("r1", "shop.example.com", "NS", "ns1.example.net"),
+			[]string{"has the record NS ns1.example.net"}},
+		{"the tunnel without the proxy", "shop.example.com", rec("r1", "shop.example.com", "CNAME", target),
+			[]string{"points at the tunnel but is not proxied", "Turn its proxy on in Cloudflare (DNS, Records), then run setup again"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cf := newFakeCF("example.com")
+			cf.install(t)
+			cf.records["example.com"] = []map[string]any{c.record}
+			for _, apply := range []bool{false, true} {
+				_, err := ensureDNS(context.Background(), "example.com", c.host, target, "shop", apply)
+				var conflict *dnsConflict
+				if !errors.As(err, &conflict) {
+					t.Fatalf("apply %v: %v", apply, err)
+				}
+				for _, w := range c.want {
+					if !strings.Contains(err.Error(), w) {
+						t.Errorf("lacks %q: %v", w, err)
+					}
+				}
+			}
+			if len(cf.writes()) != 0 || len(cf.records["example.com"]) != 1 {
+				t.Errorf("writes %v, records %v", cf.writes(), cf.records)
+			}
+		})
+	}
+}
+
+// A custom domain of a Worker has a read-only AAAA record 100:: that Cloudflare made for it. The
+// conflict names the Worker and where to take the domain off it, and keeps its records.
+func TestEnsureDNSWorkerDomain(t *testing.T) {
+	worker := map[string]any{"id": "r1", "name": "example.com", "type": "AAAA", "content": "100::", "proxied": true,
+		"meta": map[string]any{"origin_worker_id": "w1", "read_only": true}}
+	cf := newFakeCF("example.com")
+	cf.install(t)
+	cf.workers["w1"] = "old-site"
+	cf.records["example.com"] = []map[string]any{worker}
+	_, err := ensureDNS(context.Background(), "example.com", "example.com", "", "shop", false)
+	var conflict *dnsConflict
+	if !errors.As(err, &conflict) {
+		t.Fatal(err)
+	}
+	for _, w := range []string{
+		"example.com is a custom domain of the Worker old-site",
+		"Remove the domain from the Worker in the Cloudflare dashboard (Workers & Pages, old-site, Settings, Domains & Routes), then run setup again",
+	} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("lacks %q: %v", w, err)
+		}
+	}
+	if strings.Contains(err.Error(), "dns records delete") {
+		t.Errorf("offers to delete a record of the Worker: %v", err)
+	}
+
+	// When cf cannot tell the name, the item gives the ID and the command that tells it.
+	delete(cf.workers, "w1")
+	_, err = ensureDNS(context.Background(), "example.com", "example.com", "", "shop", false)
+	if !errors.As(err, &conflict) || !strings.Contains(err.Error(), "the Worker with the ID w1 (cf workers scripts search --id w1 prints its name)") {
+		t.Errorf("%v", err)
+	}
+	if len(cf.writes()) != 0 {
+		t.Errorf("writes %v", cf.writes())
 	}
 }

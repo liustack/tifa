@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"strings"
@@ -205,5 +206,91 @@ func TestSetupNoTerminalPointsToPlan(t *testing.T) {
 	_, err := runSetup(t, root, false, "")
 	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(err.Error(), "--plan") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// A record that decides where the domain points is a thing the developer does: the plan lists it
+// with what to do and shows no change of the DNS record, setup applies the rest and leaves the
+// record alone, and once it is gone the next run adds the CNAME next to the TXT record. Here the
+// domain is a custom domain of a Worker, which has a read-only AAAA record 100::.
+func TestSetupPlanDNSConflict(t *testing.T) {
+	root := setupApp(t, "site:\n  url: https://example.com\ndeploy:\n  front: cloudflare\n", nil)
+	newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
+	cf := cfSetup(t, "example.com")
+	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
+	cf.workers["w1"] = "old-site"
+	txt := map[string]any{"id": "r1", "name": "example.com", "type": "TXT", "content": "google-site-verification=abc", "proxied": false}
+	worker := map[string]any{"id": "r2", "name": "example.com", "type": "AAAA", "content": "100::", "proxied": true,
+		"meta": map[string]any{"origin_worker_id": "w1", "read_only": true}}
+	cf.records["example.com"] = []map[string]any{txt, worker}
+
+	out, _, err := runSetupIO(t, root, false, "", "--plan")
+	want := "You need to do 2 things that setup cannot:\n" +
+		"  1. cloudflare: DNS example.com CNAME the tunnel, proxied\n" +
+		"     example.com is a custom domain of the Worker old-site, and Cloudflare made its record AAAA 100::, which a CNAME cannot share the name with.\n"
+	if planExit(err) != 2 || !strings.Contains(out, want) || strings.Contains(out, "change  cloudflare: DNS") || strings.Contains(out, "add     cloudflare: DNS") {
+		t.Fatalf("exit %d: %v\n%s", planExit(err), err, out)
+	}
+	out, _, _ = runSetupIO(t, root, false, "", "--plan", "--json")
+	var why string
+	for _, s := range readPlanJSON(t, out).Servers[0].Steps {
+		if s.Op == "cannot" && s.Text == "cloudflare: DNS example.com CNAME the tunnel, proxied" {
+			why = s.Why
+		}
+	}
+	if !strings.Contains(why, "Workers & Pages, old-site, Settings, Domains & Routes") {
+		t.Errorf("JSON:\n%s", out)
+	}
+
+	out, err = runSetup(t, root, false, "", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "needs you") || !strings.Contains(out, "cache rules for example.com") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if w := strings.Join(cf.writes(), "\n"); strings.Contains(w, "dns records") || len(cf.records["example.com"]) != 2 {
+		t.Errorf("writes:\n%s\nrecords %v", w, cf.records)
+	}
+
+	// The developer takes the domain off the Worker, and Cloudflare deletes its record.
+	cf.records["example.com"] = []map[string]any{txt}
+	out, err = runSetup(t, root, false, "", "--yes")
+	if err != nil || !strings.Contains(out, "add     cloudflare: DNS example.com CNAME the tunnel, proxied") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := cf.records["example.com"]; len(got) != 2 || got[0]["type"] != "TXT" || got[1]["content"] != "tunnel-1.cfargotunnel.com" {
+		t.Errorf("records %v", got)
+	}
+}
+
+// A foreign A record stops the DNS step also on a first setup, before the tunnel is there, and the
+// item says how to delete it.
+func TestSetupPlanDNSConflictFirstSetup(t *testing.T) {
+	root := setupApp(t, "site:\n  url: https://shop.example.com\ndeploy:\n  front: cloudflare\n", nil)
+	newSetupServer(t, "", factsOf("shop", 9531, ""))
+	cf := cfSetup(t, "example.com")
+	cf.records["example.com"] = []map[string]any{{"id": "r1", "name": "shop.example.com", "type": "A", "content": "192.0.2.1", "proxied": false}}
+	out, _, err := runSetupIO(t, root, false, "", "--plan")
+	if planExit(err) != 2 || strings.Contains(out, "add     cloudflare: DNS") ||
+		!strings.Contains(out, "  1. cloudflare: DNS shop.example.com CNAME the tunnel, proxied\n     shop.example.com has the record A 192.0.2.1 in Cloudflare") ||
+		!strings.Contains(out, "cf dns records delete r1 -z example.com") {
+		t.Fatalf("exit %d: %v\n%s", planExit(err), err, out)
+	}
+}
+
+// A failed read of the DNS records makes no plan: exit 1, never a change it cannot know.
+func TestSetupPlanDNSReadFails(t *testing.T) {
+	root := setupApp(t, "site:\n  url: https://shop.example.com\ndeploy:\n  front: cloudflare\n", nil)
+	newSetupServer(t, "", factsOf("shop", 9531, tunnelFacts))
+	cf := cfSetup(t, "example.com")
+	cf.tunnels["tunnel-1"] = "tifa-vps-1234"
+	inner := runCF
+	runCF = func(ctx context.Context, args ...string) ([]byte, error) {
+		if strings.HasPrefix(strings.Join(args, " "), "dns records list") {
+			return nil, &cfError{args: args, stderr: "500 Internal Server Error", err: errors.New("exit status 1")}
+		}
+		return inner(ctx, args...)
+	}
+	out, _, err := runSetupIO(t, root, false, "", "--plan")
+	if planExit(err) != 1 || err == nil || !strings.Contains(err.Error(), "cf dns records list: 500 Internal Server Error") || strings.Contains(out, "cloudflare: DNS") {
+		t.Fatalf("exit %d: %v\n%s", planExit(err), err, out)
 	}
 }

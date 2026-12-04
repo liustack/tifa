@@ -3,7 +3,7 @@ summary: '用 `tifa deploy setup` 配好服务器、Cloudflare 和 GitHub：计�
 description: '在同意之前看清 tifa deploy setup 会在服务器、Cloudflare 和 GitHub 上改什么，并知道该开放哪些端口。'
 audience: app
 order: 11
-translatedFrom: 1a6ff53422f1
+translatedFrom: 9b5264e91722
 read_when:
   - '在没有 gh 的机器上运行 tifa deploy setup 或 remove，用 TIFA_DEPLOY_GITHUB_TOKEN 里的细粒度令牌'
   - '`front: none` 的已部署应用从外面访问不到，setup 因为 80 或 443 端口被占而停下，你想知道每种 front 下应用监听哪里、`server.addr` 怎么用，你想知道要开放哪些端口，或者想知道 setup 和 remove 在 ufw 里改了什么'
@@ -111,7 +111,7 @@ SSR_MEMO_DISK_SIZE=1024MiB
 2. 服务器还没有 tunnel 时，创建服务器的 tunnel，名字是 `tifa-<host name>-<start of its machine ID>`，并把它的 ID 保存在 `/etc/tifa/tunnel`。
 3. 服务器上没有 cloudflared 时安装它，用 apt 从 [Cloudflare 的软件包仓库](https://pkg.cloudflare.com/)安装：apt 会用 Cloudflare 的签名密钥检查软件包，设置文件 `/etc/apt/apt.conf.d/52tifa-cloudflared` 让 unattended-upgrades 安装新版本。Tifa 自己不下载任何程序：在没有 apt 的服务器上，请先用你系统的软件包安装 cloudflared。把 cloudflared 作为系统服务 `tifa-tunnel` 运行，令牌放在 `/etc/tifa/tunnel-token`（仅 root 可读），作为 systemd credential 交给它，cloudflared 变化时重启它。
 4. 往 tunnel 里添加路由 `<domain> -> http://127.0.0.1:<port>`，保留其他应用的路由。
-5. 添加一条被代理的 CNAME 记录，把域名指向 `<tunnel ID>.cfargotunnel.com`。域名上已经有指向别处的记录时，不会动它，setup 会停下。
+5. 添加一条被代理的 CNAME 记录，把域名指向 `<tunnel ID>.cfargotunnel.com`。TXT、MX、CAA 这类记录可以和它并存，在区域的根域名上也一样。域名上的 A、AAAA 或 CNAME 记录，以及根域名以下的名字上的 NS 记录，决定域名指向哪里，Cloudflare 不允许在它旁边再加 CNAME。setup 不动这样的记录：方案会把它列进你需要做的事，附上删除它的 `cf` 命令，setup 照常做其他步骤。如果这条记录来自某个 Worker 的自定义域名，这一项会改为写出 Worker 的名字：在 Cloudflare 控制台里把域名从这个 Worker 上移除（Workers & Pages，这个 Worker，Settings，Domains & Routes）。然后再运行一次 setup，它会加上这条记录。
 6. 添加只对这个主机名生效的规则，如 [CDN 设置](deploy-proxy.zh-CN.md#cdn-settings)所说：一条缓存规则，缓存应用的 `Cache-Control` 允许缓存的内容，没有它的就不缓存，一条缓存规则，永远不缓存 `/__tifa/` 或导航数据（`?_tifa=`），还有一条配置规则，关掉 Rocket Loader、Email Address Obfuscation、Cloudflare Fonts、Zaraz 和 Web Analytics 脚本，它们都会往 HTML 里写东西。整个 zone 的设置不会改动。
 7. 请求一个令牌，这是可选的，它只能清除 zone 的缓存，并把它和 zone 的 ID 一起保存在服务器上，每次部署都能在那里找到它（见[清除 CDN 缓存](deploy-cloudflare.zh-CN.md#clearing-the-cdn-cache)）。cf 的登录做不了 API 令牌，所以你要在 Cloudflare 控制台里做，在终端里 setup 会带你走一遍：它打印一个链接，指向 Cloudflare 的表单，已经填好了 Cache Purge 权限和名字 `tifa cache purge <zone>`。把 Zone Resources 设为只包含这个 zone，创建令牌，并在隐藏的提示处粘贴它。setup 通过清除一个不存在的 URL 来检查它，最多重试 3 次，然后通过 ssh 以 `tifa` 身份，用 ssh 的输入把它写到服务器上。输入空行会跳过它，setup 继续并成功。setup 在这个域名第一次设置时询问，在第一次设置 CI 时询问。服务器上已经有这个 zone 的令牌后，setup 每次运行都用同样的方式检查它，只要 Cloudflare 接受就什么也不问：同一台服务器、同一个 zone 上的第二个应用什么也不用做。Cloudflare 拒绝的令牌，比如已过期或已被删除的，会再问一次。没有令牌时，之后带 `auto` 的运行，以及没有终端的第一次运行，都把它列为可选。以后要加这个令牌或替换它，请运行 `go tool tifa deploy setup --cache-purge-token`：即使服务器上已经有一个，它也会问，在终端里用隐藏的提示，没有终端时用浏览器里的一个页面，加了 `--yes` 也一样（见[没有终端时的 secret](deploy-operate.zh-CN.md#secrets-without-a-terminal)）。
 

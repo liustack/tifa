@@ -77,6 +77,7 @@ var cfReads = [][]string{
 	{"tunnels", "list"},
 	{"tunnels", "config", "get"},
 	{"dns", "records", "list"},
+	{"workers", "scripts", "search"},
 	{"rulesets", "entrypoint", "get"},
 	{"zero-trust", "access", "applications", "list"},
 	{"zero-trust", "access", "policies", "list"},

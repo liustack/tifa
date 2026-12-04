@@ -98,7 +98,12 @@ func (r *setupRun) prefetch(ctx context.Context, wg *sync.WaitGroup) {
 			return
 		}
 		id, _, err := ensureTunnel(ctx, st.TunnelID, "tifa-"+st.Machine, false)
-		if err != nil || id == "" {
+		if err != nil {
+			return
+		}
+		if id == "" {
+			// The plan still looks for records of the domain in the way of the CNAME.
+			spawn(func() { ensureDNS(ctx, zone.Name, t.domain, "", t.app, false) })
 			return
 		}
 		target := id + ".cfargotunnel.com"
