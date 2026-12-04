@@ -3,7 +3,7 @@ summary: '用 `connect: cloudflare` 通过 Cloudflare Tunnel 部署（从你的�
 description: '通过 Cloudflare Tunnel 部署，服务器不用开放 ssh 端口，并在每次部署后清掉站点的 CDN 缓存。'
 audience: app
 order: 13
-translatedFrom: ba42a612053a
+translatedFrom: 1db2558c6f38
 read_when:
   - '用 cf 把应用放到 Cloudflare Tunnel 后面，或者想知道 tifa deploy setup 在 Cloudflare 里改了什么、怎样撤销'
   - '某次部署提示 CDN 缓存没有清除，或者你想添加或替换清除缓存用的令牌（setup 把它保存在服务器上）'
@@ -19,7 +19,7 @@ read_when:
 
 用于不为 ssh 开任何端口的服务器。它需要 `front: cloudflare` 和 tunnel。`deploy.connect: cloudflare` 让你的机器经由它连接，`deploy.auto.connect: cloudflare` 让 GitHub Actions 的 runner 经由它连接（不写时 `auto.connect` 跟随 `connect`，所以一行就管两边）。一旦每台部署的机器都经由 tunnel，你就可以关掉服务器的 ssh 端口。Tifa 从不关它：请在一次经由 tunnel 的部署成功之后，自己去关。用你的 cf 登录，setup 会：
 
-1. 先创建 Access 应用和它的策略，然后才往 tunnel 里添加路由 `<ssh host> -> ssh://localhost:22`，保留其他路由，并为它加一条被代理的 DNS 记录。当现在还没有任何东西能放行任何人时（策略建不出来），setup 不发布路由和记录，并说明原因：ssh 主机名绝不会对所有人开放。ssh 主机是域名的第一段后面加上 `-ssh-` 和 12 个随机字符，因为 Cloudflare 的免费证书只覆盖一级子域名：`deploy-a.example.com` 变成 `deploy-a-ssh-k3j9x2m5q7wt.example.com`，顶级域名 `example.com` 变成 `ssh-k3j9x2m5q7wt.example.com`。随机的部分让这个名字没法从域名猜出来。setup 只生成一次，之后的运行从 tunnel 的路由和它创建的 Access 应用里读回来，所以它保持不变，有没有 CI 都一样。没有随机部分的、更早版本的名字，会在方案里显示为替换：新的路由、记录和 Access 应用被添加，`TIFA_DEPLOY_HOST` 改变，旧的被移除。
+1. 先创建 Access 应用和它的策略，然后才往 tunnel 里添加路由 `<ssh host> -> ssh://localhost:22`，保留其他路由，并为它加一条被代理的 DNS 记录。当现在还没有任何东西能放行任何人时（策略建不出来），setup 不发布路由和记录，并说明原因：ssh 主机名绝不会对所有人开放。如果 ssh 主机名上已经有决定它指向哪里的记录（A、AAAA 或另一条 CNAME），setup 不动它，把它列进你需要做的事，在它删掉之前，既不改你 ssh 配置里的那个块，也不改 CI 用到的任何东西（工作流、它的 secret 和变量、仓库的 service token）：这个名字可能还指向别的服务器，而通过别的连接方式工作的 CI 会照常工作。ssh 主机是域名的第一段后面加上 `-ssh-` 和 12 个随机字符，因为 Cloudflare 的免费证书只覆盖一级子域名：`deploy-a.example.com` 变成 `deploy-a-ssh-k3j9x2m5q7wt.example.com`，顶级域名 `example.com` 变成 `ssh-k3j9x2m5q7wt.example.com`。随机的部分让这个名字没法从域名猜出来。setup 只生成一次，之后的运行从 tunnel 的路由和它创建的 Access 应用里读回来，所以它保持不变，有没有 CI 都一样。没有随机部分的、更早版本的名字，会在方案里显示为替换：新的路由、记录和 Access 应用被添加，`TIFA_DEPLOY_HOST` 改变，旧的被移除。
 2. 为 ssh 主机创建一个 self-hosted Access 应用，名字是 `tifa deploy ssh <ssh host>`。zone 和账号里的别的东西都不碰。没有人登录它：每台可以打开它的机器都有一个 Access service token，每个令牌有一条自己的策略，只放行这个令牌，不要求登录。
 3. 有 `connect: cloudflare` 时，创建这台机器的令牌，名字是 `tifa-machine-<ssh host>-<machine>-<random>`，其中 `<machine>` 是你的电脑的短主机名，`<random>` 是六个字符，用来区分同名的两台电脑，并在应用上挂一条同名的策略。令牌不会过期，所以部署不会在一年后突然停掉。它的密钥写进这台机器上的 `~/.tifa/ssh/<ssh host>.conf`，不放在别处（见下文）。每台运行 setup 的机器都有自己的令牌，别的机器的令牌保持原样。当这个文件写着这个令牌、Cloudflare 里有它而且 client ID 相同、它的策略挂在应用上时，令牌就是对的。这些都成立时，运行什么也不改。否则 setup 按缺的那一项，重新创建令牌、给它换新密钥，或者把它的策略挂回去，并写入这个文件。`--plan` 只读，不创建令牌。
 4. 有 `auto.connect: cloudflare` 时，创建一个叫 `tifa-github-<owner>-<repo>` 的、不会过期的 service token，把它的策略挂到同一个应用上，并把 `TIFA_DEPLOY_CF_ACCESS_ID`、`TIFA_DEPLOY_CF_ACCESS_SECRET`，以及值为 ssh 主机的 `TIFA_DEPLOY_HOST`，设成仓库的 secret。同一台服务器上的另一个仓库，会加上它自己的令牌和策略。

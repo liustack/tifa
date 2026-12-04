@@ -549,8 +549,9 @@ func (r *setupRun) serverSteps(ctx context.Context, p *setupPlan) error {
 			return merr
 		}
 		// What the app needs to know of a server without the user: who listens on the ports of
-		// the visitors, and whether its user may open them.
-		r.st.LowPort, r.st.Listen, r.st.Used, r.st.UFW = s.LowPort, s.Listen, s.Used, s.UFW
+		// the visitors, whether its user may open them, and the machine ID, which names the tunnel
+		// of the server that may already be there with the DNS record of the domain.
+		r.st.LowPort, r.st.Listen, r.st.Used, r.st.UFW, r.st.Machine = s.LowPort, s.Listen, s.Used, s.UFW, s.Machine
 		p.add(opAdd, fmt.Sprintf("server: the user %s does not exist yet (ssh cannot log in as it), so setup creates it (home %s) with the keys of %s, and starts its systemd at boot", deployUser, deployHome, r.t.dest.admin()), r.serverApply)
 		return nil
 	default:
@@ -810,13 +811,9 @@ func (r *setupRun) domainSteps(ctx context.Context, p *setupPlan) error {
 	if how == "already there" {
 		p.ok(tunnelText)
 	} else {
-		// The name has the machine id of the server, which setup reads once the user tifa is there.
-		var done func() string
-		if r.st.Machine == "" {
-			tunnelText = "cloudflare: the tunnel of the server, tifa-<machine id>"
-			done = func() string { return "cloudflare: the tunnel of the server, tifa-" + r.st.Machine }
-		}
-		p.steps = append(p.steps, planStep{op: opAdd, text: tunnelText, done: done, do: func(ctx context.Context) (string, error) {
+		// The name has the machine ID of the server, which serverSteps read, as root on a server
+		// without the user tifa.
+		p.steps = append(p.steps, planStep{op: opAdd, text: tunnelText, do: func(ctx context.Context) (string, error) {
 			id, _, err := ensureTunnel(ctx, r.st.TunnelID, "tifa-"+r.st.Machine, true)
 			r.tunnelID = id
 			return id, err
@@ -843,7 +840,14 @@ func (r *setupRun) domainSteps(ctx context.Context, p *setupPlan) error {
 		})
 	}
 	routeText := fmt.Sprintf("cloudflare: route %s -> %s", t.domain, r.service())
-	r.domainNew = r.hostSteps(ctx, p, zone, t.domain, false, routeText, "DNS "+t.domain+" CNAME the tunnel, proxied", r.service) != opOK
+	// A record in the way of the domain stops the whole setup: what would change next, such as the
+	// removal of the domain the app had before or the move from another front, takes away what
+	// serves visitors now.
+	routeOp, err := r.hostSteps(ctx, p, zone, t.domain, false, true, routeText, "DNS "+t.domain+" CNAME the tunnel, proxied", r.service)
+	if err != nil {
+		return err
+	}
+	r.domainNew = routeOp != opOK
 	for _, rs := range hostRules(t.domain) {
 		how, err := ensureRules(ctx, zone.Name, rs, false)
 		if err != nil {
@@ -864,22 +868,31 @@ func (r *setupRun) domainSteps(ctx context.Context, p *setupPlan) error {
 
 // hostSteps adds the route and the DNS record of host to the tunnel. fresh says the name was just
 // made, so nothing of it can be there yet and there is nothing to read. It returns what the plan
-// does with the route.
-func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, host string, fresh bool, routeText, dnsText string, service func() string) planOp {
-	check := func(ensure func(apply bool) (string, error)) planOp {
-		if r.tunnelID == "" || fresh {
-			return opAdd
-		}
-		how, err := ensure(false)
+// does with the route. Records of host that keep the CNAME out are a step setup cannot do, which
+// with front set stops the whole setup before it changes anything. A read that fails makes no
+// plan, as for every other read of the plan.
+func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, host string, fresh, front bool, routeText, dnsText string, service func() string) (planOp, error) {
+	routeOp, dnsOp := opAdd, opAdd
+	var conflict *dnsConflict
+	if r.tunnelID != "" && !fresh {
+		how, err := ensureRoute(ctx, r.tunnelID, host, service(), false)
 		if err != nil {
-			return opChange
+			return "", err
 		}
-		return opOf(how)
+		routeOp = opOf(how)
 	}
-	routeOp := check(func(apply bool) (string, error) { return ensureRoute(ctx, r.tunnelID, host, service(), apply) })
-	dnsOp := check(func(apply bool) (string, error) {
-		return ensureDNS(ctx, zone.Name, host, r.tunnelID+".cfargotunnel.com", r.t.app, apply)
-	})
+	// Before the tunnel is made there is no CNAME of it to find, but a record in the way is there.
+	if !fresh {
+		how, err := ensureDNS(ctx, zone.Name, host, r.tunnelTarget(), r.t.app, false)
+		switch {
+		case errors.As(err, &conflict):
+			dnsOp = opCannot
+		case err != nil:
+			return "", err
+		default:
+			dnsOp = opOf(how)
+		}
+	}
 	if routeOp == opOK {
 		p.ok(routeText)
 	} else {
@@ -888,15 +901,31 @@ func (r *setupRun) hostSteps(ctx context.Context, p *setupPlan, zone cfZone, hos
 			return "", err
 		})
 	}
-	if dnsOp == opOK {
+	switch dnsOp {
+	case opOK:
 		p.ok("cloudflare: " + dnsText)
-	} else {
+	case opCannot:
+		if front {
+			p.cannotBlock("cloudflare: "+dnsText, conflict.Error())
+		} else {
+			p.cannot("cloudflare: "+dnsText, conflict.Error())
+		}
+	default:
 		p.add(dnsOp, "cloudflare: "+dnsText, func(ctx context.Context) (string, error) {
-			_, err := ensureDNS(ctx, zone.Name, host, r.tunnelID+".cfargotunnel.com", r.t.app, true)
+			_, err := ensureDNS(ctx, zone.Name, host, r.tunnelTarget(), r.t.app, true)
 			return "", err
 		})
 	}
-	return routeOp
+	return routeOp, nil
+}
+
+// tunnelTarget is what the CNAME of a name of the tunnel points at, empty while the tunnel is not
+// made yet.
+func (r *setupRun) tunnelTarget() string {
+	if r.tunnelID == "" {
+		return ""
+	}
+	return r.tunnelID + ".cfargotunnel.com"
 }
 
 // removeOldDomains finds the routes of the tunnel that lead to this app and are not keep, and
@@ -1034,9 +1063,14 @@ func (r *setupRun) githubSteps(ctx context.Context, p *setupPlan) error {
 		} else if err := r.accessSteps(ctx, p); err != nil {
 			return err
 		}
-		if r.sshName != "" {
-			servers[0].connect, servers[0].hostName = r.sshName, r.sshName
+		if r.sshName == "" {
+			// Without the ssh host name there is nothing to tell CI: its workflow, secrets and
+			// variables stay as they are, so a CI that works over another connection goes on.
+			p.cannot("github: deploys from GitHub Actions through the tunnel",
+				"CI stays as it was: setup changes none of its workflow, secrets and variables until the ssh host name reaches the server. Do what the item above says, then run setup again")
+			return nil
 		}
+		servers[0].connect, servers[0].hostName = r.sshName, r.sshName
 	}
 	var connects []string
 	for _, s := range servers {
@@ -1199,6 +1233,21 @@ func (r *setupRun) accessSteps(ctx context.Context, p *setupPlan) error {
 			return nil
 		}
 	}
+	// A record in the way of a name that is there already stops everything that would point at
+	// it, here and in CI: the name may lead elsewhere, to an old server among them. The token and
+	// policies of CI wait too, and what was set before stays.
+	if found.host != "" {
+		_, err := ensureDNS(ctx, zone.Name, host, r.tunnelTarget(), t.app, false)
+		var conflict *dnsConflict
+		if errors.As(err, &conflict) {
+			p.cannot("cloudflare: DNS "+host+" CNAME the tunnel, proxied", conflict.Error())
+			r.sshName = "" // machineFirst may have set it
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 	r.sshName = host
 	if found.host == "" {
 		// The random part is drawn again by every run, so a plan shows that it is new and the line
@@ -1240,8 +1289,10 @@ func (r *setupRun) accessSteps(ctx context.Context, p *setupPlan) error {
 			"Nothing admits anyone to the Access application yet, so setup does not publish them: a route without Access would be open to everyone. Fix what the item above says, and run setup again")
 		return nil
 	}
-	r.hostSteps(ctx, p, zone, host, found.host == "", fmt.Sprintf("cloudflare: route %s -> %s", host, sshService),
-		"DNS "+host+" CNAME the tunnel, proxied", func() string { return sshService })
+	if _, err := r.hostSteps(ctx, p, zone, host, found.host == "", false, fmt.Sprintf("cloudflare: route %s -> %s", host, sshService),
+		"DNS "+host+" CNAME the tunnel, proxied", func() string { return sshService }); err != nil {
+		return err
+	}
 	// The ssh of this machine goes through the tunnel too.
 	if machine {
 		r.localSSHSteps(p, host, true)
