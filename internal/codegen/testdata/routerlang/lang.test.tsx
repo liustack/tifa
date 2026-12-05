@@ -64,6 +64,60 @@ test('a router builds URLs with its own prefix, only for routes that have the la
   assert(always.state.location.pathname === '/store', always.state.location.pathname)
 })
 
+// A Go route of an area, with a parameter or not, gets the prefix of the document's language when a
+// router builds its URL, and one outside every area never does. The page of the blog area builds
+// the three URLs for its feed link.
+test('a router builds the URL of a Go route of an area with the prefix of its language', async () => {
+  const urls = ['/blog/feed.xml', '/blog/items/7', '/blog/items/a%20b', '/status']
+  const build = (router: any) => urls.map((url) => href(router, url)).join(' ')
+  const zh = (await client('/blog', 'zh-CN')).router
+  assert(build(zh) === '/blog/feed.xml /blog/items/7 /blog/items/a%20b /status', 'zh-CN: ' + build(zh))
+  const en = (await client('/en-US/blog', 'en-US')).router
+  assert(build(en) === '/en-US/blog/feed.xml /en-US/blog/items/7 /en-US/blog/items/a%20b /status', 'en-US: ' + build(en))
+  const always = (await client('/zh-CN/blog', 'zh-CN', true)).router
+  assert(build(always) === '/zh-CN/blog/feed.xml /zh-CN/blog/items/7 /zh-CN/blog/items/a%20b /status', 'always: ' + build(always))
+})
+
+test('a Go route of an area is never shown in place, in any language', async () => {
+  const beforeLoad = (routeTree.options as { beforeLoad: (a: unknown) => void }).beforeLoad
+  const leaves = (context: RouterContext, pathname: string, publicHref: string) => {
+    try {
+      beforeLoad({ context, location: { pathname, href: pathname, publicHref } })
+    } catch (error) {
+      assert(isRedirect(error), String(error))
+      return (error as unknown as { options: { href: string; reloadDocument: boolean } }).options.reloadDocument === true
+    }
+    return false
+  }
+  // client() installs the window of the router it makes, so one router is used at a time.
+  const en = await client('/en-US/blog', 'en-US')
+  const enContext = en.router.options.context
+  assert(leaves(enContext, '/blog/feed.xml', '/en-US/blog/feed.xml'), 'en-US feed')
+  assert(leaves(enContext, '/blog/items/7', '/en-US/blog/items/7'), 'en-US item')
+  await en.router.navigate({ href: '/en-US/blog/feed.xml' })
+  assert(en.assigned.join() === '/en-US/blog/feed.xml' && en.calls.length === 0, `${en.assigned} ${en.calls}`)
+  assert(reaches(en.router, '/en-US/blog/feed.xml') === false, 'en-US reaches its Go route in place')
+  assert(reaches(en.router, '/en-US/blog') === true, 'en-US does not reach its page')
+  const zh = await client('/blog', 'zh-CN')
+  const zhContext = zh.router.options.context
+  assert(leaves(zhContext, '/blog/feed.xml', '/blog/feed.xml'), 'zh-CN feed')
+  assert(leaves(zhContext, '/blog/items/7', '/blog/items/7'), 'zh-CN item')
+  assert(!leaves(enContext, '/blog', '/en-US/blog'), 'the page of the blog leaves the document')
+  await zh.router.navigate({ href: '/blog/items/7' })
+  assert(zh.assigned.join() === '/blog/items/7', zh.assigned.join())
+  assert(reaches(zh.router, '/blog/items/7') === false, 'zh-CN reaches a Go route in place')
+})
+
+test('the server render builds the URLs of Go routes with the language of the document', async () => {
+  const one = (html: string, name: string) => html.match(new RegExp(`<a[^>]*${name}[^>]*href="([^"]*)"`))?.[1] ?? html.match(new RegExp(`<a[^>]*href="([^"]*)"[^>]*${name}`))?.[1]
+  for (const [url, language, prefix] of [['/blog', 'zh-CN', ''], ['/en-US/blog', 'en-US', '/en-US'], ['/blog', 'zh-CN', '']] as const) {
+    const html = await render(url, language)
+    assert(one(html, 'data-feed') === prefix + '/blog/feed.xml', `${language} feed: ${one(html, 'data-feed')}`)
+    assert(one(html, 'data-item') === prefix + '/blog/items/7', `${language} item: ${one(html, 'data-item')}`)
+    assert(one(html, 'data-status') === '/status', `${language} status: ${one(html, 'data-status')}`)
+  }
+})
+
 test('the data request sends the public URL, and the chain is the one of the plain path', async () => {
   const { router, calls } = await client('/en-US/store', 'en-US')
   router.history.push('/en-US/store/cart?x=1')

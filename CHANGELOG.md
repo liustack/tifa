@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- On a site with languages, a route that only Go serves, a `route.go` with no `page.tsx` such as an RSS feed, now gets the prefix of its area when the router builds its URL. `useRouter().buildLocation({ to: '/blog/feed.xml' }).publicHref` is `/en-US/blog/feed.xml` in the `en-US` document, `/blog/feed.xml` in the default language and has the prefix in every language with `i18n.prefix: always`, on the server and in the browser. Before, such a route got the prefix only when a Layout of its area happened to cover its path, and otherwise a link to it left the language. A navigation to such a route loads the document from the server. A route outside every area has no prefix, as before. [A site in several languages](docs/guides/i18n.md#links-and-the-language-switch) shows how to write the URL of a path that is not a `Link`.
+
 ### Added
 
 - `tifa.SiteURL()` returns `site.url` of `tifa.yaml` without a trailing slash, `""` when it is not set, for the links Go writes in full, such as an RSS feed or structured data. An app no longer needs a second copy of the address in a constant. It works like `tifa.Languages()`: a package-level `var` may call it, `tifa build` and `tifa dev` build it into the program, and `go test` and `go run` read `tifa.yaml` of the module. `site.url` is a setting of the project file only, so the program has no other value at run time. See [Search engines and language models](docs/guides/seo.md#turn-it-on).

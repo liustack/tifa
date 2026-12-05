@@ -73,6 +73,30 @@ func TestAppGoCarriesTheLanguages(t *testing.T) {
 	}
 }
 
+// The routes of Go without a page are in the table by the paths of their area, grouped by its
+// languages. A route outside every area and a route with a page are not.
+func TestLanguageTableHoldsTheGoRoutesOfAnArea(t *testing.T) {
+	m := i18nManifest()
+	both := []string{"zh-CN", "en-US"}
+	m.Routes = append(m.Routes,
+		analyze.Route{ID: "app/store/feed.xml/route", Dir: "app/store/feed.xml", Path: "/store/feed.xml", SSR: true, Memo: true, Layouts: []string{"app/layout", "app/store/layout"}, Area: "app/store", Languages: both},
+		analyze.Route{ID: "app/store/items/id+/route", Dir: "app/store/items/id+", Path: "/store/items/{id}", SSR: true, Memo: true, Layouts: []string{"app/layout", "app/store/layout"}, Area: "app/store", Languages: both},
+		analyze.Route{ID: "app/status/route", Dir: "app/status", Path: "/status", SSR: true, Memo: true, Layouts: []string{"app/layout"}},
+	)
+	files, err := Generate(writeI18nApp(t), m, false, fakeExports)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := string(files["i18n.gen.ts"])
+	want := "  go: [\n    [[\"zh-CN\", \"en-US\"], \"/store/feed.xml\", \"/store/items/{id}\"],\n  ],\n"
+	if !strings.Contains(table, want) {
+		t.Errorf("i18n.gen.ts lacks %q:\n%s", want, table)
+	}
+	if strings.Contains(table, "/status") {
+		t.Errorf("a route outside every area is in the table:\n%s", table)
+	}
+}
+
 func TestLanguageTableOfTheBrowser(t *testing.T) {
 	files, err := Generate(writeI18nApp(t), i18nManifest(), false, fakeExports)
 	if err != nil {
@@ -82,7 +106,8 @@ func TestLanguageTableOfTheBrowser(t *testing.T) {
 // The languages of the app, from its _locales folders and tifa.yaml. routes lists the languages
 // of the routes of the route tree that are in an area, by their TanStack route IDs: a Layout, a
 // page, and the route that shows the 404 of a Layout. A route outside every area has none, is
-// never prefixed, and is not here.
+// never prefixed, and is not here. go holds the paths of the routes of Go that have no page, in
+// ServeMux syntax, each group after the languages of its area.
 export const i18n: I18n | undefined = {
   default: "zh-CN",
   always: false,
@@ -91,6 +116,7 @@ export const i18n: I18n | undefined = {
     "/_app/store": ["zh-CN", "en-US"],
     "/_app/store/": ["zh-CN", "en-US"],
   },
+  go: [],
 }
 
 export interface I18n {
@@ -98,6 +124,8 @@ export interface I18n {
   readonly always: boolean
   readonly languages: readonly string[]
   readonly routes: { readonly [routeId: string]: readonly string[] }
+  // The routes of Go without a page: the languages of their area, then their paths in ServeMux syntax.
+  readonly go: ReadonlyArray<readonly [readonly string[], ...string[]]>
 }
 `
 	if got := string(files["i18n.gen.ts"]); got != want {

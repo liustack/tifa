@@ -5,7 +5,7 @@
 
 import type { AnyRouter, LocationRewrite } from '@tanstack/react-router'
 import type { I18n } from '../i18n.gen'
-import { routesAt } from './router'
+import { isPage, routesAt } from './router'
 
 // PrefixRewrite takes the language prefix off a URL on the way in and puts the prefix of the
 // document's language on on the way out, for the routes that have that language.
@@ -22,7 +22,8 @@ export interface PrefixRewrite extends LocationRewrite {
   // default language, which a route outside every area is in.
   holds(pathname: string): boolean
   // reaches says whether the document can go to the public URL href without loading a page: the
-  // language of its prefix (the default language without one) is the document's, and holds.
+  // language of its prefix (the default language without one) is the document's, and holds, and
+  // the path is no route of Go without a page.
   reaches(href: string): boolean
 }
 
@@ -37,10 +38,55 @@ export function languageAt(i18n: I18n, pathname: string): string {
   return prefixOf(i18n, pathname) ?? i18n.default
 }
 
+// goRoutes is the paths of i18n.go, the routes of Go without a page, as the segments to match a
+// pathname with: a literal is its text, a parameter null, and the rest of a path ({name...}) is
+// true, which takes the remaining segments, none included. Made once for the table of a site.
+type GoSegments = ReadonlyArray<string | null | true>
+const goTables = new WeakMap<I18n, ReadonlyArray<readonly [readonly string[], GoSegments]>>()
+
+function goTable(i18n: I18n) {
+  let table = goTables.get(i18n)
+  if (!table) {
+    table = i18n.go.flatMap(([languages, ...paths]) =>
+      paths.map((path) => [languages, path.split('/').slice(1).map((s) => (!s.startsWith('{') ? s : s.endsWith('...}') ? true : null))] as const),
+    )
+    goTables.set(i18n, table)
+  }
+  return table
+}
+
+// goLanguagesAt gives the languages of the Go route without a page that pathname matches, undefined
+// when there is none. Like ServeMux, a segment is a literal or a parameter that takes any one
+// segment but an empty one.
+function goLanguagesAt(i18n: I18n, pathname: string): readonly string[] | undefined {
+  const parts = pathname.split('/').slice(1)
+  for (const [languages, segments] of goTable(i18n)) {
+    const rest = segments[segments.length - 1] === true
+    if (rest ? parts.length < segments.length - 1 : parts.length !== segments.length) continue
+    if (segments.every((segment, i) => segment === true || (segment === null ? parts[i] !== '' : segment === unescape(parts[i])))) return languages
+  }
+  return undefined
+}
+
+function unescape(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
 export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
   let router: AnyRouter | undefined
   const strip = (pathname: string, prefix: string) => pathname.slice(prefix.length + 1) || '/'
+  // A Go route without a page: no route of the tree is the page of its path.
+  const goAt = (pathname: string) => {
+    const languages = goLanguagesAt(i18n, pathname)
+    return languages && !isPage(router!, pathname) ? languages : undefined
+  }
   const languagesAt = (pathname: string): readonly string[] | undefined => {
+    const go = goAt(pathname)
+    if (go) return go
     const matched = routesAt(router!, pathname)
     const id = matched[matched.length - 1]?.id
     return id === undefined ? undefined : i18n.routes[id]
@@ -80,7 +126,9 @@ export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
       const url = new URL(href, 'http://tifa.invalid')
       const prefix = prefixOf(i18n, url.pathname)
       if ((prefix ?? i18n.default) !== language) return false
-      return holds(prefix === undefined ? url.pathname : strip(url.pathname, prefix))
+      const plain = prefix === undefined ? url.pathname : strip(url.pathname, prefix)
+      // A Go route has no page to show: the browser loads it from the server.
+      return holds(plain) && !goAt(plain)
     },
     input: ({ url }) => {
       const prefix = prefixOf(i18n, url.pathname)
