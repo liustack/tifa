@@ -240,6 +240,22 @@ func TestGeneratedRouterPrefixesLanguages(t *testing.T) {
 	}
 }
 
+// rootBuild is routerBuild for the tests of testdata/routerroot.
+var rootBuild = strings.Replace(routerBuild, "const entries = [['router.test.tsx', 'node', false], ['head.test.tsx', 'browser', false], ['call.test.ts', 'node', false],\n  ['session.test.tsx', 'node', false], ['router.test.tsx', 'node', true], ['head.test.tsx', 'browser', true]]", "const entries = [['root.test.tsx', 'node', false]]", 1)
+
+// TestGeneratedRouterRootArea runs testdata/routerroot/root.test.tsx against an app whose whole site
+// is one area, with a sub-area of one language.
+func TestGeneratedRouterRootArea(t *testing.T) {
+	node, root, modules, run := routerApp(t, filepath.Join("testdata", "routerroot"), rootBuild, nil)
+	run("build.mjs")
+	run(filepath.Join("out", "root.test.mjs"))
+	tsc := exec.Command(node, filepath.Join(modules, "typescript", "bin", "tsc"), "--noEmit", "-p", ".")
+	tsc.Dir = root
+	if output, err := tsc.CombinedOutput(); err != nil {
+		t.Fatalf("tsc: %v\n%s", err, output)
+	}
+}
+
 // guardBuild is routerBuild for testdata/router/guard.test.tsx.
 var guardBuild = strings.Replace(routerBuild, "const entries = [['router.test.tsx', 'node', false], ['head.test.tsx', 'browser', false], ['call.test.ts', 'node', false],\n  ['session.test.tsx', 'node', false], ['router.test.tsx', 'node', true], ['head.test.tsx', 'browser', true]]", "const entries = [['guard.test.tsx', 'node', false], ['guard-browser.test.tsx', 'browser', false]]", 1)
 

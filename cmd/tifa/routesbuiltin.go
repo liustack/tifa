@@ -15,8 +15,8 @@ type builtInRow struct{ address, when string }
 
 // builtInRows lists what the program answers besides the routes, for the table tifa routes prints
 // after the Layouts. It reads the manifest, tifa.yaml and the public folder, and runs no code of
-// the app. What only the running program knows, site.url set by an option or the environment
-// and the tls_domains setting, stays a rule in the text. Rows that the app decides for good,
+// the app. What only the running program knows, the tls_domains setting, stays a rule in the
+// text. site.url is read from tifa.yaml only, so it is known here. Rows that the app decides for good,
 // such as the session and the pages, are there only when they hold.
 func builtInRows(root string, m *analyze.Manifest) ([]builtInRow, error) {
 	settings, err := codegen.BuildSettings(root)

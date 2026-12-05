@@ -190,7 +190,7 @@ func generateTS(root string, m *analyze.Manifest, dev bool, exportsOf Exports, v
 	if err != nil {
 		return nil, err
 	}
-	files := map[string][]byte{"routes.tsx": routes, "i18n.gen.ts": i18nModule(m.I18n, nodes, tree)}
+	files := map[string][]byte{"routes.tsx": routes, "i18n.gen.ts": i18nModule(m.I18n, m.Routes, m.SiteURL, nodes, tree)}
 	// A directory has one module for its page, its Layout and its method handlers. An API route
 	// is no route of the tree: its part of the module holds only the handler functions.
 	modules := map[string]*routeGen{}
@@ -1422,15 +1422,23 @@ func needsSearchText(n *tsNode) bool {
 // language, whether every URL of an area has a prefix, the languages of the site, and the languages
 // of each route of the route tree that is in an area, by its TanStack route ID. The route of a
 // page or Layout has those of its node, and the route that shows the 404 of a Layout those of that
-// Layout. A route outside every area is left out: it has no language and is never prefixed. An app
+// Layout. A route outside every area is left out: it has no language and is never prefixed. The
+// routes of Go that have no page, such as an RSS feed, are no routes of the route tree: go lists
+// their paths in ServeMux syntax, grouped by the languages of their area (a group with no language
+// holds those outside every area), so that the router prefixes their URLs like those of pages and
+// sends the browser to the server for them. Only the routes a link can reach are there: those with a
+// GET handler, and those with other methods only that answer the URL of a page, as ServeMux gives
+// them a GET (a 405) over the page. The files of a site with site.url, which Tifa answers without a
+// language prefix, are listed outside every area. An app
 // without languages gets the module with undefined.
-func i18nModule(i *analyze.I18n, nodes []*tsNode, routes []*tsRoute) []byte {
+func i18nModule(i *analyze.I18n, goRoutes []analyze.Route, siteURL string, nodes []*tsNode, routes []*tsRoute) []byte {
 	var b strings.Builder
 	b.WriteString(tsHeader + "\n")
 	b.WriteString(`// The languages of the app, from its _locales folders and tifa.yaml. routes lists the languages
 // of the routes of the route tree that are in an area, by their TanStack route IDs: a Layout, a
 // page, and the route that shows the 404 of a Layout. A route outside every area has none, is
-// never prefixed, and is not here.
+// never prefixed, and is not here. go holds the paths of the routes of Go that have no page, in
+// ServeMux syntax, each group after the languages of its area, none outside every area.
 `)
 	if i == nil {
 		b.WriteString("export const i18n: I18n | undefined = undefined\n")
@@ -1455,7 +1463,18 @@ func i18nModule(i *analyze.I18n, nodes []*tsNode, routes []*tsRoute) []byte {
 		for _, id := range slices.Sorted(maps.Keys(table)) {
 			fmt.Fprintf(&b, "    %s: %s,\n", jsString(id), jsStrings(table[id]))
 		}
-		b.WriteString("  },\n}\n")
+		b.WriteString("  },\n")
+		groups := goGroups(goRoutes, siteURL)
+		if len(groups) == 0 {
+			b.WriteString("  go: [],\n}\n")
+		} else {
+			b.WriteString("  go: [\n")
+			for _, key := range slices.Sorted(maps.Keys(groups)) {
+				quoted := jsStrings(slices.Sorted(slices.Values(groups[key])))
+				fmt.Fprintf(&b, "    [%s, %s],\n", key, quoted[1:len(quoted)-1])
+			}
+			b.WriteString("  ],\n}\n")
+		}
 	}
 	b.WriteString(`
 export interface I18n {
@@ -1463,9 +1482,65 @@ export interface I18n {
   readonly always: boolean
   readonly languages: readonly string[]
   readonly routes: { readonly [routeId: string]: readonly string[] }
+  // The routes of Go without a page: the languages of their area (none outside every area), then their paths in ServeMux syntax.
+  readonly go: ReadonlyArray<readonly [readonly string[], ...string[]]>
 }
 `)
 	return []byte(b.String())
+}
+
+// builtInFiles are the files a site with site.url answers at these paths only, before the languages
+// of a URL are read (serveSite in server/sitemap.go), unless a route of the app has the path.
+var builtInFiles = []string{"/sitemap.xml", "/robots.txt", "/llms.txt", "/llms-full.txt"}
+
+// goGroups lists the paths of the Go routes of i18nModule by the languages of their area, as the
+// JS text of those languages.
+func goGroups(routes []analyze.Route, siteURL string) map[string][]string {
+	groups := map[string][]string{}
+	add := func(languages []string, path string) {
+		key := jsStrings(languages)
+		groups[key] = append(groups[key], path)
+	}
+	own := map[string]bool{}
+	for _, r := range routes {
+		own[r.Path] = true
+	}
+	for _, r := range routes {
+		if r.Page {
+			continue
+		}
+		get := slices.ContainsFunc(r.Handlers, func(h analyze.Handler) bool { return h.Method == "GET" })
+		if get || slices.ContainsFunc(routes, func(page analyze.Route) bool { return page.Page && overlap(r.Path, page.Path) }) {
+			add(r.Languages, r.Path)
+		}
+	}
+	if siteURL != "" {
+		for _, p := range builtInFiles {
+			if !own[p] {
+				add(nil, p)
+			}
+		}
+	}
+	return groups
+}
+
+// overlap says whether two paths in ServeMux syntax match a URL in common.
+func overlap(a, b string) bool {
+	as, bs := strings.Split(strings.TrimPrefix(a, "/"), "/"), strings.Split(strings.TrimPrefix(b, "/"), "/")
+	rest := func(segs []string, i int) bool {
+		return i < len(segs) && strings.HasPrefix(segs[i], "{") && strings.HasSuffix(segs[i], "...}")
+	}
+	for i := 0; ; i++ {
+		if rest(as, i) || rest(bs, i) {
+			return true
+		}
+		if i >= len(as) || i >= len(bs) {
+			return i >= len(as) && i >= len(bs)
+		}
+		if !strings.HasPrefix(as[i], "{") && !strings.HasPrefix(bs[i], "{") && as[i] != bs[i] {
+			return false
+		}
+	}
 }
 
 // i18nRuntime are the files of the runtime that belong to tifa/i18n. They import i18next and

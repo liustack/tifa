@@ -12,6 +12,7 @@ import { serve } from './.tifa/runtime/server'
 import { setRouter } from './.tifa/runtime/call'
 import { POST } from './app/store/mine/route.gen'
 import { noteAlternates, pageLinks, startAlternates } from './.tifa/runtime/alternates'
+import { headTags } from './.tifa/runtime/head'
 import type { RouteResult } from './.tifa/runtime/data'
 
 const tests: Array<[string, () => Promise<void>]> = []
@@ -62,6 +63,119 @@ test('a router builds URLs with its own prefix, only for routes that have the la
   assert(href(always, '/store/cart') === '/zh-CN/store/cart', href(always, '/store/cart'))
   assert(href(always, '/projects') === '/projects', href(always, '/projects'))
   assert(always.state.location.pathname === '/store', always.state.location.pathname)
+})
+
+// A Go route of an area, with a parameter or not, gets the prefix of the document's language when a
+// router builds its URL, and one outside every area never does. The page of the blog area builds
+// the three URLs for its feed link.
+test('a router builds the URL of a Go route of an area with the prefix of its language', async () => {
+  const urls = ['/blog/feed.xml', '/blog/items/7', '/blog/items/a%20b', '/status']
+  const build = (router: any) => urls.map((url) => href(router, url)).join(' ')
+  const zh = (await client('/blog', 'zh-CN')).router
+  assert(build(zh) === '/blog/feed.xml /blog/items/7 /blog/items/a%20b /status', 'zh-CN: ' + build(zh))
+  const en = (await client('/en-US/blog', 'en-US')).router
+  assert(build(en) === '/en-US/blog/feed.xml /en-US/blog/items/7 /en-US/blog/items/a%20b /status', 'en-US: ' + build(en))
+  const always = (await client('/zh-CN/blog', 'zh-CN', true)).router
+  assert(build(always) === '/zh-CN/blog/feed.xml /zh-CN/blog/items/7 /zh-CN/blog/items/a%20b /status', 'always: ' + build(always))
+})
+
+test('a Go route of an area is never shown in place, in any language', async () => {
+  const beforeLoad = (routeTree.options as { beforeLoad: (a: unknown) => void }).beforeLoad
+  const leaves = (context: RouterContext, pathname: string, publicHref: string) => {
+    try {
+      beforeLoad({ context, location: { pathname, href: pathname, publicHref } })
+    } catch (error) {
+      assert(isRedirect(error), String(error))
+      return (error as unknown as { options: { href: string; reloadDocument: boolean } }).options.reloadDocument === true
+    }
+    return false
+  }
+  // client() installs the window of the router it makes, so one router is used at a time.
+  const en = await client('/en-US/blog', 'en-US')
+  const enContext = en.router.options.context
+  assert(leaves(enContext, '/blog/feed.xml', '/en-US/blog/feed.xml'), 'en-US feed')
+  assert(leaves(enContext, '/blog/items/7', '/en-US/blog/items/7'), 'en-US item')
+  await en.router.navigate({ href: '/en-US/blog/feed.xml' })
+  assert(en.assigned.join() === '/en-US/blog/feed.xml' && en.calls.length === 0, `${en.assigned} ${en.calls}`)
+  assert(reaches(en.router, '/en-US/blog/feed.xml') === false, 'en-US reaches its Go route in place')
+  assert(reaches(en.router, '/en-US/blog') === true, 'en-US does not reach its page')
+  const zh = await client('/blog', 'zh-CN')
+  const zhContext = zh.router.options.context
+  assert(leaves(zhContext, '/blog/feed.xml', '/blog/feed.xml'), 'zh-CN feed')
+  assert(leaves(zhContext, '/blog/items/7', '/blog/items/7'), 'zh-CN item')
+  assert(!leaves(enContext, '/blog', '/en-US/blog'), 'the page of the blog leaves the document')
+  await zh.router.navigate({ href: '/blog/items/7' })
+  assert(zh.assigned.join() === '/blog/items/7', zh.assigned.join())
+  assert(reaches(zh.router, '/blog/items/7') === false, 'zh-CN reaches a Go route in place')
+})
+
+test('the server render builds the URLs of Go routes with the language of the document', async () => {
+  const one = (html: string, name: string) => html.match(new RegExp(`<a[^>]*${name}[^>]*href="([^"]*)"`))?.[1] ?? html.match(new RegExp(`<a[^>]*href="([^"]*)"[^>]*${name}`))?.[1]
+  for (const [url, language, prefix] of [['/blog', 'zh-CN', ''], ['/en-US/blog', 'en-US', '/en-US'], ['/blog', 'zh-CN', '']] as const) {
+    const html = await render(url, language)
+    assert(one(html, 'data-feed') === prefix + '/blog/feed.xml', `${language} feed: ${one(html, 'data-feed')}`)
+    assert(one(html, 'data-item') === prefix + '/blog/items/7', `${language} item: ${one(html, 'data-item')}`)
+    assert(one(html, 'data-status') === '/status', `${language} status: ${one(html, 'data-status')}`)
+  }
+})
+
+// What the head of the blog page writes for its links, by the href each one has: a path no route
+// claims, a Go route of the area, a page, a public file under the area, the bundle, an absolute URL, a
+// URL with no host, an address with only a query or a hash, a version of a language, and the
+// content of a meta, which is no link.
+function headWants(prefix: string): Record<string, string> {
+  return {
+    '/blog/feed.xml': prefix + '/blog/feed.xml',
+    '/blog/items/7?x=1#top': prefix + '/blog/items/7?x=1#top',
+    '/blog': prefix + '/blog',
+    '/store/logo.svg': '/store/logo.svg',
+    '/assets/site.css': '/assets/site.css',
+    '/status': '/status',
+    'https://example.com/blog/feed.xml': 'https://example.com/blog/feed.xml',
+    '//cdn.example.com/blog/feed.xml': '//cdn.example.com/blog/feed.xml',
+    '#top': '#top',
+    '?page=2': '?page=2',
+  }
+}
+
+function assertLinks(where: string, links: Array<{ href?: string; hreflang?: string }>, prefix: string) {
+  const want = headWants(prefix)
+  const wanted = Object.entries(want).map(([from, to]) => to)
+  const got = links.filter((l) => l.hreflang === undefined).map((l) => l.href)
+  assert(JSON.stringify(got) === JSON.stringify(wanted), `${where}: ${JSON.stringify(got)}, want ${JSON.stringify(wanted)}`)
+  // A link that names its language is left as written.
+  assert(links.some((l) => l.hreflang === 'zh-CN' && l.href === '/blog'), `${where}: the hreflang link changed`)
+}
+
+test('the links of a head get the prefix of the language, in the browser after a navigation', async () => {
+  for (const [url, language, always, prefix] of [
+    ['/blog', 'zh-CN', false, ''],
+    ['/en-US/blog', 'en-US', false, '/en-US'],
+    ['/zh-CN/blog', 'zh-CN', true, '/zh-CN'],
+  ] as const) {
+    // The router starts on the store and goes to the blog, as a navigation does.
+    const { router } = await client(url.replace('blog', 'store'), language, always)
+    router.history.push(url)
+    await router.load()
+    const tags = pageLinks(router, () => language)(headTags(router.state.matches as never))
+    const links = tags.filter((t) => t.tag === 'link').map((t) => t.attrs as { href?: string; hreflang?: string })
+    assertLinks(`${language}${always ? ' always' : ''}`, links, prefix)
+    const meta = tags.find((t) => t.tag === 'meta' && t.attrs.name === 'feed')
+    assert(meta?.attrs.content === '/blog/feed.xml', 'the content of a meta changed')
+  }
+})
+
+test('the links of a head get the prefix of the language, in the server render', async () => {
+  for (const [url, language, prefix] of [['/blog', 'zh-CN', ''], ['/en-US/blog', 'en-US', '/en-US']] as const) {
+    const html = await render(url, language)
+    const links = [...html.matchAll(/<link ([^>]*)>/g)].map((m) => {
+      const attrs: Record<string, string> = {}
+      for (const a of m[1]!.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]!] = a[2]!.replaceAll('&amp;', '&')
+      return attrs
+    })
+    assertLinks(language, links.filter((l) => l.rel !== 'stylesheet' || l.href === '/assets/site.css'), prefix)
+    assert(html.includes('<meta name="feed" content="/blog/feed.xml">'), `${language}: the content of a meta changed`)
+  }
 })
 
 test('the data request sends the public URL, and the chain is the one of the plain path', async () => {
