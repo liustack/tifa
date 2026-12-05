@@ -12,6 +12,7 @@ import { serve } from './.tifa/runtime/server'
 import { setRouter } from './.tifa/runtime/call'
 import { POST } from './app/store/mine/route.gen'
 import { noteAlternates, pageLinks, startAlternates } from './.tifa/runtime/alternates'
+import { headTags } from './.tifa/runtime/head'
 import type { RouteResult } from './.tifa/runtime/data'
 
 const tests: Array<[string, () => Promise<void>]> = []
@@ -115,6 +116,65 @@ test('the server render builds the URLs of Go routes with the language of the do
     assert(one(html, 'data-feed') === prefix + '/blog/feed.xml', `${language} feed: ${one(html, 'data-feed')}`)
     assert(one(html, 'data-item') === prefix + '/blog/items/7', `${language} item: ${one(html, 'data-item')}`)
     assert(one(html, 'data-status') === '/status', `${language} status: ${one(html, 'data-status')}`)
+  }
+})
+
+// What the head of the blog page writes for its links, by the href each one has: a path no route
+// claims, a Go route of the area, a page, a public file under the area, the bundle, an absolute URL, a
+// URL with no host, an address with only a query or a hash, a version of a language, and the
+// content of a meta, which is no link.
+function headWants(prefix: string): Record<string, string> {
+  return {
+    '/blog/feed.xml': prefix + '/blog/feed.xml',
+    '/blog/items/7?x=1#top': prefix + '/blog/items/7?x=1#top',
+    '/blog': prefix + '/blog',
+    '/store/logo.svg': '/store/logo.svg',
+    '/assets/site.css': '/assets/site.css',
+    '/status': '/status',
+    'https://example.com/blog/feed.xml': 'https://example.com/blog/feed.xml',
+    '//cdn.example.com/blog/feed.xml': '//cdn.example.com/blog/feed.xml',
+    '#top': '#top',
+    '?page=2': '?page=2',
+  }
+}
+
+function assertLinks(where: string, links: Array<{ href?: string; hreflang?: string }>, prefix: string) {
+  const want = headWants(prefix)
+  const wanted = Object.entries(want).map(([from, to]) => to)
+  const got = links.filter((l) => l.hreflang === undefined).map((l) => l.href)
+  assert(JSON.stringify(got) === JSON.stringify(wanted), `${where}: ${JSON.stringify(got)}, want ${JSON.stringify(wanted)}`)
+  // A link that names its language is left as written.
+  assert(links.some((l) => l.hreflang === 'zh-CN' && l.href === '/blog'), `${where}: the hreflang link changed`)
+}
+
+test('the links of a head get the prefix of the language, in the browser after a navigation', async () => {
+  for (const [url, language, always, prefix] of [
+    ['/blog', 'zh-CN', false, ''],
+    ['/en-US/blog', 'en-US', false, '/en-US'],
+    ['/zh-CN/blog', 'zh-CN', true, '/zh-CN'],
+  ] as const) {
+    // The router starts on the store and goes to the blog, as a navigation does.
+    const { router } = await client(url.replace('blog', 'store'), language, always)
+    router.history.push(url)
+    await router.load()
+    const tags = pageLinks(router, () => language)(headTags(router.state.matches as never))
+    const links = tags.filter((t) => t.tag === 'link').map((t) => t.attrs as { href?: string; hreflang?: string })
+    assertLinks(`${language}${always ? ' always' : ''}`, links, prefix)
+    const meta = tags.find((t) => t.tag === 'meta' && t.attrs.name === 'feed')
+    assert(meta?.attrs.content === '/blog/feed.xml', 'the content of a meta changed')
+  }
+})
+
+test('the links of a head get the prefix of the language, in the server render', async () => {
+  for (const [url, language, prefix] of [['/blog', 'zh-CN', ''], ['/en-US/blog', 'en-US', '/en-US']] as const) {
+    const html = await render(url, language)
+    const links = [...html.matchAll(/<link ([^>]*)>/g)].map((m) => {
+      const attrs: Record<string, string> = {}
+      for (const a of m[1]!.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]!] = a[2]!.replaceAll('&amp;', '&')
+      return attrs
+    })
+    assertLinks(language, links.filter((l) => l.rel !== 'stylesheet' || l.href === '/assets/site.css'), prefix)
+    assert(html.includes('<meta name="feed" content="/blog/feed.xml">'), `${language}: the content of a meta changed`)
   }
 })
 

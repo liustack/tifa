@@ -6,7 +6,7 @@ import { askedByLoad, createAppRouter } from './router'
 import { initialSnapshot, SessionContext, type SessionEnvelope } from './session'
 import { LanguageContext, toLanguage } from './language'
 import { AlternatesContext } from './alternates'
-import { makeRewrite } from './prefix'
+import { makeRewrite, prefixLinks } from './prefix'
 import { i18n } from '../i18n.gen'
 import { injected, rootElementId, TifaError, type Injected, type InjectedResult, type Source } from './data'
 import {
@@ -142,8 +142,8 @@ function carried(a: RenderInput['alternates']): RenderInput['alternates'] {
 
 // pageHead is the tags of the head: those of the matched routes, then the links of the versions of
 // the page in other languages.
-function pageHead(matches: Parameters<typeof headTags>[0], input: RenderInput) {
-  const own = headTags(matches)
+function pageHead(matches: Parameters<typeof headTags>[0], input: RenderInput, router: Parameters<typeof prefixLinks>[0]) {
+  const own = prefixLinks(router, headTags(matches))
   const site = input.alternates?.site ?? ''
   return pageOwnTags(own, site).concat(alternateTags(own, input.alternates, site))
 }
@@ -276,7 +276,7 @@ export function serve(routeTree: AnyRoute, htmlAttributes: HTMLAttributes = defa
           assetTags +
           (input.preload ?? '') +
           headStart +
-          headHTML(pageHead(matches, input), nonce) +
+          headHTML(pageHead(matches, input, router), nonce) +
           bodyStart +
           root +
           '</div>' +

@@ -14,6 +14,7 @@ import { LanguageContext } from './language'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { pageOwnTags, alternateTags, type Alternate, type PageAlternates, type PageLinks } from './head'
 import { canonicalNumber } from './searchcodec'
+import { prefixLinks } from './prefix'
 
 export type { Alternate, PageAlternates }
 
@@ -199,7 +200,8 @@ function versionsOf(router: Located, language: string): { list: readonly Alterna
 // made absolute, and the links of its versions. The head is
 // written when the matches of a navigation are committed, and the location is the new one then.
 export function pageLinks(router: Located, language: () => string): PageLinks {
-  return (own) => {
+  return (given) => {
+    const own = prefixLinks(router as never, given)
     const tags = pageOwnTags(own, site)
     const found = versionsOf(router, language())
     // A page that is not found has no canonical URL and no versions, only its own tags.

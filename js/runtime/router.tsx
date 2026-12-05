@@ -249,6 +249,12 @@ function servedByGo(publicPaths: readonly string[], pathname: string) {
   }
 }
 
+// isServedByGo is servedByGo for the public paths of the router's tree.
+export function isServedByGo(router: AnyRouter, pathname: string): boolean {
+  const { publicPaths } = router.routeTree.options.staticData as RootData
+  return servedByGo(publicPaths, pathname)
+}
+
 // leave is the beforeLoad of the root route. A navigation in the browser to a path Go serves as a
 // file loads the document instead, and so does a preload of it, which the router drops. A server
 // render does not: Go renders a path under /assets/ or /__tifa/ that no file answers, and a page

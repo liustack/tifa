@@ -5,7 +5,8 @@
 
 import type { AnyRouter, LocationRewrite } from '@tanstack/react-router'
 import type { I18n } from '../i18n.gen'
-import { isPage, routesAt } from './router'
+import type { Tag } from './head'
+import { isPage, isServedByGo, routesAt } from './router'
 
 // PrefixRewrite takes the language prefix off a URL on the way in and puts the prefix of the
 // document's language on on the way out, for the routes that have that language.
@@ -15,6 +16,10 @@ export interface PrefixRewrite extends LocationRewrite {
   readonly pathOnly: true
   // The language of the document.
   readonly language: string
+  // link is href as the document writes it: a path that starts with one / gets the prefix a Link to
+  // it gets, with its query and hash kept. Any other href, a path of a file Go serves and a path no
+  // route of the document's language claims stay as they are.
+  link(href: string): string
   // Gives the rewrite the router it matches routes with. createAppRouter calls it.
   attach(router: AnyRouter): void
   // holds says whether the document can show the route that the plain path (no prefix) matches:
@@ -95,9 +100,19 @@ export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
     const languages = languagesAt(pathname)
     return languages ? languages.includes(language) : language === i18n.default
   }
+  // prefixed is the public path of the plain path pathname.
+  const prefixed = (pathname: string) =>
+    (language !== i18n.default || i18n.always) && languagesAt(pathname)?.includes(language) && !isServedByGo(router!, pathname)
+      ? '/' + language + (pathname === '/' ? '' : pathname)
+      : pathname
   return {
     language,
     pathOnly: true,
+    link(href) {
+      if (!href.startsWith('/') || href.startsWith('//')) return href
+      const end = href.search(/[?#]/)
+      return end < 0 ? prefixed(href) : prefixed(href.slice(0, end)) + href.slice(end)
+    },
     attach(r) {
       router = r
       // The router parsed its first location before it had routes and this rewrite, so input
@@ -142,8 +157,7 @@ export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
       return url
     },
     output: ({ url }) => {
-      if ((language !== i18n.default || i18n.always) && languagesAt(url.pathname)?.includes(language))
-        url.pathname = '/' + language + (url.pathname === '/' ? '' : url.pathname)
+      url.pathname = prefixed(url.pathname)
       return url
     },
   }
@@ -154,4 +168,19 @@ export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
 export function reaches(router: { options: { rewrite?: unknown } }, href: string): boolean {
   // attach gave the router its rewrite, and router-core keeps the object it was given in options.
   return (router.options.rewrite as PrefixRewrite | undefined)?.reaches(href) ?? true
+}
+
+// prefixLinks gives the links of the head the prefix the router's rewrite gives a Link: the href of
+// each link tag that is a path (see PrefixRewrite.link). A link that names a language with hreflang
+// is left as written. The meta, script and style tags and the tags of a router without languages
+// are the ones given.
+export function prefixLinks(router: { options?: { rewrite?: unknown } }, tags: ReadonlyArray<Tag>): Tag[] {
+  const rewrite = router.options?.rewrite as PrefixRewrite | undefined
+  if (!rewrite) return tags.slice()
+  return tags.map((tag) => {
+    const href = tag.attrs.href
+    if (tag.tag !== 'link' || typeof href !== 'string' || tag.attrs.hreflang !== undefined) return tag
+    const linked = rewrite.link(href)
+    return linked === href ? tag : { ...tag, attrs: { ...tag.attrs, href: linked } }
+  })
 }
