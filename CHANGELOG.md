@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.9] - 2026-12-06
+
 ### Fixed
 
 - On a site with languages, the `href` of a link in the `links` of a `head` or `documentHead` that is a path starting with one `/`, such as `{ rel: 'alternate', type: 'application/rss+xml', href: '/rss.xml' }`, gets the language prefix a `Link` gets, on the server and after a navigation in the browser. An app no longer builds the prefix in its `head` itself. A full URL, a `//` URL, an address of only a query or a hash, a link with `hreflang` (also written `hrefLang`), the `content` of a meta tag, a path no route serves, a path that starts with a language and a file of `public/` or under `/assets/` stay as written, as Go leaves them when it gives a redirect the prefix. A link in a `head` that already carries the prefix, such as `/en-US/rss.xml`, still goes where it says. A file of `public/` under the path of an area, such as `/store/logo.svg`, no longer gets the prefix in a link built by the router either, and its URL with a prefix is a 404 page, as Go answers it, not a redirect to the file. [A site in several languages](docs/guides/i18n.md#links-that-are-not-a-link) has the example.
