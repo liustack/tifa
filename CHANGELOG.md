@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Added
+
+- `tifa.SiteURL()` returns `site.url` of `tifa.yaml` without a trailing slash, `""` when it is not set, for the links Go writes in full, such as an RSS feed or structured data. An app no longer needs a second copy of the address in a constant. It works like `tifa.Languages()`: a package-level `var` may call it, `tifa build` and `tifa dev` build it into the program, and `go test` and `go run` read `tifa.yaml` of the module. `site.url` is a setting of the project file only, so the program has no other value at run time. See [Search engines and language models](docs/guides/seo.md#turn-it-on).
+
 ## [0.12.8] - 2026-12-05
 
 ### Changed

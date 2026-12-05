@@ -602,7 +602,7 @@ func (p *devPipeline) GoBuild(ctx context.Context) error {
 		return err
 	}
 	// The program of tifa dev follows build.debug_info, which costs about 0.1 s of a rebuild when on,
-	// and keeps full paths. It needs the languages of the last analysis.
+	// and keeps full paths. It needs the languages and the site URL of the last analysis.
 	settings, err := codegen.BuildSettings(p.root)
 	if err != nil {
 		return err
@@ -610,7 +610,7 @@ func (p *devPipeline) GoBuild(ctx context.Context) error {
 	if p.debugInfo != nil {
 		settings.DebugInfo = *p.debugInfo
 	}
-	flags, err := devBuildFlags(ctx, p.root, settings, languagesLDFlag(p.m))
+	flags, err := devBuildFlags(ctx, p.root, settings, programLDFlags(p.m))
 	if err != nil {
 		return err
 	}

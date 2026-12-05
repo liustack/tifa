@@ -101,7 +101,7 @@ Vite and compiles the executable, which embeds .tifa/dist, with CGO_ENABLED=0.`,
 			if err != nil {
 				return err
 			}
-			flags, err := buildFlags(cmd.Context(), root, withDebugInfoFlag(cmd, settings), languagesLDFlag(m))
+			flags, err := buildFlags(cmd.Context(), root, withDebugInfoFlag(cmd, settings), programLDFlags(m))
 			if err != nil {
 				return err
 			}
@@ -271,6 +271,22 @@ func languagesLDFlag(m *analyze.Manifest) string {
 	return "-X " + languagesVar + "=list:" + list
 }
 
+// siteURLVar is the variable of package tifa that tifa.SiteURL reads, which tifa build and tifa dev
+// set with -X.
+const siteURLVar = "github.com/liustack/tifa.siteURLFlag"
+
+// siteURLLDFlag is the -X flag that gives the program site.url of the manifest. An app without
+// site.url sets the variable to the empty URL, which tifa.SiteURL tells from not being set.
+func siteURLLDFlag(m *analyze.Manifest) string {
+	return "-X " + siteURLVar + "=url:" + m.SiteURL
+}
+
+// programLDFlags are the -X flags tifa build and tifa dev give the program: the languages and the
+// site URL.
+func programLDFlags(m *analyze.Manifest) string {
+	return languagesLDFlag(m) + " " + siteURLLDFlag(m)
+}
+
 // addDebugInfoFlag gives cmd the flag --debug-info, which sets build.debug_info for one run.
 func addDebugInfoFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("debug-info", false, "keep the DWARF debug info in the program for a debugger such as Delve, over build.debug_info of tifa.yaml (--debug-info=false leaves it out)")
@@ -297,7 +313,7 @@ func devBuildFlags(ctx context.Context, root string, settings config.Build, x st
 
 // buildFlags are the flags of go build in tifa build: -trimpath and the ldflags of GOFLAGS with -w,
 // unless build.debug_info keeps the DWARF debug info and the paths a debugger reads, and with x,
-// which the program needs (see languagesLDFlag). -trimpath takes the folders of the machine that
+// which the program needs (see programLDFlags). -trimpath takes the folders of the machine that
 // builds out of the program, so its panics name a file by its path in its module. It is left out
 // when GOFLAGS already has -trimpath, in any form, since a flag on the command line would win over it.
 func buildFlags(ctx context.Context, root string, settings config.Build, x string) ([]string, error) {

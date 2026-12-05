@@ -46,6 +46,15 @@ A page with a canonical URL also gets `<meta property="og:url">` with the same U
 
 Without `site.url` none of this happens: no canonical link, no sitemap and no `robots.txt`. A file in `public/` or a route of the app at one of these paths wins over Tifa's, so an app that has its own sitemap keeps it.
 
+A link that Go writes in full, such as the `<link>` of an RSS feed, needs the same address. `tifa.SiteURL()` returns `site.url` without a trailing slash, and `""` when it is not set, so the app keeps no second copy of it:
+
+```go
+// app/feed.go
+var blogLink = tifa.SiteURL() + "/blog" // https://shop.example.com/blog
+```
+
+A package-level `var` may call it. It gives the same value under `tifa build`, `tifa dev`, `go test` and `go run`. The two Tifa commands build it into the program, and the other two read `tifa.yaml` of the module. `site.url` is read from `tifa.yaml` only, so the program has no other value at run time.
+
 A site whose pages all have fixed paths, such as `/`, `/about` and `/pricing`, needs nothing more. Its sitemap is complete.
 
 ## Share cards

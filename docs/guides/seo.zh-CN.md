@@ -3,7 +3,7 @@ summary: '搜索引擎和语言模型怎样找到 Tifa 站点：site.url、sitem
 description: '让搜索引擎通过 sitemap 找到每个公开页面，让 ChatGPT、Claude 以 Markdown 读到你的文章，分享出去的链接带上卡片。'
 audience: app
 order: 8
-translatedFrom: 9533e6715663
+translatedFrom: 049498cf4a9c
 read_when:
   - '设置页面的标题、描述或分享卡片（`og:title`、`og:image`、`twitter:card`），或者站点链接在聊天或信息流里不显示图片'
   - '让搜索引擎收录 Tifa 站点，或者添加 sitemap 或 robots.txt'
@@ -46,6 +46,15 @@ site:
 带 canonical URL 的页面还会得到 `<meta property="og:url">`，URL 相同，这样被分享的链接指向的是去掉了跟踪参数的页面。路由的 `head` 或根布局的 `documentHead` 里的 `og:url` 优先，页面上只留那一个。页面自己写了 canonical 时，`og:url` 重复那个 URL。
 
 没有 `site.url`，这一切都不会发生：没有 canonical 链接，没有 sitemap，也没有 `robots.txt`。`public/` 里的文件，或应用在这些路径上的路由，优先于 Tifa 的，所以已经有自己 sitemap 的应用会保留它。
+
+Go 写出完整链接时，比如 RSS 订阅的 `<link>`，要用同一个地址。`tifa.SiteURL()` 返回不带末尾斜杠的 `site.url`，没设置时返回 `""`，所以应用里不用再留第二份：
+
+```go
+// app/feed.go
+var blogLink = tifa.SiteURL() + "/blog" // https://shop.example.com/blog
+```
+
+包级的 `var` 也可以调用它。在 `tifa build`、`tifa dev`、`go test` 和 `go run` 下它给出同样的值。两个 Tifa 命令把它构建进程序，另外两个则读取模块的 `tifa.yaml`。`site.url` 只从 `tifa.yaml` 读取，所以程序在运行时没有别的值。
 
 所有页面路径都固定的站点，比如 `/`、`/about` 和 `/pricing`，不需要再做别的。它的 sitemap 是完整的。
 

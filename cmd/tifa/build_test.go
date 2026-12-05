@@ -510,3 +510,22 @@ func TestDebugInfoFlagOverridesTheFile(t *testing.T) {
 		t.Errorf("restartArgs = %q, want --debug-info=true", got)
 	}
 }
+
+func TestSiteURLLDFlag(t *testing.T) {
+	if got, want := siteURLLDFlag(&analyze.Manifest{}), "-X github.com/liustack/tifa.siteURLFlag=url:"; got != want {
+		t.Errorf("no site.url: %q, want %q", got, want)
+	}
+	m := &analyze.Manifest{SiteURL: "https://shop.example.com"}
+	if got, want := siteURLLDFlag(m), "-X github.com/liustack/tifa.siteURLFlag=url:https://shop.example.com"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// tifa build and tifa dev give the program the languages and the site URL in one -X list.
+func TestProgramLDFlags(t *testing.T) {
+	m := &analyze.Manifest{SiteURL: "https://shop.example.com", I18n: &analyze.I18n{Languages: []string{"de", "en"}}}
+	want := "-X github.com/liustack/tifa.languagesFlag=list:de,en -X github.com/liustack/tifa.siteURLFlag=url:https://shop.example.com"
+	if got := programLDFlags(m); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
