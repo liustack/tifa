@@ -45,6 +45,22 @@ test('a route Go serves is prefixed by the most specific route that matches, as 
   assert(href(always, '/blog/feed.xml') === '/zh-CN/blog/feed.xml' && href(always, '/a/b') === '/zh-CN/a/b', 'always')
 })
 
+// With site.url Tifa answers these files only at their own paths, never with a prefix.
+test('the files of the site are no pages and have no prefix', async () => {
+  const en = await client('/en-US', 'en-US')
+  for (const file of ['/sitemap.xml', '/robots.txt', '/llms.txt', '/llms-full.txt']) {
+    assert(href(en, file) === file, `${file}: ${href(en, file)}`)
+    assert(reaches(en, '/en-US' + file) === false && reaches(en, file) === false, `${file} is shown in place`)
+  }
+  // The Markdown version of a page is served in every language, with the prefix.
+  assert(href(en, '/blog/hello.md') === '/en-US/blog/hello.md', href(en, '/blog/hello.md'))
+  // A Go route with only a POST is no link target, and stays out of the table unless it answers a URL
+  // of a page, as /blog/draft answers one of /blog/{slug}: ServeMux gives it that GET, a 405.
+  const table = JSON.stringify(languages.go)
+  assert(!table.includes('/hook') && table.includes('/blog/draft'), table)
+  assert(reaches(en, '/en-US/blog/draft') === false && reaches(en, '/en-US/blog/hello') === true, 'the route of the POST')
+})
+
 test('the links of a head follow what Go does with a path', async () => {
   const links = async (url: string, language: string, always = false) => {
     const router = await client(url, language, always)
