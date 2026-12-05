@@ -1424,8 +1424,9 @@ func needsSearchText(n *tsNode) bool {
 // page or Layout has those of its node, and the route that shows the 404 of a Layout those of that
 // Layout. A route outside every area is left out: it has no language and is never prefixed. The
 // routes of Go that have no page, such as an RSS feed, are no routes of the route tree: go lists
-// their paths in ServeMux syntax, grouped by the languages of their area, so that the router
-// prefixes their URLs like those of pages and sends the browser to the server for them. An app
+// their paths in ServeMux syntax, grouped by the languages of their area (a group with no language
+// holds those outside every area), so that the router prefixes their URLs like those of pages and
+// sends the browser to the server for them. An app
 // without languages gets the module with undefined.
 func i18nModule(i *analyze.I18n, goRoutes []analyze.Route, nodes []*tsNode, routes []*tsRoute) []byte {
 	var b strings.Builder
@@ -1434,7 +1435,7 @@ func i18nModule(i *analyze.I18n, goRoutes []analyze.Route, nodes []*tsNode, rout
 // of the routes of the route tree that are in an area, by their TanStack route IDs: a Layout, a
 // page, and the route that shows the 404 of a Layout. A route outside every area has none, is
 // never prefixed, and is not here. go holds the paths of the routes of Go that have no page, in
-// ServeMux syntax, each group after the languages of its area.
+// ServeMux syntax, each group after the languages of its area, none outside every area.
 `)
 	if i == nil {
 		b.WriteString("export const i18n: I18n | undefined = undefined\n")
@@ -1462,7 +1463,7 @@ func i18nModule(i *analyze.I18n, goRoutes []analyze.Route, nodes []*tsNode, rout
 		b.WriteString("  },\n")
 		groups := map[string][]string{}
 		for _, r := range goRoutes {
-			if !r.Page && len(r.Languages) > 0 {
+			if !r.Page {
 				key := jsStrings(r.Languages)
 				groups[key] = append(groups[key], r.Path)
 			}
@@ -1484,7 +1485,7 @@ export interface I18n {
   readonly always: boolean
   readonly languages: readonly string[]
   readonly routes: { readonly [routeId: string]: readonly string[] }
-  // The routes of Go without a page: the languages of their area, then their paths in ServeMux syntax.
+  // The routes of Go without a page: the languages of their area (none outside every area), then their paths in ServeMux syntax.
   readonly go: ReadonlyArray<readonly [readonly string[], ...string[]]>
 }
 `)

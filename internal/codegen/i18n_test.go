@@ -74,7 +74,7 @@ func TestAppGoCarriesTheLanguages(t *testing.T) {
 }
 
 // The routes of Go without a page are in the table by the paths of their area, grouped by its
-// languages. A route outside every area and a route with a page are not.
+// languages. A route outside every area is in a group with no language, and a route with a page is not there.
 func TestLanguageTableHoldsTheGoRoutesOfAnArea(t *testing.T) {
 	m := i18nManifest()
 	both := []string{"zh-CN", "en-US"}
@@ -88,12 +88,9 @@ func TestLanguageTableHoldsTheGoRoutesOfAnArea(t *testing.T) {
 		t.Fatal(err)
 	}
 	table := string(files["i18n.gen.ts"])
-	want := "  go: [\n    [[\"zh-CN\", \"en-US\"], \"/store/feed.xml\", \"/store/items/{id}\"],\n  ],\n"
+	want := "  go: [\n    [[\"zh-CN\", \"en-US\"], \"/store/feed.xml\", \"/store/items/{id}\"],\n    [[], \"/status\"],\n  ],\n"
 	if !strings.Contains(table, want) {
 		t.Errorf("i18n.gen.ts lacks %q:\n%s", want, table)
-	}
-	if strings.Contains(table, "/status") {
-		t.Errorf("a route outside every area is in the table:\n%s", table)
 	}
 }
 
@@ -107,7 +104,7 @@ func TestLanguageTableOfTheBrowser(t *testing.T) {
 // of the routes of the route tree that are in an area, by their TanStack route IDs: a Layout, a
 // page, and the route that shows the 404 of a Layout. A route outside every area has none, is
 // never prefixed, and is not here. go holds the paths of the routes of Go that have no page, in
-// ServeMux syntax, each group after the languages of its area.
+// ServeMux syntax, each group after the languages of its area, none outside every area.
 export const i18n: I18n | undefined = {
   default: "zh-CN",
   always: false,
@@ -124,7 +121,7 @@ export interface I18n {
   readonly always: boolean
   readonly languages: readonly string[]
   readonly routes: { readonly [routeId: string]: readonly string[] }
-  // The routes of Go without a page: the languages of their area, then their paths in ServeMux syntax.
+  // The routes of Go without a page: the languages of their area (none outside every area), then their paths in ServeMux syntax.
   readonly go: ReadonlyArray<readonly [readonly string[], ...string[]]>
 }
 `

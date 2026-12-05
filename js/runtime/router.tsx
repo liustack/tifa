@@ -249,10 +249,14 @@ function servedByGo(publicPaths: readonly string[], pathname: string) {
   }
 }
 
-// isServedByGo is servedByGo for the public paths of the router's tree.
-export function isServedByGo(router: AnyRouter, pathname: string): boolean {
+// isPublicFile says whether pathname is the path of a file of the public folder.
+export function isPublicFile(router: AnyRouter, pathname: string): boolean {
   const { publicPaths } = router.routeTree.options.staticData as RootData
-  return servedByGo(publicPaths, pathname)
+  try {
+    return publicPaths.includes(decodeURIComponent(pathname))
+  } catch {
+    return false
+  }
 }
 
 // leave is the beforeLoad of the root route. A navigation in the browser to a path Go serves as a
@@ -276,10 +280,15 @@ export function leave(publicPaths: readonly string[]) {
 export function isPage(router: AnyRouter, pathname: string): boolean {
   const { publicPaths } = router.routeTree.options.staticData as RootData
   if (servedByGo(publicPaths, pathname)) return false
+  return pageAt(router, pathname) !== undefined
+}
+
+// pageAt is the route with a page that matches the whole of pathname, undefined when there is none.
+export function pageAt(router: AnyRouter, pathname: string): AnyRoute | undefined {
   // A URL that only starts with the path of a route matches that route with the rest in **.
   const [, params, found] = router.getMatchedRoutes(pathname)
-  if (params['**'] !== undefined) return false
-  return (found?.options.staticData as PageData | undefined)?.page === true
+  if (params['**'] !== undefined) return undefined
+  return (found?.options.staticData as PageData | undefined)?.page === true ? found : undefined
 }
 
 // notFoundMessage is the public message of a 404, the one Go gives tifa.ErrNotFound.

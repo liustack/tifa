@@ -6,7 +6,7 @@
 import type { AnyRouter, LocationRewrite } from '@tanstack/react-router'
 import type { I18n } from '../i18n.gen'
 import type { Tag } from './head'
-import { isPage, isServedByGo, routesAt } from './router'
+import { isPublicFile, pageAt, routesAt } from './router'
 
 // PrefixRewrite takes the language prefix off a URL on the way in and puts the prefix of the
 // document's language on on the way out, for the routes that have that language.
@@ -43,34 +43,64 @@ export function languageAt(i18n: I18n, pathname: string): string {
   return prefixOf(i18n, pathname) ?? i18n.default
 }
 
-// goRoutes is the paths of i18n.go, the routes of Go without a page, as the segments to match a
-// pathname with: a literal is its text, a parameter null, and the rest of a path ({name...}) is
-// true, which takes the remaining segments, none included. Made once for the table of a site.
-type GoSegments = ReadonlyArray<string | null | true>
-const goTables = new WeakMap<I18n, ReadonlyArray<readonly [readonly string[], GoSegments]>>()
+// A route of the site as the segments to match a pathname with: a literal is its text, a parameter
+// null, and the rest of a path ({name...}) is true, which takes the remaining segments, none
+// included. A trailing empty segment, the index of a folder, is dropped.
+type Segments = ReadonlyArray<string | null | true>
+
+function segmentsOf(path: string, mark: (segment: string) => string | null | true): Segments {
+  const parts = path.split('/').slice(1)
+  if (parts.length > 1 && parts[parts.length - 1] === '') parts.pop()
+  return parts.map(mark)
+}
+
+// i18n.go, the routes of Go without a page, made once for the table of a site: the languages of
+// each route, none outside every area, and its segments.
+const goTables = new WeakMap<I18n, ReadonlyArray<{ languages: readonly string[]; segments: Segments }>>()
 
 function goTable(i18n: I18n) {
   let table = goTables.get(i18n)
   if (!table) {
     table = i18n.go.flatMap(([languages, ...paths]) =>
-      paths.map((path) => [languages, path.split('/').slice(1).map((s) => (!s.startsWith('{') ? s : s.endsWith('...}') ? true : null))] as const),
+      paths.map((path) => ({ languages, segments: segmentsOf(path, (s) => (!s.startsWith('{') ? s : s.endsWith('...}') ? true : null)) })),
     )
     goTables.set(i18n, table)
   }
   return table
 }
 
-// goLanguagesAt gives the languages of the Go route without a page that pathname matches, undefined
-// when there is none. Like ServeMux, a segment is a literal or a parameter that takes any one
-// segment but an empty one.
-function goLanguagesAt(i18n: I18n, pathname: string): readonly string[] | undefined {
-  const parts = pathname.split('/').slice(1)
-  for (const [languages, segments] of goTable(i18n)) {
-    const rest = segments[segments.length - 1] === true
-    if (rest ? parts.length < segments.length - 1 : parts.length !== segments.length) continue
-    if (segments.every((segment, i) => segment === true || (segment === null ? parts[i] !== '' : segment === unescape(parts[i])))) return languages
+// matches says whether the route segments takes the path parts. Like ServeMux, a segment is a
+// literal or a parameter that takes any one segment but an empty one.
+function matches(segments: Segments, parts: readonly string[]): boolean {
+  const rest = segments[segments.length - 1] === true
+  if (rest ? parts.length < segments.length - 1 : parts.length !== segments.length) return false
+  return segments.every((segment, i) => segment === true || (segment === null ? parts[i] !== '' : segment === unescape(parts[i]!)))
+}
+
+// beats says whether the route a is more specific than b, two routes that take the same path: at the
+// first segment where they differ a literal beats a parameter and a parameter beats a rest, and a
+// route that ends where the other takes a rest beats it. This is how ServeMux picks between two
+// patterns that match one path.
+function beats(a: Segments, b: Segments): boolean {
+  const rank = (segment: string | null | true) => (typeof segment === 'string' ? 2 : segment === null ? 1 : 0)
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (i >= a.length) return true
+    if (i >= b.length) return false
+    if (rank(a[i]!) !== rank(b[i]!)) return rank(a[i]!) > rank(b[i]!)
   }
-  return undefined
+  return false
+}
+
+// goAt gives the Go route without a page that serves pathname when it is the one that ServeMux picks,
+// the most specific route that matches, a page of the tree included. undefined when a page serves it
+// or no route of Go does.
+function goAt(i18n: I18n, router: AnyRouter, pathname: string): { languages: readonly string[] } | undefined {
+  const parts = pathname.split('/').slice(1)
+  let best: { languages: readonly string[]; segments: Segments } | undefined
+  for (const route of goTable(i18n)) if (matches(route.segments, parts) && (!best || beats(route.segments, best.segments))) best = route
+  if (!best) return undefined
+  const page = pageAt(router, pathname)
+  return page && !beats(best.segments, segmentsOf(page.fullPath, (s) => (s === '$' ? true : s.startsWith('$') ? null : s))) ? undefined : best
 }
 
 function unescape(segment: string): string {
@@ -84,14 +114,12 @@ function unescape(segment: string): string {
 export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
   let router: AnyRouter | undefined
   const strip = (pathname: string, prefix: string) => pathname.slice(prefix.length + 1) || '/'
-  // A Go route without a page: no route of the tree is the page of its path.
-  const goAt = (pathname: string) => {
-    const languages = goLanguagesAt(i18n, pathname)
-    return languages && !isPage(router!, pathname) ? languages : undefined
-  }
+  const go = (pathname: string) => goAt(i18n, router!, pathname)
+  // The languages of the route that serves pathname, as the route tree tells them: the Layout that
+  // shows the 404 of a path no route matches has its own.
   const languagesAt = (pathname: string): readonly string[] | undefined => {
-    const go = goAt(pathname)
-    if (go) return go
+    const route = go(pathname)
+    if (route) return route.languages.length > 0 ? route.languages : undefined
     const matched = routesAt(router!, pathname)
     const id = matched[matched.length - 1]?.id
     return id === undefined ? undefined : i18n.routes[id]
@@ -100,18 +128,35 @@ export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
     const languages = languagesAt(pathname)
     return languages ? languages.includes(language) : language === i18n.default
   }
+  // A file Go serves answers at its own path only: a file of the public folder, and anything under
+  // /assets/ or /__tifa/ that no route of the app serves.
+  const isFile = (pathname: string) =>
+    isPublicFile(router!, pathname) ||
+    ((pathname.startsWith('/assets/') || pathname.startsWith('/__tifa/')) && !go(pathname) && !pageAt(router!, pathname))
+  const shows = language !== i18n.default || i18n.always
   // prefixed is the public path of the plain path pathname.
   const prefixed = (pathname: string) =>
-    (language !== i18n.default || i18n.always) && languagesAt(pathname)?.includes(language) && !isServedByGo(router!, pathname)
+    shows && prefixOf(i18n, pathname) === undefined && !isFile(pathname) && languagesAt(pathname)?.includes(language)
       ? '/' + language + (pathname === '/' ? '' : pathname)
       : pathname
+  // claimed is the languages of the route that serves pathname, undefined when no route does.
+  const claimed = (pathname: string): readonly string[] | undefined => {
+    const route = go(pathname)
+    if (route) return route.languages
+    const page = pageAt(router!, pathname)
+    return page ? (i18n.routes[page.id] ?? []) : undefined
+  }
   return {
     language,
     pathOnly: true,
     link(href) {
       if (!href.startsWith('/') || href.startsWith('//')) return href
       const end = href.search(/[?#]/)
-      return end < 0 ? prefixed(href) : prefixed(href.slice(0, end)) + href.slice(end)
+      const path = end < 0 ? href : href.slice(0, end)
+      // As Go gives a path of the site the prefix (withLanguage in server/language.go): not one that
+      // starts with a language, not a file, and only one that a route with the language serves.
+      if (!shows || prefixOf(i18n, path) !== undefined || isFile(path) || !claimed(path)?.includes(language)) return href
+      return '/' + language + (path === '/' ? '' : path) + (end < 0 ? '' : href.slice(end))
     },
     attach(r) {
       router = r
@@ -143,7 +188,7 @@ export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
       if ((prefix ?? i18n.default) !== language) return false
       const plain = prefix === undefined ? url.pathname : strip(url.pathname, prefix)
       // A Go route has no page to show: the browser loads it from the server.
-      return holds(plain) && !goAt(plain)
+      return holds(plain) && !go(plain)
     },
     input: ({ url }) => {
       const prefix = prefixOf(i18n, url.pathname)
@@ -152,7 +197,8 @@ export function makeRewrite(i18n: I18n, language: string): PrefixRewrite {
       // A prefix that the route has no language for is a 404, as it is in Go: the URL stays whole,
       // so that no route matches it. (The router has no routes yet while it parses its first
       // location, attach parses it again.)
-      if (router && !languagesAt(rest)?.includes(prefix)) return url
+      // A file answers at its own path only: with a prefix it is a URL no route matches.
+      if (router && (isFile(rest) || !languagesAt(rest)?.includes(prefix))) return url
       url.pathname = rest
       return url
     },
@@ -179,7 +225,7 @@ export function prefixLinks(router: { options?: { rewrite?: unknown } }, tags: R
   if (!rewrite) return tags.slice()
   return tags.map((tag) => {
     const href = tag.attrs.href
-    if (tag.tag !== 'link' || typeof href !== 'string' || tag.attrs.hreflang !== undefined) return tag
+    if (tag.tag !== 'link' || typeof href !== 'string' || Object.keys(tag.attrs).some((name) => name.toLowerCase() === 'hreflang')) return tag
     const linked = rewrite.link(href)
     return linked === href ? tag : { ...tag, attrs: { ...tag.attrs, href: linked } }
   })
