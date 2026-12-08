@@ -84,6 +84,7 @@ type Collection struct {
 	Dir       string
 	Languages []string
 	Match     string
+	Dated     bool
 	// Type is T, qualified by its full import path.
 	Type string
 }
@@ -200,7 +201,7 @@ func (a *analyzer) content() *Content {
 		}
 		c.Collections = append(c.Collections, coll)
 		colls = append(colls, scan.Collection{
-			Name: coll.Dir, Languages: coll.Languages, Match: coll.Match, Schema: schema,
+			Name: coll.Dir, Languages: coll.Languages, Match: coll.Match, Dated: coll.Dated, Schema: schema,
 			Type: shortType(d.pkg.TypesInfo.Types[typeArg(d.call)].Type), LanguagesAt: languagesAt,
 		})
 	}
@@ -350,6 +351,14 @@ func (a *analyzer) declaration(d declaration, byDir map[string]*ast.Ident) (coll
 				continue
 			}
 			coll.Match = m
+		case "Dated":
+			v, isBool := boolLit(kv.Value, info)
+			if !isBool {
+				a.errorAtDoc(docContent, kv.Value.Pos(), "Dated must be true or false written in place")
+				ok = false
+				continue
+			}
+			coll.Dated = v
 		}
 	}
 	if !hasDir {
@@ -439,4 +448,17 @@ func (a *analyzer) schemaType(t types.Type) bool {
 		}
 	}
 	return false
+}
+
+// boolLit reads the predeclared true or false written in place.
+func boolLit(e ast.Expr, info *types.Info) (v, ok bool) {
+	id, isIdent := ast.Unparen(e).(*ast.Ident)
+	if !isIdent || (id.Name != "true" && id.Name != "false") {
+		return false, false
+	}
+	c, isConst := info.Uses[id].(*types.Const)
+	if !isConst || c.Pkg() != nil {
+		return false, false
+	}
+	return id.Name == "true", true
 }

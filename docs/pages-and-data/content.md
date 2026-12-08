@@ -71,11 +71,12 @@ type Doc struct {
 | `Dir` | Required. The folder under `content/` that holds the collection, also its name in errors and in the build. Letters, digits, `-` and `_` only, no `/`. |
 | `Languages` | Optional. The languages of the collection, the default first: `tifa.Languages()` for the languages of the site, or a list of string literals. With it, the first level under `content/<Dir>/` is one folder per language. |
 | `Match` | Optional. A pattern that keeps only some of the files, see [Which files are entries](#which-files-are-entries). |
+| `Dated` | Optional, `true` or `false` written in place. With `true`, every entry needs a `date` in its front matter: one without it fails the build, and in the TypeScript type of the entries `date` is a `string`, not optional. Without it, a `date` is optional, as for docs. |
 
 The build reads `content.go` without running it, so:
 
 - `content.Define` is written only as the value of a package-level `var` in `content.go`. Anywhere else (another file, a function, `init()`, an assignment) fails the build.
-- The argument is a `content.Source{...}` literal written in place, with its fields named. `Dir` and `Match` are string literals and `Languages` is `tifa.Languages()` or a `[]string{...}` of string literals, not constants or variables.
+- The argument is a `content.Source{...}` literal written in place, with its fields named. `Dir` and `Match` are string literals, `Dated` is `true` or `false`, and `Languages` is `tifa.Languages()` or a `[]string{...}` of string literals, not constants or variables.
 - The type is a named struct of the app's module that embeds `content.Entry` (not a pointer to it).
 - Two collections cannot read the same `Dir`.
 - Every folder under `content/` needs a collection, also in an app without `content.go`. A folder that no collection reads fails the build, which catches a typo in a folder name. Folders whose names start with `.` or `_` are left alone.

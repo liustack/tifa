@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Added
+
+- `content.Source` has `Dated bool`. With `Dated: true`, an entry without a `date` in its front matter fails the build and the message says what to add, and the TypeScript type of the entries of that collection has `date: string` instead of an optional `date`, so a page needs no `post.date!`. Write `true` or `false` in place. Without it nothing changes. See [Declaring a collection](docs/pages-and-data/content.md#declaring-a-collection).
+
 ### Changed
 
 - `Validate` of a content schema runs on drafts too, in `tifa dev` as before and now in `tifatest.LoadContent`, so `go test` and the test step of `tifa check`. Before, a draft was left out before `Validate` ran, so a rule about drafts (a `status` that goes with `draft: true`) needed a test that read the files. The draft still never reaches the collection or the program, so a rule can relax with `p.Draft`. See [Rules the build cannot check](docs/pages-and-data/content.md#rules-the-build-cannot-check-validate).

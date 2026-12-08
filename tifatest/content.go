@@ -51,7 +51,7 @@ func LoadContent(t testing.TB) {
 			}
 		}
 		scanned = append(scanned, scan.Collection{
-			Name: c.Source.Dir, Languages: c.Source.Languages, Match: c.Source.Match,
+			Name: c.Source.Dir, Languages: c.Source.Languages, Match: c.Source.Match, Dated: c.Source.Dated,
 			Schema: tree, Type: c.Schema.String(),
 		})
 	}

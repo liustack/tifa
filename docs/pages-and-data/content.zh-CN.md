@@ -3,7 +3,7 @@ summary: '应用怎样把文字作为 Markdown 放在 content/ 下：content.go�
 description: '用 Markdown 文件撑起博客、文档或发布说明，构建时按 Go 结构体检查 front matter，在 Load 里像普通数据一样读取。'
 audience: app
 order: 9
-translatedFrom: 8b0902f41325
+translatedFrom: 057ce8844bf7
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -72,11 +72,12 @@ type Doc struct {
 | `Dir` | 必填。`content/` 下存放这个集合的文件夹，也是它在错误信息和构建里的名字。只能用字母、数字、`-` 和 `_`，不能有 `/`。 |
 | `Languages` | 可选。集合的语言，默认语言排第一：用 `tifa.Languages()` 取站点的语言，或者写一个字符串字面量的列表。设置了它之后，`content/<Dir>/` 下的第一层，每种语言一个文件夹。 |
 | `Match` | 可选。一个只保留部分文件的模式，见[哪些文件是条目](#which-files-are-entries)。 |
+| `Dated` | 可选，就地写 `true` 或 `false`。设为 `true` 时，每个条目的 front matter 都要有 `date`：缺了就让构建失败，条目的 TypeScript 类型里 `date` 是 `string`，不是可选的。不设时 `date` 是可选的，比如文档集合。 |
 
 构建读取 `content.go` 时不会运行它，所以：
 
 - `content.Define` 只能写成 `content.go` 里某个包级 `var` 的值。写在别处（另一个文件、函数、`init()`、赋值语句）会让构建失败。
-- 参数是就地写出的 `content.Source{...}` 字面量，字段要写上名字。`Dir` 和 `Match` 是字符串字面量，`Languages` 是 `tifa.Languages()` 或由字符串字面量组成的 `[]string{...}`，不能是常量或变量。
+- 参数是就地写出的 `content.Source{...}` 字面量，字段要写上名字。`Dir` 和 `Match` 是字符串字面量，`Dated` 是 `true` 或 `false`，`Languages` 是 `tifa.Languages()` 或由字符串字面量组成的 `[]string{...}`，不能是常量或变量。
 - 类型是应用模块里的一个命名结构体，并且嵌入 `content.Entry`（不是指向它的指针）。
 - 两个集合不能读同一个 `Dir`。
 - `content/` 下的每个文件夹都需要一个集合，没有 `content.go` 的应用也一样。没有任何集合读取的文件夹会让构建失败，这样就能抓出文件夹名里的拼写错误。名字以 `.` 或 `_` 开头的文件夹不管。

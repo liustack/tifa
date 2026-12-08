@@ -22,7 +22,9 @@ type Collection struct {
 	Name      string
 	Languages []string
 	Match     string
-	Schema    *Node
+	// Dated is Source.Dated: an entry without a date is an error.
+	Dated  bool
+	Schema *Node
 	// Type names the schema type in messages, such as myblog.Post.
 	Type string
 	// LanguagesAt is where Languages is written, such as content.go:9:60, "" when not known.
@@ -367,6 +369,10 @@ func (s *scanner) entries(c Collection, cands []candidate) ([]content.Record, []
 			s.res.Warnings = append(s.res.Warnings, Error{File: x.file, Line: w.at.line, Col: w.at.col, Msg: w.msg}.Error())
 		}
 		if len(m.errs) > 0 {
+			continue
+		}
+		if c.Dated && m.date.IsZero() {
+			s.fail(x.file, "front matter has no date, which the collection %s needs because its content.Source has Dated: true. Add a line such as date: 2026-11-20", c.Name)
 			continue
 		}
 		id := strings.TrimSuffix(x.rel, ".md")

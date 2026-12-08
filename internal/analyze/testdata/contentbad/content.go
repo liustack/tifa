@@ -21,7 +21,7 @@ var (
 	NoEntry   = content.Define[Plain](content.Source{Dir: "e"})
 	BadMatch  = content.Define[Doc](content.Source{Dir: "x", Match: "a/**b"})
 	NoDir     = content.Define[Doc](content.Source{Match: "*.md"})
-	Inferred  = content.Define[Doc](content.Source{"x", nil, ""})
+	Inferred  = content.Define[Doc](content.Source{"x", nil, "", false})
 	Good      = content.Define[Doc](content.Source{Dir: "good"})
 )
 

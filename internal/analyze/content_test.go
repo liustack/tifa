@@ -2,6 +2,8 @@ package analyze
 
 import (
 	"fmt"
+	"go/types"
+	"golang.org/x/tools/go/packages"
 	"os"
 	"path/filepath"
 	"slices"
@@ -238,5 +240,30 @@ func TestBodyFileCannotBeTheFolderOfAnother(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("errors\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A dated collection has a date on every entry, so its TypeScript type does not make date optional.
+func TestDatedCollectionTypesHaveARequiredDate(t *testing.T) {
+	dir, _ := filepath.Abs(filepath.Join("testdata", "content"))
+	pkgs, err := packages.Load(&packages.Config{Dir: dir, Mode: packages.NeedTypes | packages.NeedName | packages.NeedImports | packages.NeedDeps | packages.NeedSyntax | packages.NeedTypesInfo}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := pkgs[0].Types.Scope().Lookup("Post").Type()
+	for _, c := range []struct {
+		dated map[string]bool
+		want  string
+	}{
+		{nil, "  date?: string\n"},
+		{map[string]bool{types.TypeString(post, nil): true}, "  date: string\n"},
+	} {
+		_, decls, _, err := TSShapes([]types.Type{post}, TSScope{Own: pkgs[0].PkgPath, Exports: []string{"PageData"}, Dated: c.dated})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(decls, "\n"), c.want) {
+			t.Errorf("dated %v: want %q in\n%s", c.dated, c.want, strings.Join(decls, "\n"))
+		}
 	}
 }

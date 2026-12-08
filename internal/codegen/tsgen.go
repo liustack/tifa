@@ -197,7 +197,7 @@ func generateTS(root string, m *analyze.Manifest, dev bool, exportsOf Exports, v
 	where := goPlace(root, m.Fset)
 	moduleOf := func(dir string, segs []pathSeg) *routeGen {
 		if modules[dir] == nil {
-			modules[dir] = &routeGen{dir: dir, pkg: m.Module + "/" + dir, segs: segs, where: where}
+			modules[dir] = &routeGen{dir: dir, pkg: m.Module + "/" + dir, segs: segs, where: where, dated: datedTypes(m)}
 		}
 		return modules[dir]
 	}
@@ -1090,6 +1090,8 @@ type routeGen struct {
 	// where names the place of a Go type in the sources for its comment in the module, see
 	// goPlace. It may be nil.
 	where func(*types.TypeName) string
+	// dated holds the schema types of the collections with Dated, see analyze.TSScope.Dated.
+	dated map[string]bool
 	// languages are those of the area the route is in, nil outside every area. A handler function
 	// of such a route calls the URL with the prefix of the page's language.
 	languages []string
@@ -1163,7 +1165,7 @@ func routeModule(g *routeGen) ([]byte, error) {
 			}
 		}
 	}
-	shapes, decls, html, err := analyze.TSShapes(goTypes, analyze.TSScope{Own: g.pkg, Exports: exports, Where: g.where})
+	shapes, decls, html, err := analyze.TSShapes(goTypes, analyze.TSScope{Own: g.pkg, Exports: exports, Where: g.where, Dated: g.dated})
 	if err != nil {
 		return nil, fmt.Errorf("codegen: %s: %w", g.dir, err)
 	}
@@ -1569,4 +1571,18 @@ func namesReactI18next(root string) (bool, error) {
 	_, dep := pkg.Dependencies["react-i18next"]
 	_, dev := pkg.DevDependencies["react-i18next"]
 	return dep || dev, nil
+}
+
+// datedTypes returns the schema types of the collections whose content.Source says Dated.
+func datedTypes(m *analyze.Manifest) map[string]bool {
+	if m.Content == nil {
+		return nil
+	}
+	dated := map[string]bool{}
+	for _, c := range m.Content.Collections {
+		if c.Dated {
+			dated[c.Type] = true
+		}
+	}
+	return dated
 }

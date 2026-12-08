@@ -274,3 +274,20 @@ func TestDates(t *testing.T) {
 		}
 	}
 }
+
+func TestDatedCollectionNeedsADate(t *testing.T) {
+	c := collection(t, "notes", note{}, nil, "")
+	root := filepath.Join("testdata", "notes")
+	if res := Scan(root, []Collection{c}, []string{"notes"}, Options{}); len(res.Errors) > 0 {
+		t.Fatalf("a collection that is not dated refused: %v", res.Errors)
+	}
+	c.Dated = true
+	res := Scan(root, []Collection{c}, []string{"notes"}, Options{})
+	if len(res.Errors) == 0 {
+		t.Fatal("entries without a date passed a dated collection")
+	}
+	want := `front matter has no date, which the collection notes needs because its content.Source has Dated: true. Add a line such as date: 2026-11-20`
+	if got := res.Errors[0].Msg; got != want {
+		t.Errorf("message %q, want %q", got, want)
+	}
+}

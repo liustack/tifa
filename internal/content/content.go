@@ -144,6 +144,7 @@ type Source struct {
 	Dir       string
 	Languages []string
 	Match     string
+	Dated     bool
 }
 
 // Collection is one collection declared with content.Define. The functions come from the generic
