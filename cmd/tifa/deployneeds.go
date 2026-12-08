@@ -32,7 +32,7 @@ func resolveNeeds(root, needs, branch string) (string, error) {
 	fix := " Fix the file, change deploy.auto.needs to another workflow file, or write needs: none to deploy on every push without waiting for a check."
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 	if errors.Is(err, os.ErrNotExist) {
-		return "", errors.New(rel + " does not exist, and deploy.auto.needs says the deploy waits for it. Create it (go tool tifa agents writes a ci.yml for an app that has no workflow), change deploy.auto.needs to another workflow file, or write needs: none to deploy on every push without waiting for a check.")
+		return "", errors.New(rel + " does not exist, and deploy.auto.needs says the deploy waits for it. Create it (go tool tifa agents writes a ci.yml for an app that has no workflow of its own besides the one of tifa deploy), change deploy.auto.needs to another workflow file, or write needs: none to deploy on every push without waiting for a check.")
 	}
 	if err != nil {
 		return "", err
