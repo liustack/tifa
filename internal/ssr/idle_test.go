@@ -72,13 +72,35 @@ func TestBusyVMKeepsItsMemory(t *testing.T) {
 // idleRelease.
 func TestEachIdleVMIsReleasedWhenItsTimeComes(t *testing.T) {
 	p := newTestPool(t, testSource(t), testConfig(2))
+	var mu sync.Mutex
+	var released []time.Time // when each VM the pool released went idle, in the order of the releases
+	p.releasing = func(vm *pooledVM) {
+		mu.Lock()
+		released = append(released, vm.idleSince)
+		mu.Unlock()
+	}
+	// Both VMs render. Two renders in a row may both get the same VM, as the one that came back last
+	// renders next, so the two renders hold their VMs at once.
+	acquired, release := holdVMs(p)
+	done := make(chan error, 2)
 	for i := range 2 {
-		if _, err := p.Render(context.Background(), input("ok", fmt.Sprint(i))); err != nil {
+		go func() {
+			_, err := p.Render(context.Background(), input("ok", fmt.Sprint(i)))
+			done <- err
+		}()
+	}
+	<-acquired
+	<-acquired
+	release()
+	for range 2 {
+		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
 	}
+	p.acquired = nil
 	time.Sleep(idleRelease / 2)
-	// The VM that waited longest renders, and starts waiting again.
+	// One of them renders again, and starts waiting again.
+	before := time.Now()
 	if _, err := p.Render(context.Background(), input("ok", "again")); err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +113,11 @@ func TestEachIdleVMIsReleasedWhenItsTimeComes(t *testing.T) {
 		t.Fatalf("%d VMs released before the one that rendered again waited idleRelease, want 1", n)
 	}
 	waitFor(t, 3*idleRelease, "the second VM was not released", func() bool { return p.stats().trimmed == 2 })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(released) != 2 || !released[0].Before(before) || released[1].Before(before) {
+		t.Fatalf("released VMs that went idle at %v, want first the one idle before the render at %v, then the one that rendered", released, before)
+	}
 }
 
 // A render that arrives while the pool gives a VM back waits for it: the pool holds the VM like a
