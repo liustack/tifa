@@ -156,9 +156,10 @@ type Pool struct {
 	closingVM  func(*pooledVM)   // test hook, runs in closeVM before the VM closes
 
 	// trimTimer runs trimIdle once a VM may have waited idleRelease. It is made on first use and
-	// armed under mu.
+	// armed under mu, and trimAt is when it runs while trimArmed is set.
 	trimTimer *time.Timer
 	trimArmed bool
+	trimAt    time.Time
 }
 
 // pooledVM is a VM of the pool with what its GC threshold is made of (see gcThreshold).
@@ -876,13 +877,15 @@ func (p *Pool) putIdle(vm *pooledVM) {
 	}
 }
 
-// armTrim makes the timer run trimIdle in d, unless it is armed already or the pool is closing.
-// Called under mu.
+// armTrim makes the timer run trimIdle in d, unless it is armed to run no later or the pool is
+// closing. A VM that comes back while trimIdle runs arms it an idleRelease ahead, and trimIdle then
+// asks for the sooner time of a VM that went idle before. Called under mu.
 func (p *Pool) armTrim(d time.Duration) {
-	if p.trimArmed || p.closing {
+	at := time.Now().Add(d)
+	if p.closing || p.trimArmed && !at.Before(p.trimAt) {
 		return
 	}
-	p.trimArmed = true
+	p.trimArmed, p.trimAt = true, at
 	if p.trimTimer == nil {
 		p.trimTimer = time.AfterFunc(d, p.trimIdle)
 	} else {

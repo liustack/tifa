@@ -120,6 +120,84 @@ func TestEachIdleVMIsReleasedWhenItsTimeComes(t *testing.T) {
 	}
 }
 
+// A VM that comes back from a render while the pool gives memory back arms the timer an idleRelease
+// later. A VM that went idle before it, and is due sooner, is still released when it is due, not
+// together with the VM that came back.
+func TestAVMThatComesBackDoesNotDelayASoonerRelease(t *testing.T) {
+	p := newTestPool(t, testSource(t), testConfig(3))
+	dirtyIdle := func() int {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		n := 0
+		for _, vm := range p.idle {
+			if vm.dirty {
+				n++
+			}
+		}
+		return n
+	}
+	// Each render waits in the pool, with its VM taken, until the test opens its gate.
+	gates, acquired := make(chan chan struct{}, 3), make(chan struct{}, 3)
+	p.acquired = func() {
+		gate := <-gates
+		acquired <- struct{}{}
+		<-gate
+	}
+	first, second, third := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	// The third VM comes back when the timer of the first runs, before the first is released.
+	var once sync.Once
+	p.trimming = func() {
+		once.Do(func() {
+			close(third)
+			for end := time.Now().Add(5 * time.Second); dirtyIdle() < 3; time.Sleep(time.Millisecond) {
+				if time.Now().After(end) {
+					t.Error("the third VM did not come back")
+					return
+				}
+			}
+		})
+	}
+	type release struct{ idleSince, at time.Time }
+	var mu sync.Mutex
+	var released []release
+	p.releasing = func(vm *pooledVM) {
+		mu.Lock()
+		released = append(released, release{vm.idleSince, time.Now()})
+		mu.Unlock()
+	}
+	done := make(chan error, 3)
+	for _, gate := range []chan struct{}{first, second, third} {
+		gates <- gate
+		go func() {
+			_, err := p.Render(context.Background(), input("ok", ""))
+			done <- err
+		}()
+		<-acquired
+	}
+	// The first VM goes idle, and the second a little later: it is due a little after the first,
+	// and well before the third.
+	close(first)
+	waitFor(t, 5*time.Second, "the first VM did not come back", func() bool { return dirtyIdle() == 1 })
+	time.Sleep(idleRelease / 5)
+	close(second)
+	for range 3 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, 5*idleRelease, "the VMs were not all released", func() bool { return p.stats().trimmed == 3 })
+	mu.Lock()
+	defer mu.Unlock()
+	if !released[0].idleSince.Before(released[1].idleSince) || !released[1].idleSince.Before(released[2].idleSince) {
+		t.Fatalf("the VMs were not released in the order they went idle: %v", released)
+	}
+	due, thirdDue := released[1].idleSince.Add(idleRelease), released[2].idleSince.Add(idleRelease)
+	if !released[1].at.Before(thirdDue) {
+		t.Fatalf("the second VM, due at %s, was released at %s, when the third VM was due too (at %s)",
+			due.Format(time.StampMilli), released[1].at.Format(time.StampMilli), thirdDue.Format(time.StampMilli))
+	}
+}
+
 // A render that arrives while the pool gives a VM back waits for it: the pool holds the VM like a
 // render does, so the two never use it together. Run with -race.
 func TestRenderWaitsForAVMBeingReleased(t *testing.T) {
