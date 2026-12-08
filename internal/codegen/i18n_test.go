@@ -130,8 +130,10 @@ func TestLanguageTableOfTheBrowser(t *testing.T) {
 // The languages of the app, from its _locales folders and tifa.yaml. routes lists the languages
 // of the routes of the route tree that are in an area, by their TanStack route IDs: a Layout, a
 // page, and the route that shows the 404 of a Layout. A route outside every area has none, is
-// never prefixed, and is not here. go holds the paths of the routes of Go that have no page, in
-// ServeMux syntax, each group after the languages of its area, none outside every area.
+// never prefixed, and is not here. areas holds, for the same routes, the number of segments of the
+// path of the folder of their area, so the first that many segments of a path are the home of its
+// area. go holds the paths of the routes of Go that have no page, in ServeMux syntax, each group
+// after the languages of its area, none outside every area.
 export const i18n: I18n | undefined = {
   default: "zh-CN",
   always: false,
@@ -139,6 +141,10 @@ export const i18n: I18n | undefined = {
   routes: {
     "/_app/store": ["zh-CN", "en-US"],
     "/_app/store/": ["zh-CN", "en-US"],
+  },
+  areas: {
+    "/_app/store": 1,
+    "/_app/store/": 1,
   },
   go: [
     [[], "/llms-full.txt", "/llms.txt", "/robots.txt", "/sitemap.xml"],
@@ -150,6 +156,7 @@ export interface I18n {
   readonly always: boolean
   readonly languages: readonly string[]
   readonly routes: { readonly [routeId: string]: readonly string[] }
+  readonly areas: { readonly [routeId: string]: number }
   // The routes of Go without a page: the languages of their area (none outside every area), then their paths in ServeMux syntax.
   readonly go: ReadonlyArray<readonly [readonly string[], ...string[]]>
 }

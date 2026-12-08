@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Added
+
+- `useLanguages()` from `tifa/client` returns where a language switch goes in each language of the page's area, the default language first: `{ language, url, samePage }`, with the page in that language, or the home page of the area in that language when the page has no version there, such as a post written in one language, or on a 404. A page that fails with another status, such as 403, keeps the same page in each language. An app no longer passes the list of languages down from a Layout to build that link. `useAlternates()` keeps returning only the versions the page has. [A site in several languages](docs/guides/i18n.md#links-and-the-language-switch) has the example.
+
 ## [0.12.9] - 2026-12-06
 
 ### Fixed

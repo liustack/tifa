@@ -435,6 +435,7 @@ test('the links of the versions follow the page the router shows, computed in th
       always: false,
       languages: area,
       routes: { [await ids('/langs')]: area, [await ids('/hello')]: area, [await ids('/q')]: area },
+      areas: { [await ids('/langs')]: 1, [await ids('/hello')]: 1, [await ids('/q')]: 1 },
     }
     const { router } = await client('/langs', (_, id) => ok(id))
     // The page of the document carries no list of its own: only the site and the default language.

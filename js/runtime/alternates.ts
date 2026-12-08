@@ -15,6 +15,8 @@ import { useRouter, useRouterState } from '@tanstack/react-router'
 import { pageOwnTags, alternateTags, type Alternate, type PageAlternates, type PageLinks } from './head'
 import { canonicalNumber } from './searchcodec'
 import { prefixLinks } from './prefix'
+import { TifaError } from './data'
+import { i18n } from '../i18n.gen'
 
 export type { Alternate, PageAlternates }
 
@@ -24,6 +26,8 @@ export interface I18nTable {
   readonly always: boolean
   readonly languages: readonly string[]
   readonly routes: { readonly [routeId: string]: readonly string[] }
+  // The number of segments of the path of the area of each route of routes.
+  readonly areas: { readonly [routeId: string]: number }
 }
 
 // AlternatesContext holds the list of a server render. The browser provides none and works it out.
@@ -32,10 +36,10 @@ export const AlternatesContext = createContext<readonly Alternate[] | undefined>
 const none: readonly Alternate[] = []
 
 // What the document knows: site.url and the default language, which the first page carries, and the
-// table of the build.
+// table of the build, which the server render reads too.
 let site = ''
 let defaultLanguage = ''
-let table: I18nTable | undefined
+let table: I18nTable | undefined = i18n
 // The lists of their own, by public path: the one with the language prefix that data requests ask for.
 const own = new Map<string, readonly Alternate[]>()
 
@@ -68,6 +72,7 @@ interface Located {
     matches: ReadonlyArray<{
       routeId: string
       status: string
+      error?: unknown
       _notFound?: unknown
       staticData?: { query?: readonly string[] } & QueryKinds
     }>
@@ -187,13 +192,57 @@ function versionsOf(router: Located, language: string): { list: readonly Alterna
   const query = keptQuery(matches, location.publicHref)
   const languages = table && language !== '' ? table.routes[matches[matches.length - 1]!.routeId] : undefined
   if (!languages) return { list: none, canonical: location.pathname + query }
-  // The path without the prefix of the language, whether the router sees it or not.
-  let rest = location.pathname
-  const prefix = '/' + language
-  if (rest === prefix || rest.startsWith(prefix + '/')) rest = rest.slice(prefix.length) || '/'
-  const pathIn = (l: string) => (l === table!.default && !table!.always ? rest : rest === '/' ? '/' + l : '/' + l + rest)
+  const rest = restOf(location.publicHref, language)
   const listed = own.get(pathOf(location.publicHref))
-  return { list: listed ?? languages.map((l) => ({ language: l, url: pathIn(l) })), canonical: pathIn(language) + query }
+  return { list: listed ?? languages.map((l) => ({ language: l, url: pathIn(l, rest) })), canonical: pathIn(language, rest) + query }
+}
+
+// restOf is the path of href without the prefix of the language. It is escaped, as Go writes the
+// URLs of the server render (EscapedPath), where the pathname of the router is not.
+function restOf(href: string, language: string): string {
+  const path = pathOf(href)
+  const prefix = '/' + language
+  return path === prefix || path.startsWith(prefix + '/') ? path.slice(prefix.length) || '/' : path
+}
+
+// pathIn is rest, a path without a language prefix, in language l.
+function pathIn(l: string, rest: string): string {
+  return l === table!.default && !table!.always ? rest : rest === '/' ? '/' + l : '/' + l + rest
+}
+
+// LanguageLink is where the language switch goes for one language: the page in that language, or
+// the home of its area there when the page has no version in it.
+export interface LanguageLink {
+  language: string
+  // url is a path with its language prefix.
+  url: string
+  // samePage is false when url is the home of the area, because the page has no version in language.
+  samePage: boolean
+}
+
+const noLinks: readonly LanguageLink[] = []
+
+// languagesOf is useLanguages for the page the router shows: given is the list of a server render,
+// undefined in the browser, which works it out.
+export function languagesOf(router: Located, language: string, given: readonly Alternate[] | undefined): readonly LanguageLink[] {
+  const { matches, location } = router.state
+  const id = matches[matches.length - 1]?.routeId
+  const languages = table && language !== '' && id !== undefined ? table.routes[id] : undefined
+  if (!languages) return noLinks
+  const versions = given ?? versionsOf(router, language)?.list ?? none
+  // A page that failed with another status than 404, such as 403 or 500, has no list, but it is the
+  // page of each language all the same: only a 404 is a page that is not there.
+  const failed = matches.some((m) => m.status === 'error' && !m._notFound && !(m.error instanceof TifaError && m.error.status === 404))
+  const rest = restOf(location.publicHref, language)
+  const depth = table!.areas[id!]
+  if (depth === undefined) throw new Error(`tifa: i18n.gen.ts has languages but no area for the route ${id}: run go tool tifa gen`)
+  const home = '/' + rest.split('/').filter((s) => s !== '').slice(0, depth).join('/')
+  return languages.map((l) => {
+    const url = versions.find((v) => v.language === l)?.url
+    if (url !== undefined) return { language: l, url, samePage: true }
+    if (l === language || failed) return { language: l, url: pathIn(l, rest), samePage: true }
+    return { language: l, url: pathIn(l, home), samePage: false }
+  })
 }
 
 // pageLinks gives the head the tags of the page the router shows: its own with the share images
@@ -223,4 +272,18 @@ export function useAlternates(): readonly Alternate[] {
   useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname })
   if (given !== undefined) return given
   return versionsOf(router as unknown as Located, language)?.list ?? none
+}
+
+// useLanguages returns where the language switch goes for each language of the area of the page,
+// the default language first: the page in that language, or the home page of the area in that
+// language when the page has no version there, such as an entry written in one language, or is a
+// 404. A page that fails with another status, such as 403, keeps the same page in each language.
+// [{ language: 'zh-CN', url: '/store', samePage: false }, { language: 'en-US', url: '/en-US/store/journal/hello', samePage: true }]
+// It is empty for a page outside the areas and a site without languages.
+export function useLanguages(): readonly LanguageLink[] {
+  const given = useContext(AlternatesContext)
+  const router = useRouter()
+  const language = useContext(LanguageContext)
+  useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname })
+  return languagesOf(router as unknown as Located, language, given)
 }

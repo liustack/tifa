@@ -7,6 +7,7 @@ import { i18n } from './.tifa/i18n.gen'
 import { createAppRouter, browserHistory } from './.tifa/runtime/router'
 import { makeRewrite, reaches, prefixLinks } from './.tifa/runtime/prefix'
 import { headTags } from './.tifa/runtime/head'
+import { languagesOf, noteAlternates, startAlternates } from './.tifa/runtime/alternates'
 import { serve } from './.tifa/runtime/server'
 import type { RouteResult } from './.tifa/runtime/data'
 
@@ -125,6 +126,24 @@ test('a file of public/ under a prefix is a 404, not a redirect to the file', as
   const built = router.buildLocation({ to: location.pathname, search: true, params: true, hash: true, state: true, _includeValidateSearch: true } as never)
   router.history.destroy()
   assert(location.publicHref === '/en-US/x.svg' && built.publicHref === '/en-US/x.svg', `${location.publicHref} ${built.publicHref}`)
+})
+
+// When the whole site is one area, the home of a language is the home page of the site.
+test('the language switch of a page with no version in a language goes to the home page of that language', async () => {
+  const router = await client('/en-US/blog/hello', 'en-US')
+  startAlternates(undefined, router as never, i18n)
+  const links = () => languagesOf(router as never, 'en-US', undefined).map((l) => `${l.language} ${l.url} ${l.samePage}`).join('|')
+  assert(links() === 'zh-CN /blog/hello true|en-US /en-US/blog/hello true', links())
+  noteAlternates('/en-US/blog/hello', { list: [{ language: 'en-US', url: '/en-US/blog/hello' }] })
+  router.history.push('/en-US/blog/hello?x=1')
+  await router.load()
+  assert(links() === 'zh-CN / false|en-US /en-US/blog/hello true', links())
+  const zh = await client('/blog/hello', 'zh-CN')
+  noteAlternates('/blog/hello', { list: [{ language: 'zh-CN', url: '/blog/hello' }] })
+  zh.history.push('/blog/hello?x=1')
+  await zh.load()
+  const got = languagesOf(zh as never, 'zh-CN', undefined).map((l) => `${l.language} ${l.url} ${l.samePage}`).join('|')
+  assert(got === 'zh-CN /blog/hello true|en-US /en-US false', got)
 })
 
 ;(async () => {

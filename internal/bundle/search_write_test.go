@@ -108,6 +108,9 @@ func TestStringifySearchWritesTheSameQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The table of languages tifa gen writes for every app, here one without languages: the
+	// runtime reads it.
+	files[".tifa/i18n.gen.ts"] = "export const i18n = undefined\n"
 	writeTree(t, root, files)
 	code, printed := i18nextApp(t, root, searchWritePage, `{}`)
 	var result struct {

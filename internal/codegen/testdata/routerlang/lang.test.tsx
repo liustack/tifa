@@ -11,7 +11,7 @@ import { routerHref, type Click } from './.tifa/runtime/html'
 import { serve } from './.tifa/runtime/server'
 import { setRouter } from './.tifa/runtime/call'
 import { POST } from './app/store/mine/route.gen'
-import { noteAlternates, pageLinks, startAlternates } from './.tifa/runtime/alternates'
+import { languagesOf, noteAlternates, pageLinks, startAlternates } from './.tifa/runtime/alternates'
 import { headTags } from './.tifa/runtime/head'
 import type { RouteResult } from './.tifa/runtime/data'
 
@@ -25,6 +25,35 @@ if (!i18n) throw new Error('the app has no languages')
 const languages = i18n
 
 serve(routeTree, htmlAttributes)
+
+// The first test, so that no test before it has handed the table of the build to the runtime: the
+// server render has it on its own.
+test('the language switch links to the page in each language of its area, in the server render', async () => {
+  // Every page of the area has a version in each language, unless its Load set a list: Go sends the
+  // list of the prefix swap (alternatesOf in server/alternates.go).
+  const swap = (rest: string) => ({ site: 'https://s.test', default: 'zh-CN', list: [{ language: 'zh-CN', url: rest }, { language: 'en-US', url: '/en-US' + (rest === '/' ? '' : rest) }] })
+  let html = await render('/en-US/store/cart', 'en-US', swap('/store/cart'))
+  assert(switchOf(html) === 'zh-CN /store/cart true|en-US /en-US/store/cart true', switchOf(html))
+  html = await render('/store', 'zh-CN', swap('/store'))
+  assert(switchOf(html) === 'zh-CN /store true|en-US /en-US/store true', switchOf(html))
+  // A page whose Load set a list without zh-CN: the switch goes to the home of the area in zh-CN.
+  const only = { site: 'https://s.test', default: 'zh-CN', custom: true, list: [{ language: 'en-US', url: '/en-US/store/cart' }] }
+  html = await render('/en-US/store/cart', 'en-US', only)
+  assert(switchOf(html) === 'zh-CN /store false|en-US /en-US/store/cart true', switchOf(html))
+  // A translated slug is the URL of its version.
+  const own = { site: 'https://s.test', default: 'zh-CN', custom: true, list: [{ language: 'zh-CN', url: '/store/korb' }, { language: 'en-US', url: '/en-US/store/cart' }] }
+  html = await render('/en-US/store/cart', 'en-US', own)
+  assert(switchOf(html) === 'zh-CN /store/korb true|en-US /en-US/store/cart true', switchOf(html))
+  // A page that fails with another status than 404 is still the page in each language: Go sends no
+  // list for it, and the switch keeps the same page.
+  for (const status of [403, 500]) {
+    html = await render('/en-US/store/cart', 'en-US', undefined, { 'app/store/cart/route': { status, error: 'no' } })
+    assert(switchOf(html) === 'zh-CN /store/cart true|en-US /en-US/store/cart true', `${status}: ${switchOf(html)}`)
+  }
+  // A page outside every area has no switch.
+  html = await render('/projects', 'zh-CN')
+  assert(html.includes('PAGE_PROJECTS') && switchOf(html) === '', switchOf(html))
+})
 
 // client loads url on a browser-side router for language, whose source records each call. The
 // window records the documents the browser is sent to.
@@ -393,10 +422,10 @@ test('a page of another language gets the versions its Load set, from the docume
 })
 
 // One VM renders one language after another: the prefix of a render is never the one before.
-async function render(url: string, language: string): Promise<string> {
+async function render(url: string, language: string, alternates?: object, results: object = {}): Promise<string> {
   globalThis.renderResult = undefined
-  const data = { 'app/store/route': { status: 200, text: 0 }, 'app/projects/route': { status: 200, text: 0 } }
-  globalThis.startRender(JSON.stringify({ url, buildId: 'b1', data, language }), '"x"')
+  const data = { 'app/store/route': { status: 200, text: 0 }, 'app/store/cart/route': { status: 200, text: 0 }, 'app/projects/route': { status: 200, text: 0 }, ...results }
+  globalThis.startRender(JSON.stringify({ url, buildId: 'b1', data, language, alternates }), '"x"')
   for (let i = 0; i < 1000 && globalThis.renderResult === undefined; i++) await new Promise((resolve) => setTimeout(resolve, 0))
   const result = globalThis.renderResult ?? ''
   assert(result.startsWith('<'), `${url}: ${result.slice(0, 300)}`)
@@ -506,6 +535,56 @@ test('the address bar is sorted by name under a prefix, with every parameter kep
   assert(out.join() === '/en-US/store?q=a+b&utm=mail#top', `wrote ${out.join()}`)
   const kept = clean('/en-US/store?q=a%20b&utm=mail')
   assert(kept.length === 0, `wrote ${kept.join()} for an address in order`)
+})
+
+// The language switch of the root Layout, by language: its href and whether it is the page itself.
+function switchOf(html: string): string {
+  return [...html.matchAll(/<a data-switch="([^"]*)" data-same="([^"]*)" href="([^"]*)"/g)].map((m) => `${m[1]} ${m[3]} ${m[2]}`).join('|')
+}
+
+test('the language switch links to the page in each language of its area, in the browser', async () => {
+  const at = async (url: string, language: string, always = false) => {
+    const { router } = await client(url, language, always)
+    return languagesOf(router, language, undefined)
+      .map((l) => `${l.language} ${l.url} ${l.samePage}`)
+      .join('|')
+  }
+  // The data of a navigation to the cart in an earlier test set a list of its own: a later answer of {} drops it.
+  noteAlternates('/en-US/store/cart', {})
+  let got = await at('/en-US/store/cart', 'en-US')
+  assert(got === 'zh-CN /store/cart true|en-US /en-US/store/cart true', got)
+  // With i18n.prefix: always, which the table of the build says.
+  const { router: zh } = await client('/zh-CN/store/cart', 'zh-CN', true)
+  startAlternates(undefined, zh, { ...languages, always: true })
+  got = languagesOf(zh, 'zh-CN', undefined).map((l) => `${l.language} ${l.url} ${l.samePage}`).join('|')
+  startAlternates(undefined, zh, languages)
+  assert(got === 'zh-CN /zh-CN/store/cart true|en-US /en-US/store/cart true', got)
+  // A list of its own without zh-CN, from the data of a navigation.
+  const { router } = await client('/en-US/store', 'en-US')
+  noteAlternates('/en-US/store/cart', { list: [{ language: 'en-US', url: '/en-US/store/cart' }] })
+  router.history.push('/en-US/store/cart')
+  await router.load()
+  got = languagesOf(router, 'en-US', undefined).map((l) => `${l.language} ${l.url} ${l.samePage}`).join('|')
+  assert(got === 'zh-CN /store false|en-US /en-US/store/cart true', got)
+  // A path of the area that no page has: the other language goes to the home of the area.
+  got = await at('/en-US/store/nope', 'en-US')
+  assert(got === 'zh-CN /store false|en-US /en-US/store/nope true', got)
+  // A page that fails with another status than 404 is still the page in each language.
+  for (const status of [403, 500]) {
+    ;(globalThis as any).window = { location: { href: 'http://shop.test/en-US/store/cart', origin: 'http://shop.test', pathname: '/en-US/store/cart', assign: () => {} } }
+    const failing = createAppRouter(routeTree, async (_u, id): Promise<RouteResult> => (id === 'app/store/cart/route' ? { status, error: 'no' } : { status: 200, data: id }), {
+      history: createMemoryHistory({ initialEntries: ['/en-US/store/cart'] }),
+      rewrite: makeRewrite(languages, 'en-US'),
+    })
+    await failing.load()
+    got = languagesOf(failing, 'en-US', undefined).map((l) => `${l.language} ${l.url} ${l.samePage}`).join('|')
+    assert(got === 'zh-CN /store/cart true|en-US /en-US/store/cart true', `${status}: ${got}`)
+  }
+  // The URLs are escaped as Go writes them, so the server render and the browser agree.
+  got = await at('/en-US/store/a%20b/%E4%BD%A0', 'en-US')
+  assert(got === 'zh-CN /store false|en-US /en-US/store/a%20b/%E4%BD%A0 true', got)
+  got = await at('/projects', 'zh-CN')
+  assert(got === '', got)
 })
 
 let failed = 0

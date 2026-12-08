@@ -1157,6 +1157,12 @@ Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the mac
 
 **Instead.** The core has none. `tifa/i18n` is an adapter for i18next, the most used one, and `tifa new` sets it up: [Translate the interface](../guides/i18n.md#translate-the-interface).
 
+### Where the language switch goes when a page has no version
+
+**Settled (2026-12-08).** `useLanguages()` returns each language of the area with the page in it, or the home page of the area there when the page has none, marked `samePage: false`. `useAlternates()` stays the list of the versions the page has. A page that fails with another status than 404, such as 403 or 500, keeps the same page in each language: it exists there, and the frameworks we checked (Next.js, VitePress, Docusaurus) link the same path too.
+
+**Why.** A site with posts in one language needs a switch that always goes somewhere, and every app wrote the same fallback with the list of languages and the rule for the prefix. Filling the gaps in `useAlternates()` instead would change what it means: it is the list the hreflang links are written from. A plain list of languages would leave the URL of each home page to the app.
+
 ## Content
 
 ### MDX and components inside content

@@ -147,5 +147,5 @@ The rest of `.tifa/` may change in any release. See [Files in .tifa/](generated-
 | Import | What it gives |
 | --- | --- |
 | `./route.gen` | The types and the route of this folder, written from `route.go` |
-| `tifa/client` | `clientOnly`, `HTML`, `TifaError`, `useLanguage`, `useAlternates`, `useSession`, `SignedIn` and `SignedOut` |
+| `tifa/client` | `clientOnly`, `HTML`, `TifaError`, `useLanguage`, `useLanguages`, `useAlternates`, `useSession`, `SignedIn` and `SignedOut` |
 | `@tanstack/react-router` | `Link`, `Outlet`, `useNavigate`, `useRouter`, `useSearch` and the rest of the router. See [Links and navigation](../pages-and-data/navigation.md) |
