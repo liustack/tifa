@@ -6,6 +6,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ### Fixed
 
+- `go tool tifa agents` writes `.github/workflows/ci.yml` also when the only workflow in the app is `tifa-deploy.yml`, the one `tifa deploy setup` writes. It counted that file as the CI of the app and wrote nothing.
 - `tifa deploy setup` on a machine whose `TIFA_DEPLOY_HOST` is already the ssh host name of the server now checks the DNS record of that name first. A record in the way, such as an A record, is reported before setup plans the block of the ssh config, which it used to plan and write first.
 
 ### Changed

@@ -199,3 +199,16 @@ func TestAgentsWorkflowPnpmNeedsAVersionWithoutPackageManager(t *testing.T) {
 		t.Errorf("no pnpm version:\n%s", text)
 	}
 }
+
+// The workflow that tifa deploy setup writes is not the CI of the app: agents writes ci.yml next
+// to it, which is what the error of deploy.auto.needs tells an app without ci.yml to do.
+func TestAgentsWritesCIBesideTheDeployWorkflow(t *testing.T) {
+	dir := existingApp(t, map[string]string{githubWorkflowPath: "name: Deploy\n"})
+	if _, _, err := run(t, "agents", "--dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	readCI(t, dir)
+	if got := readText(t, filepath.Join(dir, filepath.FromSlash(githubWorkflowPath))); got != "name: Deploy\n" {
+		t.Errorf("the deploy workflow changed:\n%s", got)
+	}
+}
