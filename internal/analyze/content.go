@@ -29,8 +29,10 @@ type Content struct {
 	// File holds the entries of every collection as dist/content.json has them, drafts left out
 	// unless Options.Drafts.
 	File content.File
-	// Warnings are problems that do not stop a build, such as entries without a translation.
+	// Warnings are problems that do not stop a build.
 	Warnings []string
+	// Missing has one line per collection and language that lacks entries, see scan.Result.Missing.
+	Missing []string
 	// Markdown lists the entries of File for the Vite plugin to turn into HTML.
 	Markdown []content.Markdown
 
@@ -55,7 +57,7 @@ func ScanContent(root string, c *Content) (*Content, error) {
 	}
 	res := scan.Scan(root, c.scan, c.declared, c.opts)
 	n := &Content{Collections: c.Collections, scan: c.scan, declared: c.declared, opts: c.opts}
-	n.File, n.Warnings, n.Markdown = res.File, res.Warnings, res.Markdown
+	n.File, n.Warnings, n.Missing, n.Markdown = res.File, res.Warnings, res.Missing, res.Markdown
 	if errs := append(scanErrors(res.Errors), bodyFileErrors(n.File)...); len(errs) > 0 {
 		return nil, errs
 	}
@@ -208,7 +210,7 @@ func (a *analyzer) content() *Content {
 	c.scan, c.declared, c.opts = colls, declared, scan.Options{Drafts: a.opts.Drafts}
 	res := scan.Scan(a.root, colls, declared, c.opts)
 	a.errs = append(a.errs, scanErrors(res.Errors)...)
-	c.File, c.Warnings, c.Markdown = res.File, res.Warnings, res.Markdown
+	c.File, c.Warnings, c.Missing, c.Markdown = res.File, res.Warnings, res.Missing, res.Markdown
 	a.errs = append(a.errs, bodyFileErrors(c.File)...)
 	return c
 }

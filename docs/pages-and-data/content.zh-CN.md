@@ -3,7 +3,7 @@ summary: '应用怎样把文字作为 Markdown 放在 content/ 下：content.go�
 description: '用 Markdown 文件撑起博客、文档或发布说明，构建时按 Go 结构体检查 front matter，在 Load 里像普通数据一样读取。'
 audience: app
 order: 9
-translatedFrom: 057ce8844bf7
+translatedFrom: eecf652629a5
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -129,10 +129,10 @@ content/
 
 在有多语言的站点上（见[多语言站点](../guides/i18n.zh-CN.md)），写 `Languages: tifa.Languages()`，这个集合就有站点的语言，默认语言排第一。`content/<Dir>/` 下的文件夹就以它们命名。某个语言里没有版本的条目，在那个语言里就没有页面：对那个语言，`Get` 返回 `tifa.ErrNotFound`，所以返回这个错误的 `Load` 会显示 404，也不会回退到别的语言。条目的页面把 `entry.Translations` 传给 `c.SetAlternates`，这样 `hreflang` 链接只列出存在的版本。
 
-某个语言里没有版本的条目是没问题的。构建会为每个集合和每个缺失的语言打印一行：
+某个语言里没有版本的条目是没问题的，`tifa build` 对此不说什么。`tifa check` 会为每个集合和每个缺失的语言打印一行，带上最前面的几个 ID，让你看到还有哪些没翻译：
 
 ```text
-tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing (warning)
+tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing
 ```
 
 ## Front matter {#front-matter}

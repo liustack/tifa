@@ -128,10 +128,10 @@ The versions of one entry in different languages share a translation key: the `t
 
 On a site with languages (see [A site in several languages](../guides/i18n.md)), write `Languages: tifa.Languages()` and the collection has the languages of the site, the default first. The folders under `content/<Dir>/` are named after them. An entry with no version in some language has no page in it: `Get` returns `tifa.ErrNotFound` for that language, so a `Load` that returns the error shows a 404, and nothing falls back to another language. A page of an entry passes `entry.Translations` to `c.SetAlternates` so that the `hreflang` links list only the versions that exist.
 
-An entry with no version in some language is fine. The build prints one line per collection and missing language:
+An entry with no version in some language is fine, and `tifa build` says nothing about it. `tifa check` prints one line per collection and missing language, with the first IDs, so you can see what is not translated yet:
 
 ```text
-tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing (warning)
+tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing
 ```
 
 ## Front matter

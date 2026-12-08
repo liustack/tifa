@@ -63,8 +63,11 @@ type Result struct {
 	File content.File
 	// Errors is sorted by file and position.
 	Errors []Error
-	// Warnings are problems that do not stop a build, such as missing translations.
+	// Warnings are problems that do not stop a build.
 	Warnings []string
+	// Missing has one line per collection and language that lacks entries, such as "2 entries of
+	// docs have no en version: a, b". It is no warning: a translation may be left out on purpose.
+	Missing []string
 	// Markdown lists the entries of File for the Vite plugin to turn into HTML.
 	Markdown []content.Markdown
 }
@@ -446,7 +449,7 @@ func (s *scanner) clash(cur, other seenAt, format, value string) {
 	s.res.Errors = append(s.res.Errors, Error{File: at.file, Line: at.at.line, Col: at.at.col, Msg: fmt.Sprintf(format, value, name)})
 }
 
-// missing warns about the entries that have no version in a language of c.
+// missing lists the entries that have no version in a language of c.
 func (s *scanner) missing(c Collection, recs []content.Record) {
 	if len(c.Languages) < 2 {
 		return
@@ -483,6 +486,6 @@ func (s *scanner) missing(c Collection, recs []content.Record) {
 		if len(ids) == 1 {
 			noun = "entry of %s has"
 		}
-		s.res.Warnings = append(s.res.Warnings, fmt.Sprintf("%d "+noun+" no %s version: %s", len(ids), c.Name, l, strings.Join(list, ", ")))
+		s.res.Missing = append(s.res.Missing, fmt.Sprintf("%d "+noun+" no %s version: %s", len(ids), c.Name, l, strings.Join(list, ", ")))
 	}
 }

@@ -21,12 +21,27 @@ func TestContentApp(t *testing.T) {
 	dir := filepath.Join(repoRoot(t), "test", "apps", "content")
 	exe, out := buildWithOutput(t, dir, os.Getenv("PATH"))
 	for _, want := range []string{
-		"tifa: content: 1 entry of blog has no zh-CN version: 202609/second (warning)",
-		"tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing (warning)",
 		"tifa: content: 2 entries of blog wait for their date: zh-CN/202611/launch and en/202611/release-notes at 2099-11-20 09:00 +08:00\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the build did not print %q:\n%s", want, out)
+		}
+	}
+	// A missing translation is no news to a build: tifa check lists it.
+	if strings.Contains(out, "version:") {
+		t.Errorf("the build printed a missing translation:\n%s", out)
+	}
+	// tifa check lists them, one line for each collection and language.
+	checked, err := tifaCheck(t, dir)
+	if err != nil {
+		t.Fatalf("tifa check: %v\n%s", err, checked)
+	}
+	for _, want := range []string{
+		"tifa: content: 1 entry of blog has no zh-CN version: 202609/second\n",
+		"tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing\n",
+	} {
+		if !strings.Contains(checked, want) {
+			t.Errorf("tifa check did not print %q:\n%s", want, checked)
 		}
 	}
 	for _, file := range []string{filepath.Join(dir, ".tifa", "dist", "content.json"), exe} {

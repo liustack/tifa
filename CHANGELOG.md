@@ -10,6 +10,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ### Changed
 
+- `tifa build` and `tifa dev` no longer warn that entries have no version in a language, such as "23 entries have no en version". An entry missing in a language is a normal state: its page is a 404 there. `tifa check` prints one line per collection and language, with the first IDs, so the list is one command away. See [Content](docs/pages-and-data/content.md#id-slug-path-and-languages).
 - `Validate` of a content schema runs on drafts too, in `tifa dev` as before and now in `tifatest.LoadContent`, so `go test` and the test step of `tifa check`. Before, a draft was left out before `Validate` ran, so a rule about drafts (a `status` that goes with `draft: true`) needed a test that read the files. The draft still never reaches the collection or the program, so a rule can relax with `p.Draft`. See [Rules the build cannot check](docs/pages-and-data/content.md#rules-the-build-cannot-check-validate).
 
 ## [0.12.9] - 2026-12-06

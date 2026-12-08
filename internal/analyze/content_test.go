@@ -39,8 +39,12 @@ func TestContentCollections(t *testing.T) {
 	if len(c.File["docs"]) != 1 {
 		t.Errorf("docs entries = %+v", c.File["docs"])
 	}
-	if want := []string{"1 entry of blog has no en version: about"}; !slices.Equal(c.Warnings, want) {
-		t.Errorf("Warnings = %q, want %q", c.Warnings, want)
+	// A missing translation is no warning: tifa check lists it.
+	if len(c.Warnings) != 0 {
+		t.Errorf("Warnings = %q, want none", c.Warnings)
+	}
+	if want := []string{"1 entry of blog has no en version: about"}; !slices.Equal(c.Missing, want) {
+		t.Errorf("Missing = %q, want %q", c.Missing, want)
 	}
 }
 

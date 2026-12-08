@@ -75,6 +75,9 @@ func golden(t *testing.T, name string, res Result) {
 	for _, w := range res.Warnings {
 		b.WriteString("warning: " + w + "\n")
 	}
+	for _, m := range res.Missing {
+		b.WriteString("missing: " + m + "\n")
+	}
 	if len(res.File) > 0 {
 		data, err := res.File.Marshal()
 		if err != nil {

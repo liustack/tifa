@@ -172,8 +172,8 @@ func checkReact(root string, pages bool) error {
 }
 
 // analyzeApp runs the static analysis and prints each convention violation on its own line, and
-// the warnings about the content, such as entries without a translation, and the entries that
-// wait for their date.
+// the warnings about the content and the entries that wait for their date. The entries without a
+// translation are not printed here: tifa check lists them.
 func analyzeApp(cmd *cobra.Command, root string) (*analyze.Manifest, error) {
 	// Idioms of other frameworks come first: they name the Tifa way, where the analysis only
 	// says that a name or a signature is wrong.
