@@ -16,7 +16,7 @@ read_when:
 
 # Server rendering and hydration errors
 
-Two errors send people to this page. A page that uses `window` or `document` while it renders on the server fails with `window is not defined` or `document is not defined` (in Tifa the engine words it `ReferenceError: 'window' is not defined`). A page whose first render in the browser differs from the HTML the server wrote makes React report "Hydration failed because the initial UI does not match what was rendered on the server" (React 19 words it "Hydration failed because the server rendered HTML didn't match the client"). Below you find what the server render has and lacks, and how to fix both.
+A page that uses `window` or `document` while it renders on the server fails with `window is not defined` or `document is not defined` (in Tifa the engine words it `ReferenceError: 'window' is not defined`). A page whose first render in the browser differs from the HTML the server wrote makes React report "Hydration failed because the initial UI does not match what was rendered on the server" (React 19 words it "Hydration failed because the server rendered HTML didn't match the client"). Below you find what the server render has and lacks, and how to fix both.
 
 ## Fix `window is not defined` and `document is not defined`
 

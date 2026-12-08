@@ -3,7 +3,7 @@ summary: '服务端渲染：服务器渲染有什么、缺什么（beastjs）、
 description: '修好服务端渲染页面里的 window is not defined 和 Hydration failed，并知道 Go 的服务端渲染有哪些 API。'
 audience: app
 order: 12
-translatedFrom: eaa16c9d3f54
+translatedFrom: 4950d8732e27
 read_when:
   - '页面报 `window is not defined` 或 `document is not defined`，或者浏览器记录 `Hydration failed because the initial UI does not match`'
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
@@ -17,7 +17,7 @@ read_when:
 
 # 服务端渲染和水合错误 {#server-rendering-and-hydration-errors}
 
-有两个错误会让人来到这一页。页面在服务器上渲染时用了 `window` 或 `document`，会失败并报 `window is not defined` 或 `document is not defined`（在 Tifa 里，引擎写成 `ReferenceError: 'window' is not defined`）。页面在浏览器里的第一次渲染和服务器写出的 HTML 不一样时，React 会报 "Hydration failed because the initial UI does not match what was rendered on the server"（React 19 的写法是 "Hydration failed because the server rendered HTML didn't match the client"）。下面说明服务端渲染有什么、缺什么，以及怎样修好这两个错误。
+页面在服务器上渲染时用了 `window` 或 `document`，会失败并报 `window is not defined` 或 `document is not defined`（在 Tifa 里，引擎写成 `ReferenceError: 'window' is not defined`）。页面在浏览器里的第一次渲染和服务器写出的 HTML 不一样时，React 会报 "Hydration failed because the initial UI does not match what was rendered on the server"（React 19 的写法是 "Hydration failed because the server rendered HTML didn't match the client"）。下面说明服务端渲染有什么、缺什么，以及怎样修好这两个错误。
 
 ## 修好 `window is not defined` 和 `document is not defined` {#fix-window-is-not-defined-and-document-is-not-defined}
 
