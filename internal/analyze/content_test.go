@@ -271,3 +271,24 @@ func TestDatedCollectionTypesHaveARequiredDate(t *testing.T) {
 		}
 	}
 }
+
+// The type of a collection is the type an alias stands for, so the TypeScript type of its entries
+// gets the Dated of the collection.
+func TestCollectionTypeIsUnaliased(t *testing.T) {
+	m, err := analyzeApp(t, "contentalias")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.Content.Collections[0]
+	if c.Type != "example.com/contentalias.Post" || !c.Dated {
+		t.Errorf("collection = %+v, want the type example.com/contentalias.Post and Dated", c)
+	}
+}
+
+// Two collections of one Go type share one TypeScript type, so they cannot differ in Dated.
+func TestCollectionsOfOneTypeAgreeOnDated(t *testing.T) {
+	_, err := analyzeApp(t, "contentshared")
+	if err == nil || !strings.Contains(err.Error(), "Docs and Blog use the type site.Post but only Blog has Dated: true: give them separate types, or the same Dated") {
+		t.Fatalf("err = %v", err)
+	}
+}
