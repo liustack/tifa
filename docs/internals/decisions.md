@@ -843,13 +843,11 @@ What a page shows is its HTML before the last `</div><script`, where the scripts
 
 ### A build without Node
 
-**Put off (2026-11-19).** Bundling with esbuild inside `tifa`, or growing the JavaScript engine into a runtime that runs npm and build tools.
+**Turned down (2026-12-08, put off on 2026-11-19).** Bundling with esbuild inside `tifa`, or growing the JavaScript engine into a runtime that runs npm and build tools. The user dropped it for good: it is not on the roadmap and is not brought up again.
 
 **Why not.** An app would only save one install, and it still needs npm for its packages. It would lose what comes with Vite: Fast Refresh, Vite plugins, remark and rehype, the rewrites that make renders faster, and the way of writing an agent already knows. The engine cannot load native modules such as Rolldown.
 
 **Instead.** `tifa build` and `tifa dev` run the app's own Vite on Node. The running app needs no Node.
-
-**Reopen when** Node or Vite is the first thing that fails when new apps are made, upgrades of Vite or Rolldown keep breaking what Tifa reads inside them, or the memory or time of a build on a small machine becomes a real complaint.
 
 ### How tifa dev renders pages on the server
 
