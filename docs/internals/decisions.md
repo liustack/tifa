@@ -80,7 +80,7 @@ When Tifa panics (2026-12-02). A panic is for a mistake that has no sane meaning
 
 **Why not.** TypeScript cannot resolve a module without a path by the file that imports it, so the type of the data would be lost. A path string writes the URL a second time, and it no longer matches once a folder is renamed.
 
-**Instead.** A relative import of `./route.gen`, the way SvelteKit's `./$types` and React Router's `./+types` work.
+**Instead.** A relative import of `./route.gen`, the way SvelteKit's `./$types` and React Router's `./+types` work. Since 2026-12-08 `@/app/x/route.gen` works too (the user settled it: both ways): `tifa new` maps `@/*` to `./*` and then `./.tifa/*`, which TypeScript and Vite both follow.
 
 ### Functions the browser calls by name
 
