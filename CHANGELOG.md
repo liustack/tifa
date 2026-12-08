@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa deploy setup` on a machine whose `TIFA_DEPLOY_HOST` is already the ssh host name of the server now checks the DNS record of that name first. A record in the way, such as an A record, is reported before setup plans the block of the ssh config, which it used to plan and write first.
+
 ### Changed
 
 - With `deploy.auto` and no `.github/workflows/ci.yml`, the error of `tifa check` and `tifa build` now says what to do for a missing file: create it (`go tool tifa agents` writes one for an app with no workflow), point `deploy.auto.needs` at another workflow file, or write `needs: none`. It said "Fix the file" before.

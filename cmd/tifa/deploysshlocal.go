@@ -405,6 +405,22 @@ func (r *setupRun) machineFirst(ctx context.Context, p *setupPlan) (stop bool, e
 	if err != nil || found.host != t.dest.name {
 		return false, nil
 	}
+	// A record in the way of the name stops everything that would point at it, this machine
+	// too, as in domainSteps: the DNS check comes before the block of the ssh config.
+	// The server is not read yet, so its tunnel is not known: the target is the tunnel the CNAME
+	// already points at, and a CNAME to some other tunnel is found by domainSteps later.
+	target, err := tunnelCNAMETarget(ctx, zone.Name, found.host)
+	if err != nil {
+		return false, err
+	}
+	if _, err := ensureDNS(ctx, zone.Name, found.host, target, t.app, false); err != nil {
+		var conflict *dnsConflict
+		if errors.As(err, &conflict) {
+			p.cannot("cloudflare: DNS "+found.host+" CNAME the tunnel, proxied", conflict.Error())
+			return true, nil
+		}
+		return false, err
+	}
 	r.sshName = found.host
 	if !r.machineGetsToken(found.host) {
 		return false, nil
@@ -417,4 +433,18 @@ func (r *setupRun) machineFirst(ctx context.Context, p *setupPlan) (stop bool, e
 		p.then = "Setup plans the rest once this machine can reach the server through the tunnel, and asks again."
 	}
 	return false, nil
+}
+
+// tunnelCNAMETarget returns where a CNAME of host points when that is a Cloudflare tunnel, or "".
+func tunnelCNAMETarget(ctx context.Context, zone, host string) (string, error) {
+	var records []cfRecord
+	if err := cfJSON(ctx, &records, "dns", "records", "list", "-z", zone, "--name", host); err != nil {
+		return "", err
+	}
+	for _, r := range records {
+		if r.Type == "CNAME" && strings.HasSuffix(strings.ToLower(r.Content), ".cfargotunnel.com") {
+			return r.Content, nil
+		}
+	}
+	return "", nil
 }
