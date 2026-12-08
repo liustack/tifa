@@ -3,7 +3,7 @@ summary: '怎样开始写一个 Tifa 应用：route.go、page.tsx、layout.tsx�
 description: '知道页面、Layout 和 API 路由该放进哪个文件夹，图片和字体放哪里，以及 Next.js 或 Remix 的老写法在 Tifa 里怎么写。'
 audience: app
 order: 2
-translatedFrom: 056950f3958e
+translatedFrom: a342022130ce
 read_when:
   - '新建 Tifa 应用，或给应用加页面、布局或 API 路由'
   - '往应用里放图片、字体或图标，或者在导入和 `public/` 里的文件之间做选择'
@@ -122,6 +122,26 @@ Tifa 没有静态生成、预渲染或导出：构建时什么都不渲染，也
 ### 图片和字体 {#images-and-fonts}
 
 Tifa 没有类似 `next/image` 或 `next/font` 的东西：没有缩放，没有格式转换，没有自动懒加载，构建时也不下载字体。写一个普通的 `<img>`，带 `width`、`height` 和 `loading="lazy"`，在加入文件之前先把它们缩到合适的大小。页面用到的图片和字体要导入，这样它们有哈希并缓存一年，`public/` 留给需要固定名字的文件（见 [静态文件](#static-files)）。字体的话，在你的 CSS 里写 `@font-face`，字体文件放在应用里，并加 `font-display: swap`。如果需要即时缩放，就在前面放一个图片服务或 CDN。
+
+要在构建时缩放或转换页面里的图片，加一个 Vite 插件：Tifa 跑的是你应用的 Vite，所以 [vite-imagetools](https://github.com/JonasKruckenberg/imagetools) 和在任何 Vite 应用里一样能用。用 `pnpm add -D vite-imagetools` 装上，把 `imagetools()` 加进 `vite.config.ts` 的 plugins，再告诉 TypeScript 这种导入是什么：
+
+```ts
+// images.d.ts
+declare module '*&imagetools' {
+  const src: string
+  export default src
+}
+```
+
+```tsx
+import photo from './photo.png?w=480&format=webp&imagetools'
+
+export default function Page() {
+  return <img src={photo} alt="Our studio" width={480} height={252} loading="lazy" />
+}
+```
+
+构建时只做一次 WebP，和别的导入一样放在 `/assets/` 下。这是给页面里的图片用的。分享卡片的图在 `public/` 里保持固定名字，见 [分享卡片](../guides/seo.md#share-cards)。
 
 ### 加载状态 {#loading-states}
 

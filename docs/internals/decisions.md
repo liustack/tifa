@@ -1215,6 +1215,14 @@ Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the mac
 
 **Instead.** `site.url` is the switch that says the site is public, and `tifa.SetSitemap` in `OnStart` lists the pages with parameters. A page leaves the index with the `robots` meta tag of its `head`.
 
+### Resizing images and making share images
+
+**Turned down (2026-12-08).** Tifa resizing or compressing images, at run time (as `next/image` and Nuxt Image do) or at build time (as Astro's `<Image>` and SvelteKit's `enhanced:img` do), and making share images from React (as `ImageResponse` does).
+
+**Why not.** At run time it needs sharp, which breaks pure Go, or a Go encoder, which has no WebP or AVIF, and it takes CPU from renders. At build time it is a Vite plugin the app can already add, `vite-imagetools`, which is what `enhanced:img` wraps. Neither reaches the case that started this: a blog whose covers live on its own image host, and whose share images were too big for WhatsApp. An imported share image would also break, since its hashed name is gone after the next deploy while crawlers keep the card.
+
+**Instead.** The docs say the size of a share image (1200 by 630, a JPEG under 300 KB, with its width and height in the tags), give a command that makes one into `public/` ([Share cards](../guides/seo.md#share-cards)), and show `vite-imagetools` for images in pages ([Images and fonts](../start/app.md#images-and-fonts)). Resizing local images of Markdown was turned down on 2026-11-04 (see [MDX and components inside content](#mdx-and-components-inside-content)).
+
 ## Deploying
 
 ### Keeping the assets of older builds

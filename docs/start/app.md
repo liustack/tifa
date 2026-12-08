@@ -122,6 +122,26 @@ Tifa has no static generation, prerender or export: nothing renders at build tim
 
 Tifa has nothing like `next/image` or `next/font`: no resizing, no format conversion, no automatic lazy loading and no font download at build time. Write a plain `<img>` with `width`, `height` and `loading="lazy"`, and size the files before you add them. Import the images and fonts your pages use, so that they are hashed and cached for a year, and keep `public/` for files that need a fixed name (see [Static files](#static-files)). For fonts, write `@font-face` in your CSS with the font file in the app, and `font-display: swap`. If you need resizing on the fly, put an image service or CDN in front.
 
+To resize or convert an image of a page at build time, add a Vite plugin: Tifa runs the Vite of your app, so [vite-imagetools](https://github.com/JonasKruckenberg/imagetools) works as in any Vite app. Install it with `pnpm add -D vite-imagetools`, add `imagetools()` to the plugins of `vite.config.ts`, and tell TypeScript what such an import is:
+
+```ts
+// images.d.ts
+declare module '*&imagetools' {
+  const src: string
+  export default src
+}
+```
+
+```tsx
+import photo from './photo.png?w=480&format=webp&imagetools'
+
+export default function Page() {
+  return <img src={photo} alt="Our studio" width={480} height={252} loading="lazy" />
+}
+```
+
+The build makes the WebP once and puts it under `/assets/` like any import. This is for images in pages. The image of a share card keeps a fixed name in `public/`, see [Share cards](../guides/seo.md#share-cards).
+
 ### Loading states
 
 Tifa has no `loading.tsx`. A page is rendered whole on the server, so a first visit has no loading state to show. After that the router fetches the data of the next page and shows it when it arrives. A component that waits uses `Suspense` (see [Components that wait](../pages-and-data/server-render.md#components-that-wait)). For data that is slow or private, return the page without it and fetch it from the browser with the `GET` function of an API route (see [User-independent pages and private data](../pages-and-data/ssr-and-cache.md#user-independent-pages-and-private-data)), and show your own placeholder until it comes.
