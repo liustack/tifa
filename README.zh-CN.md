@@ -85,9 +85,9 @@ go tool tifa check   # 分析、vet、测试和 TypeScript 检查一次跑完
 
 - **部署只有一个文件。** 纯 Go，`CGO_ENABLED=0`，和普通 Go 程序一样交叉编译。浏览器包、样式和服务端渲染器都嵌在可执行文件里。
 - **push 就上线。** `tifa deploy setup` 一条命令配好服务器、Cloudflare 和 GitHub Actions，之后每次 push 自动检查、上线，健康检查不通过就自动回滚。见[部署](docs/build-and-deploy/deploy.zh-CN.md#deploy-to-a-vps)。
-- **第一次请求就是完整 HTML。** Go 先跑完页面的 `Load` 和各层 `Layout` 函数，再在进程内用 beastjs（纯 Go 写的 JavaScript 引擎）把 React 渲染成完整 HTML。搜索引擎和链接预览能看到内容、title 和 meta。每个页面一次渲染完整，不做流式渲染，也没有 React Server Components。
+- **服务端渲染，不用 Node。** Go 先跑完页面的 `Load` 和各层 `Layout` 函数，再在进程内用 beastjs（纯 Go 写的 JavaScript 引擎）把 React 渲染成完整 HTML。搜索引擎和链接预览能看到内容、title 和 meta。每个页面一次渲染完整，不做流式渲染，也没有 React Server Components。
 - **前端工具照常用。** Vite、Tailwind、shadcn 在开发机上照常工作，服务器上只跑一个 Go 文件，不装 Node。
-- **类型从 Go 一路到 React。** 每个页面数据的 TypeScript 类型由 Go `Load` 的返回值生成。
+- **Go 结构体到 TypeScript 类型。** 每个页面数据的 TypeScript 类型由 Go `Load` 的返回值生成。
 - **错误在构建时报出。** 路径重复、Layout 读了不属于它的参数、`Load` 返回值不能转成 TypeScript，构建会停下并指出文件和行号。
 - **首屏之后很快。** 浏览器由 TanStack Router 接管。每次跳转只发一个数据请求，已经加载过的 Layout 不会重新取数。
 
@@ -148,7 +148,7 @@ go tool tifa build
 ./bin/shop           # http://127.0.0.1:9527
 ```
 
-## 配合编程 agent 使用
+## 给编程 agent 的 AGENTS.md
 
 `tifa new` 给每个应用写两样给编程 agent 的东西，都来自应用所用的 Tifa 版本：
 
@@ -161,30 +161,30 @@ go tool tifa build
 go tool tifa agents
 ```
 
-详见 [和编程 agent 一起用 Tifa](docs/start/agents.zh-CN.md)。
+详见 [AGENTS.md 和编程 agent](docs/start/agents.zh-CN.md)。
 
 ## 文档
 
 | 文档 | 什么时候读 |
 | :-- | :-- |
 | [教程](docs/start/tutorial.zh-CN.md) | 第一次用 Tifa，想从第一个目录做到一个能跑的小应用 |
-| 做法：[表单](docs/guides/forms.zh-CN.md)、[上传](docs/guides/uploads.zh-CN.md)、[登录](docs/guides/sign-in.zh-CN.md)、[数据库](docs/guides/database.zh-CN.md)、[后台任务](docs/guides/jobs.zh-CN.md)、[邮件](docs/guides/email.zh-CN.md)、[多语言](docs/guides/i18n.zh-CN.md)、[搜索引擎和大模型](docs/guides/seo.zh-CN.md)、[流式输出](docs/guides/streaming.zh-CN.md)、[环境变量的值](docs/guides/environment.zh-CN.md)、[日志](docs/guides/logs.zh-CN.md) | 要加一个常见功能，想要一套实测过的写法 |
+| 做法：[表单和校验](docs/guides/forms.zh-CN.md)、[文件上传](docs/guides/uploads.zh-CN.md)、[登录](docs/guides/sign-in.zh-CN.md)、[生产环境里的 SQLite](docs/guides/database.zh-CN.md)、[后台任务和定时任务](docs/guides/jobs.zh-CN.md)、[邮件](docs/guides/email.zh-CN.md)、[国际化（i18n）](docs/guides/i18n.zh-CN.md)、[SEO 和 llms.txt](docs/guides/seo.zh-CN.md)、[server-sent events](docs/guides/streaming.zh-CN.md)、[环境变量](docs/guides/environment.zh-CN.md)、[用 log/slog 记日志](docs/guides/logs.zh-CN.md) | 要加一个常见功能，想要一套实测过的写法 |
 | [哲学](docs/start/philosophy.zh-CN.md) | 想知道 Tifa 应用为什么这样组织 |
-| [应用的代码结构](docs/start/structure.zh-CN.md) | 决定领域代码、存储和共享资源放在哪，包之间按什么方向 import |
-| [和编程 agent 一起用 Tifa](docs/start/agents.zh-CN.md) | 用 Claude Code、Codex、Cursor 或别的编程 agent 开发应用 |
-| [应用怎么写](docs/start/app.zh-CN.md) | 安排目录，弄清目录怎么变成 URL，以及接下来该读哪篇 |
-| 应用的各个部分：[路由](docs/pages-and-data/routing.zh-CN.md)、[布局](docs/pages-and-data/layouts.zh-CN.md)、[加载数据](docs/pages-and-data/loading-data.zh-CN.md)、[方法处理函数](docs/pages-and-data/handlers.zh-CN.md)、[链接和导航](docs/pages-and-data/navigation.zh-CN.md)、[head](docs/pages-and-data/head.zh-CN.md)、[错误](docs/pages-and-data/errors.zh-CN.md)、[渲染开关与缓存](docs/pages-and-data/ssr-and-cache.zh-CN.md)、[服务端渲染](docs/pages-and-data/server-render.zh-CN.md)、[样式](docs/pages-and-data/styles.zh-CN.md)、[钩子](docs/pages-and-data/hooks.zh-CN.md)、[测试](docs/pages-and-data/testing-apps.zh-CN.md)、[测试页面](docs/pages-and-data/testing-pages.zh-CN.md) | 写路由的 Go 和 React 代码、Layout、404、head 标签、给 CDN 用的 `Cache`、服务端有什么、CSS、启动代码、Go 测试和页面的测试 |
+| [项目结构](docs/start/structure.zh-CN.md) | 决定领域代码、存储和共享资源放在哪，包之间按什么方向 import |
+| [AGENTS.md 和编程 agent](docs/start/agents.zh-CN.md) | 用 Claude Code、Codex、Cursor 或别的编程 agent 开发应用 |
+| [文件夹、路由和静态文件](docs/start/app.zh-CN.md) | 安排目录，弄清目录怎么变成 URL，以及接下来该读哪篇 |
+| 应用的各个部分：[基于文件的路由](docs/pages-and-data/routing.zh-CN.md)、[布局](docs/pages-and-data/layouts.zh-CN.md)、[加载数据](docs/pages-and-data/loading-data.zh-CN.md)、[POST 处理函数](docs/pages-and-data/handlers.zh-CN.md)、[链接和导航](docs/pages-and-data/navigation.zh-CN.md)、[head](docs/pages-and-data/head.zh-CN.md)、[错误](docs/pages-and-data/errors.zh-CN.md)、[SSR 和页面缓存](docs/pages-and-data/ssr-and-cache.zh-CN.md)、[服务端渲染和水合错误](docs/pages-and-data/server-render.zh-CN.md)、[CSS 和 Tailwind](docs/pages-and-data/styles.zh-CN.md)、[中间件和优雅关闭](docs/pages-and-data/hooks.zh-CN.md)、[Go 测试](docs/pages-and-data/testing-apps.zh-CN.md)、[React 页面的测试](docs/pages-and-data/testing-pages.zh-CN.md) | 写路由的 Go 和 React 代码、Layout、404、head 标签、给 CDN 用的 `Cache`、服务端有什么、CSS、启动代码、Go 测试和页面的测试 |
 | [会话](docs/pages-and-data/sessions.zh-CN.md) | 让用户登录登出，把会话放到 Redis 或 SQL，或者在页面里显示谁登录了 |
-| [内容](docs/pages-and-data/content.zh-CN.md) | 把博客或文档写成 Markdown 文件，在 Go 里读它们 |
-| [构建与运行](docs/build-and-deploy/build.zh-CN.md) | 用 `tifa build` 构建程序，为另一个系统构建，或者核对要附上什么 |
+| [Markdown 和 front matter](docs/pages-and-data/content.zh-CN.md) | 把博客或文档写成 Markdown 文件，在 Go 里读它们 |
+| [构建和交叉编译](docs/build-and-deploy/build.zh-CN.md) | 用 `tifa build` 构建程序，为另一个系统构建，或者核对要附上什么 |
 | [生成的文件和应用的配置](docs/reference/generated-files.zh-CN.md) | 想知道 `tifa build` 生成了什么，程序怎么回答请求 |
-| [开发服务器](docs/build-and-deploy/dev.zh-CN.md) | 在本地跑 `tifa dev`，或者改了代码没有刷新 |
+| [开发服务器和热重载](docs/build-and-deploy/dev.zh-CN.md) | 在本地跑 `tifa dev`，或者改了代码没有刷新 |
 | [部署](docs/build-and-deploy/deploy.zh-CN.md) | 把程序放到服务器或容器里，或者放在 CDN 或代理后面 |
 | [配置](docs/build-and-deploy/config.zh-CN.md) | 设置从哪里来：`tifa.yaml`、参数、环境变量和 `.env`，以及你自己应用的选项 |
 | [设置](docs/reference/settings.zh-CN.md) | 部署时改端口、HTTPS、请求体上限、VM 数、渲染超时、渲染记忆和带 `Cache` 的页面的 Cache-Control |
 | [内部结构](docs/internals/architecture.md) | 想知道请求、`tifa build`、`tifa dev`、VM 池和渲染记忆在内部是怎么工作的（英文） |
 | [约定](docs/reference/conventions.zh-CN.md) | 想在一页里查完 Tifa 读取的每个文件、文件夹和名字：`page.tsx`、`route.go`、`Load`、`Cache`、hooks 和生成的文件 |
-| [渲染记忆](docs/reference/memo.zh-CN.md) | 想知道为什么页面（包括登录后的页面）不用任何设置就能安全地复用 |
+| [复用渲染好的页面（渲染记忆 memo）](docs/reference/memo.zh-CN.md) | 想知道为什么页面（包括登录后的页面）不用任何设置就能安全地复用 |
 | [兼容性](docs/reference/compatibility.zh-CN.md) | 想知道升级 Tifa 会不会弄坏你的应用，哪些接口是稳定的 |
 | [性能](docs/reference/performance.zh-CN.md) | 想知道一台服务器扛不扛得住你的流量 |
 | [研究报告](docs/studies/README.md) | 想看某个数字背后完整的方法和数据，或者某个想法有没有人试过（英文） |

@@ -85,9 +85,9 @@ go tool tifa check   # analysis, vet, tests and the TypeScript check in one go
 
 - **One file to deploy.** Pure Go, `CGO_ENABLED=0`, cross-compiles like any Go program. The browser bundle, styles and server renderer are embedded in the executable.
 - **Live on every push.** `tifa deploy setup` sets up the server, Cloudflare and GitHub Actions in one command. After that every push is checked and goes live, and a release that fails its health check rolls back by itself. See [Deploying](docs/build-and-deploy/deploy.md#deploy-to-a-vps).
-- **Real HTML on the first request.** Go runs the page's `Load` and every `Layout` function first, then renders React to complete HTML inside the process with beastjs, a pure Go JavaScript engine. Search engines and link previews see the content, title and meta tags. Each page renders whole in one pass: there is no streaming and there are no React Server Components.
+- **Server-side rendering, no Node.** Go runs the page's `Load` and every `Layout` function first, then renders React to complete HTML inside the process with beastjs, a pure Go JavaScript engine. Search engines and link previews see the content, title and meta tags. Each page renders whole in one pass: there is no streaming and there are no React Server Components.
 - **Your frontend tools keep working.** Vite, Tailwind and shadcn work as usual on your machine. The server runs one Go file and never installs Node.
-- **Types from Go to React.** The TypeScript type of each page's data is generated from what its Go `Load` returns.
+- **Go structs to TypeScript types.** The TypeScript type of each page's data is generated from what its Go `Load` returns.
 - **Mistakes caught at build time.** Duplicate paths, a Layout reading a parameter it does not own, a `Load` result that cannot become TypeScript: the build stops and names the file and line.
 - **Fast after the first page.** TanStack Router takes over in the browser. Each navigation is one request for data, and Layouts that are already loaded are not fetched again.
 
@@ -148,7 +148,7 @@ go tool tifa build
 ./bin/shop           # http://127.0.0.1:9527
 ```
 
-## Use it with a coding agent
+## AGENTS.md for coding agents
 
 `tifa new` gives every app two things for coding agents, both from the Tifa version the app uses:
 
@@ -161,30 +161,30 @@ go tool tifa build
 go tool tifa agents
 ```
 
-More in [Use Tifa with a coding agent](docs/start/agents.md).
+More in [AGENTS.md and coding agents](docs/start/agents.md).
 
 ## Documentation
 
 | Doc | Read it when |
 | :-- | :-- |
 | [Tutorial](docs/start/tutorial.md) | You are new to Tifa and want to build a small app from the first folder to a running program |
-| Guides: [forms](docs/guides/forms.md), [uploads](docs/guides/uploads.md), [sign-in](docs/guides/sign-in.md), [database](docs/guides/database.md), [background work](docs/guides/jobs.md), [email](docs/guides/email.md), [languages](docs/guides/i18n.md), [search engines and language models](docs/guides/seo.md), [streaming](docs/guides/streaming.md), [values from the environment](docs/guides/environment.md), [logs](docs/guides/logs.md) | Adding a common feature and you want a tested way to do it |
+| Guides: [forms and validation](docs/guides/forms.md), [file uploads](docs/guides/uploads.md), [sign-in](docs/guides/sign-in.md), [SQLite in production](docs/guides/database.md), [background jobs and cron](docs/guides/jobs.md), [email](docs/guides/email.md), [i18n](docs/guides/i18n.md), [SEO and llms.txt](docs/guides/seo.md), [server-sent events](docs/guides/streaming.md), [environment variables](docs/guides/environment.md), [logging with log/slog](docs/guides/logs.md) | Adding a common feature and you want a tested way to do it |
 | [Philosophy](docs/start/philosophy.md) | You want to know why a Tifa app is organized the way it is |
-| [Structuring an app](docs/start/structure.md) | Deciding where domain code, storage and shared resources go, and which way packages may import each other |
-| [Use Tifa with a coding agent](docs/start/agents.md) | Working on an app with Claude Code, Codex, Cursor or another coding agent |
-| [Writing an app](docs/start/app.md) | Laying out folders, how they become URLs, and which doc to read next |
-| The parts of an app: [routing](docs/pages-and-data/routing.md), [layouts](docs/pages-and-data/layouts.md), [loading data](docs/pages-and-data/loading-data.md), [method handlers](docs/pages-and-data/handlers.md), [links and navigation](docs/pages-and-data/navigation.md), [head](docs/pages-and-data/head.md), [errors](docs/pages-and-data/errors.md), [render switches and caches](docs/pages-and-data/ssr-and-cache.md), [server render](docs/pages-and-data/server-render.md), [styles](docs/pages-and-data/styles.md), [hooks](docs/pages-and-data/hooks.md), [testing](docs/pages-and-data/testing-apps.md), [testing pages](docs/pages-and-data/testing-pages.md) | Writing the Go and React code of a route, Layouts, 404 pages, head tags, `Cache` for CDNs, what the server render has, CSS, startup code, Go tests and tests of pages |
+| [Project structure](docs/start/structure.md) | Deciding where domain code, storage and shared resources go, and which way packages may import each other |
+| [AGENTS.md and coding agents](docs/start/agents.md) | Working on an app with Claude Code, Codex, Cursor or another coding agent |
+| [Folders, routes and static files](docs/start/app.md) | Laying out folders, how they become URLs, and which doc to read next |
+| The parts of an app: [file-based routing](docs/pages-and-data/routing.md), [layouts](docs/pages-and-data/layouts.md), [loading data](docs/pages-and-data/loading-data.md), [POST handlers](docs/pages-and-data/handlers.md), [links and navigation](docs/pages-and-data/navigation.md), [head](docs/pages-and-data/head.md), [errors](docs/pages-and-data/errors.md), [SSR and page caching](docs/pages-and-data/ssr-and-cache.md), [server rendering and hydration errors](docs/pages-and-data/server-render.md), [CSS and Tailwind](docs/pages-and-data/styles.md), [middleware and graceful shutdown](docs/pages-and-data/hooks.md), [Go tests](docs/pages-and-data/testing-apps.md), [tests of React pages](docs/pages-and-data/testing-pages.md) | Writing the Go and React code of a route, Layouts, 404 pages, head tags, `Cache` for CDNs, what the server render has, CSS, startup code, Go tests and tests of pages |
 | [Sessions](docs/pages-and-data/sessions.md) | Signing users in and out, keeping sessions in Redis or SQL, or showing who is signed in |
-| [Content](docs/pages-and-data/content.md) | Keeping a blog or docs as Markdown files and reading them in Go |
-| [Build and run](docs/build-and-deploy/build.md) | Building the program with `tifa build`, building it for another system, or checking what to ship with it |
+| [Markdown and front matter](docs/pages-and-data/content.md) | Keeping a blog or docs as Markdown files and reading them in Go |
+| [Building and cross-compiling](docs/build-and-deploy/build.md) | Building the program with `tifa build`, building it for another system, or checking what to ship with it |
 | [Generated files and app setup](docs/reference/generated-files.md) | You want to know what `tifa build` generates and how the program answers requests |
-| [Dev server](docs/build-and-deploy/dev.md) | Running `tifa dev` locally, or a change did not reload |
+| [Dev server and hot reload](docs/build-and-deploy/dev.md) | Running `tifa dev` locally, or a change did not reload |
 | [Deploying](docs/build-and-deploy/deploy.md) | Putting the program on a server or in a container, or behind a CDN or proxy |
 | [Configuration](docs/build-and-deploy/config.md) | Where settings come from: `tifa.yaml`, flags, the environment and `.env`, and the options of your app |
 | [Settings](docs/reference/settings.md) | Deploying: the port, HTTPS, body limit, VMs, render timeout, the render memo and the Cache-Control of pages with `Cache` |
 | [Architecture](docs/internals/architecture.md) | You want to know how a request, `tifa build`, `tifa dev`, the VM pool and the render memo work inside |
 | [Conventions](docs/reference/conventions.md) | You want every file, folder and name Tifa reads on one page: `page.tsx`, `route.go`, `Load`, `Cache`, hooks and the generated files |
-| [Render memo](docs/reference/memo.md) | You want to know why pages, signed-in ones included, are reused safely with nothing to set up |
+| [Reusing rendered pages (render memo)](docs/reference/memo.md) | You want to know why pages, signed-in ones included, are reused safely with nothing to set up |
 | [Compatibility](docs/reference/compatibility.md) | You want to know whether a Tifa upgrade can break your app, and what stays stable |
 | [Performance](docs/reference/performance.md) | You want to know whether one server can carry your traffic |
 | [Research studies](docs/studies/README.md) | You want the full method and data behind a number, or to see whether an idea was already tried |
