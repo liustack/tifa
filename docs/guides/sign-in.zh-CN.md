@@ -1,9 +1,9 @@
 ---
-summary: '怎样用 Tifa 会话让用户登录和登出：argon2id、SetSession、保护页面、登出'
-description: '加上邮箱加密码登录，不让未登录的访客看到私密页面，登录后把人带回他原本要去的页面。'
+summary: '在 Tifa 应用里用邮箱和密码登录：用 argon2id 哈希密码、SetSession、会话 cookie、保护页面、退出登录'
+description: '加上邮箱和密码登录，密码以哈希保存，不让未登录的访客看到私有页面，登录后把人送回他要去的页面。'
 audience: app
 order: 3
-translatedFrom: 895aef3dae02
+translatedFrom: e7e59e875538
 read_when:
   - '给应用加登录和登出，或者把一些页面放在登录之后'
   - '选择怎样保存和检查密码'
@@ -13,7 +13,7 @@ read_when:
 
 # 登录和退出 {#sign-in-and-sign-out}
 
-访问者用邮箱和密码登录，看到只有自己能打开的账号页，然后退出。会话由 Tifa 负责保管：随机令牌、cookie 和过期时间。你的代码做三件事：保存并检查密码，说明什么时候某人登录或退出，决定谁能看到什么。
+用邮箱和密码登录：访问者登录，看到只有自己能打开的账号页，然后退出。密码用 argon2id 哈希。会话由 Tifa 负责保管：随机令牌、会话 cookie 和过期时间。你的代码做三件事：保存并检查密码，说明什么时候某人登录或退出，决定谁能看到什么。
 
 这里的代码都是按所写的样子运行过的（用 `go tool tifa check`，并在浏览器里试过）。每个会话调用做什么、cookie 是什么，见[会话](../pages-and-data/sessions.zh-CN.md)。本指南不再重复。
 

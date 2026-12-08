@@ -1,6 +1,6 @@
 ---
-summary: 'How sessions work in a Tifa app: cookie, memory store, Redis or SQL store, `tifa.SetSessionStore`'
-description: 'Know who is signed in on every request, keep sessions through restarts in SQL or Redis, and show the user''s name in the header from the first paint.'
+summary: 'How sessions work in a Tifa app: the session cookie, the memory, Redis or SQL store, `tifa.SetSessionStore`'
+description: 'Know who is signed in on every request with a session cookie, keep sessions through restarts in SQL or Redis, and show the user''s name at first paint.'
 audience: app
 order: 10
 read_when:
@@ -16,7 +16,7 @@ read_when:
 
 # Sessions
 
-A session is the record of who is signed in, kept on the server and found by a cookie. Tifa keeps the record, the token, the cookie and the expiry. Your code checks the password and says when someone is signed in or out.
+A session is the record of who is signed in, kept on the server and found by a session cookie. Tifa keeps the record, the token, the cookie and the expiry, in memory, in SQL or in Redis. Your code checks the password and says when someone is signed in or out.
 
 ```go
 // auth/session.go

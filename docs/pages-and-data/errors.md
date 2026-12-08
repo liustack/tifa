@@ -1,6 +1,6 @@
 ---
-summary: 'What an error you return becomes, who sees its text, 404 and ErrorBoundary'
-description: 'Return any error without leaking its details to visitors, give them a clear sentence when you choose to, and show 404s and errors where they belong.'
+summary: 'Errors and 404 pages: what an error you return becomes, who sees its text, the 404 page and ErrorBoundary'
+description: 'Show your own 404 page, return an error without leaking details to visitors, give them a clear sentence when you choose to, and show errors where they belong.'
 audience: app
 order: 7
 read_when:
@@ -10,6 +10,8 @@ read_when:
 ---
 
 # Errors and 404
+
+A page that does not exist shows a 404, and an error you return never leaks its text to visitors. This page shows how to change both, with your own 404 page.
 
 ## What an error you return becomes
 

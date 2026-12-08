@@ -1,9 +1,9 @@
 ---
-summary: '用 github.com/coder/websocket 给 Tifa 应用加一个 WebSocket 端点：一个接管连接的 GET 处理函数，OnRequest 和会话怎么作用于它，超时，停止，以及每种 deploy.front 怎么对待它'
-description: '为聊天或实时页面加一个 WebSocket，弄清前面的 nginx 和 Cloudflare 会怎样影响它，部署时也能按时停下。'
+summary: '用 github.com/coder/websocket 给 Go 应用加 WebSocket 服务器：接管连接的 GET 处理函数、OnRequest 和会话怎样起作用、超时、停止，以及每种 deploy.front 对它做什么'
+description: '为聊天或实时页面加一个 WebSocket 服务器，知道前面的 nginx 和 Cloudflare 会对连接做什么，并让部署能按时停掉它。'
 audience: app
 order: 18
-translatedFrom: c57b3266fb39
+translatedFrom: 3481a353eb99
 read_when:
   - '加一个 WebSocket 端点，做聊天、实时更新或多人协作的页面'
   - 'WebSocket 在 `tifa dev` 下能用，放到 nginx 或 Cloudflare 后面就不行，或者连接过一阵就断了'
@@ -12,6 +12,8 @@ read_when:
 ---
 
 # WebSocket {#websocket}
+
+要给 Go 应用加一个 WebSocket 服务器，写一个升级连接的 GET 处理函数。这一篇讲端点、会话、超时，以及前面的 nginx 或 Cloudflare 会对这条连接做什么。
 
 WebSocket 一开始是一个普通的 GET，请服务器切换协议，之后双方想发就发。在 Tifa 里，这个 GET 就是一个方法处理函数。处理函数从服务器手里接管连接（`Hijack`），从这时起连接就归你了。Tifa 自己没有 WebSocket 代码，也不需要：它交给处理函数的 writer 会把 `Hijack` 传下去，在压缩后面也一样。
 

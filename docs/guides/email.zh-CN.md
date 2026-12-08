@@ -1,9 +1,9 @@
 ---
-summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、队列里的一条消息、同一个事务'
-description: '通过 SMTP 发送欢迎邮件、收据和重置链接，访客不用等待，邮件服务器宕机时邮件也不会丢。'
+summary: '在 Tifa 应用里用 SMTP 从 Go 应用发邮件：SMTP、mail.go、队列里的一条消息、同一个事务'
+description: '在 Go 应用里通过 SMTP 发欢迎邮件、收据和重置链接，访客不用等，邮件服务器挂了也不会丢邮件。'
 audience: app
 order: 5
-translatedFrom: bbf3c7d1f4d9
+translatedFrom: ee2f81c4641e
 read_when:
   - '从 Tifa 应用发欢迎邮件、收据、密码重置或其他任何邮件'
   - '添加 SMTP 设置，或者不让 SMTP 密码出现在代码里'
@@ -13,7 +13,7 @@ read_when:
 
 # 发送邮件 {#sending-email}
 
-Tifa 没有邮件发送器。应用通过邮件服务商的 SMTP 服务器发邮件，从队列里的一条消息发，这样访客不用等它，服务器挂了的时候邮件也不会丢。
+要从 Go 应用发邮件，用邮件服务商的 SMTP 服务器，并从队列里发，这样访客不用等它，邮件服务器挂了的时候邮件也不会丢。Tifa 自己没有邮件发送器。
 
 流程是这样的：处理函数在改动数据的同一个事务里发布一条带着邮件的消息。[后台任务和定时任务（cron）](jobs.zh-CN.md)里那个队列的 worker 取走这条消息并发送。如果邮件服务器出错，消息稍后重试。
 

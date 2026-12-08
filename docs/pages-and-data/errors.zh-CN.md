@@ -1,9 +1,9 @@
 ---
-summary: '你返回的错误会变成什么，谁能看到它的文字，404 和 ErrorBoundary'
-description: '放心返回任何错误而不把细节漏给访客，需要时给他们一句看得懂的话，并让 404 和错误显示在该出现的位置。'
+summary: '错误和 404 页面：你返回的错误会变成什么、谁能看到它的文字、404 页面和 ErrorBoundary'
+description: '显示你自己的 404 页面，返回错误又不向访客泄露细节，需要时给他们一句清楚的话，并把错误显示在该显示的地方。'
 audience: app
 order: 7
-translatedFrom: 29f1e31ea5b3
+translatedFrom: 0c63f9518844
 read_when:
   - '想知道访客能不能看到你返回的错误，以及怎么给他们一句话'
   - '从 `Load` 或处理函数返回错误，比如 `tifa.Fields`、`tifa.Redirect` 或 `tifa.ErrNotFound`'
@@ -11,6 +11,8 @@ read_when:
 ---
 
 # 错误和 404 {#errors-and-404}
+
+不存在的页面会显示 404，你返回的错误也不会把它的文字泄露给访客。这一篇讲怎样改这两样，包括怎样做你自己的 404 页面。
 
 ## 你返回的错误会变成什么 {#what-an-error-you-return-becomes}
 

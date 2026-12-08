@@ -1,6 +1,6 @@
 ---
-summary: 'What a Tifa app serves on one core and how to size it: Next.js, TanStack Start, `ssr.vms`, memory, overload, compression'
-description: 'Pick the CPUs, memory and ssr.vms for your app from measured numbers, and see how Tifa compares with Next.js and TanStack Start.'
+summary: 'Performance and memory of a Tifa app: requests per second on one core, sizing a VPS, `ssr.vms`, overload, compression, Next.js and TanStack Start'
+description: 'Pick the CPUs, memory and ssr.vms for your app from measured numbers, down to a 512 MB server, and see how Tifa compares with Next.js and TanStack Start.'
 audience: app
 order: 3
 read_when:
@@ -12,7 +12,7 @@ read_when:
 
 # Performance
 
-This doc has the numbers for sizing a machine: how many requests a Tifa app answers per core, how much memory it needs, and how it compares with Next.js and TanStack Start on the same app. The full tables and methods are in [Capacity measurements](../studies/capacity.md), and how rendering got faster in [Optimizations](../studies/optimizations.md).
+This doc has the numbers for sizing a server or a VPS: how many requests a Tifa app answers per second on one CPU core, how much memory it needs (down to a server with 512 MB), and how it compares with Next.js and TanStack Start on the same app. The full tables and methods are in [Capacity measurements](../studies/capacity.md), and how rendering got faster in [Optimizations](../studies/optimizations.md).
 
 ## At a glance
 

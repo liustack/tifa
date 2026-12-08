@@ -1,6 +1,6 @@
 ---
-summary: 'Send email from a Tifa app over SMTP: SMTP, mail.go, a queue message, same transaction'
-description: 'Send welcome mails, receipts and reset links over SMTP without making visitors wait, and without losing a mail when the mail server is down.'
+summary: 'Send email from a Go app over SMTP in a Tifa app: SMTP, mail.go, a queue message, the same transaction'
+description: 'Send welcome mails, receipts and reset links over SMTP from a Go app without making visitors wait, and without losing a mail when the mail server is down.'
 audience: app
 order: 5
 read_when:
@@ -12,7 +12,7 @@ read_when:
 
 # Sending email
 
-Tifa has no mailer. The app sends mail through the SMTP server of a mail provider, from a message in a queue, so the visitor never waits for it and a mail is not lost when the server is down.
+To send email from a Go app, use the SMTP server of a mail provider and send from a queue, so the visitor never waits and a mail is not lost when the mail server is down. Tifa has no mailer of its own.
 
 The flow: a handler publishes a message with the mail in the same transaction as its change. The worker of the queue in [Background jobs and cron](jobs.md) takes the message and sends it. If the mail server fails, the message is tried again later.
 

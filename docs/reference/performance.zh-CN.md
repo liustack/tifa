@@ -1,9 +1,9 @@
 ---
-summary: 'Tifa 应用在一个核上能提供多少，以及怎样估算资源：Next.js、TanStack Start、`ssr.vms`、内存、过载、压缩'
-description: '根据实测数字为应用选定 CPU、内存和 ssr.vms，并看看 Tifa 和 Next.js、TanStack Start 比起来怎样。'
+summary: 'Tifa 应用的性能和内存：一个核每秒的请求数、给 VPS 定大小、`ssr.vms`、过载、压缩、Next.js 和 TanStack Start'
+description: '用实测数字选好 CPU、内存和 ssr.vms，小到 512 MB 的服务器也行，并看 Tifa 和 Next.js、TanStack Start 比如何。'
 audience: app
 order: 3
-translatedFrom: 56e7e95edbe8
+translatedFrom: 1ce176119424
 read_when:
   - '决定 Tifa 应用需要多少 CPU 和内存，或者设置 `ssr.vms`'
   - '请求到达的速度比页面渲染的速度快，或者需要给渲染队列定大小'
@@ -13,7 +13,7 @@ read_when:
 
 # 性能 {#performance}
 
-这篇文档给出为机器定大小用的数字：一个 Tifa 应用每核能回答多少请求、要多少内存，以及在同一个应用上和 Next.js、TanStack Start 比如何。完整的表格和方法见 [容量测量](../studies/capacity.md)，渲染是怎么变快的见 [优化](../studies/optimizations.md)。
+这篇文档给出为服务器或 VPS 定大小用的数字：一个 Tifa 应用每个 CPU 核每秒能回答多少请求、要多少内存（小到 512 MB 的服务器），以及在同一个应用上和 Next.js、TanStack Start 比如何。完整的表格和方法见 [容量测量](../studies/capacity.md)，渲染是怎么变快的见 [优化](../studies/optimizations.md)。
 
 ## 概览 {#at-a-glance}
 

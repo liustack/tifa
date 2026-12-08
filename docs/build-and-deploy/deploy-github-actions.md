@@ -1,6 +1,6 @@
 ---
-summary: 'Deploy from GitHub Actions after CI: `deploy.auto`, the branch and workflow, and how the runner reaches the server with `auto.connect`: `direct`, `cloudflare` or `tailscale`'
-description: 'Have every push to your branch deploy once CI passes, with the runner reaching your server directly, through Cloudflare or through Tailscale.'
+summary: 'Deploy from GitHub Actions over ssh after CI: `deploy.auto`, the branch and workflow, and how the runner reaches the server with `auto.connect`: `direct`, `cloudflare` or `tailscale`'
+description: 'Have every push to your branch deploy over ssh once CI passes, with the runner reaching your server directly, through Cloudflare or through Tailscale.'
 audience: app
 order: 12
 read_when:
@@ -9,6 +9,8 @@ read_when:
 ---
 
 # Deploy from GitHub Actions
+
+To deploy from GitHub Actions over ssh, add `auto` to the `deploy` section of `tifa.yaml`: every push to your branch deploys once CI passes, and a failed release rolls back.
 
 Add the block `auto: {}` to the `deploy` section of `tifa.yaml`, run `go tool tifa deploy setup`, then commit and push the workflow it wrote. Setup needs access to GitHub (gh logged in, or a token, see below) and the app pushed to a GitHub repository. Actions then builds the app and runs `go tool tifa deploy`.
 

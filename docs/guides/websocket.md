@@ -1,6 +1,6 @@
 ---
-summary: 'Add a WebSocket endpoint to a Tifa app with github.com/coder/websocket: a GET handler that hijacks, how OnRequest and the session apply, timeouts, stopping, and what each deploy.front does with it'
-description: 'Add a WebSocket for chat or live pages, know what nginx and Cloudflare in front of it do to it, and let a deploy stop it on time.'
+summary: 'Add a WebSocket server to a Go app with github.com/coder/websocket: a GET handler that hijacks, how OnRequest and the session apply, timeouts, stopping, and what each deploy.front does with it'
+description: 'Add a WebSocket server for chat or live pages, know what nginx and Cloudflare in front of it do to the connection, and let a deploy stop it on time.'
 audience: app
 order: 18
 read_when:
@@ -11,6 +11,8 @@ read_when:
 ---
 
 # WebSocket
+
+To add a WebSocket server to a Go app, write a GET handler that upgrades the connection. This page covers the endpoint, sessions, timeouts, and what nginx or Cloudflare in front of it do to the connection.
 
 A WebSocket starts as an ordinary GET that asks the server to switch protocols, and after that the two sides send messages when they like. In Tifa that GET is a method handler. The handler takes the connection over from the server (`Hijack`), and from then on it is yours. Tifa has no WebSocket code of its own and needs none: the writer it gives a handler passes `Hijack` through, also behind compression.
 

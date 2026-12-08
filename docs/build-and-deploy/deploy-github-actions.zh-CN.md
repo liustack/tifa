@@ -1,15 +1,17 @@
 ---
-summary: '在 CI 通过之后从 GitHub Actions 部署：`deploy.auto`、分支和工作流，以及 runner 怎样用 `auto.connect` 连到服务器：`direct`、`cloudflare` 或 `tailscale`'
-description: '让推到指定分支的提交在 CI 通过后自动部署，runner 可以直连服务器，也可以经 Cloudflare 或 Tailscale。'
+summary: 'CI 通过后用 GitHub Actions 通过 ssh 部署：`deploy.auto`、分支和工作流，以及 runner 怎样用 `auto.connect` 连到服务器：`direct`、`cloudflare` 或 `tailscale`'
+description: 'CI 通过后，每次 push 到你的分支就通过 ssh 部署，runner 可以直接、经 Cloudflare 或经 Tailscale 连到你的服务器。'
 audience: app
 order: 12
-translatedFrom: 9cc5b790690b
+translatedFrom: 9d46a3947fe9
 read_when:
   - '在 CI 之后用 GitHub Actions 部署，选择由哪个分支部署或它等待哪个工作流（`auto: branch` 和 `needs`），或者收回 CI 用来部署的密钥'
   - '用 `auto.connect: tailscale` 从 CI 部署，创建运行器用来加入你的 tailnet 的 Tailscale 身份，或者某次 CI 运行加入不了 tailnet'
 ---
 
 # 从 GitHub Actions 部署 {#deploy-from-github-actions}
+
+要用 GitHub Actions 通过 ssh 部署，在 `tifa.yaml` 的 `deploy` 部分加上 `auto`：CI 通过后，每次 push 到你的分支就会部署，发布失败会回滚。
 
 在 `tifa.yaml` 的 `deploy` 部分加上 `auto: {}` 这个块，运行 `go tool tifa deploy setup`，然后提交并 push 它写出的工作流。setup 需要访问 GitHub（gh 已登录，或者有令牌，见下）和已经 push 到 GitHub 仓库的应用。之后 Actions 会构建应用并运行 `go tool tifa deploy`。
 

@@ -1,15 +1,17 @@
 ---
-summary: '由程序自己提供 HTTPS：自动申请的证书、你自己的证书、80 端口和 HSTS、1024 以下的端口、HTTP/2'
-description: '前面没有代理或 CDN 时，让程序自己提供 HTTPS，用自动申请的免费证书或你自己的证书。'
+summary: '由程序自己提供 HTTPS：自动的 Let''s Encrypt 证书或你自己的证书、80 端口和 HSTS、1024 以下的端口、HTTP/2'
+description: '前面没有代理或 CDN 时，让程序直接提供 HTTPS，用免费的自动 Let''s Encrypt 证书或你自己的证书。'
 audience: app
 order: 19
-translatedFrom: 5342afbb0aa4
+translatedFrom: 47d4467fa378
 read_when:
   - '由程序自己提供 HTTPS，用 Let''s Encrypt 或你自己的证书，或者在决定要不要这样做'
   - '程序无法监听 80 或 443 端口，或者拿不到证书'
 ---
 
 # HTTPS {#https}
+
+Tifa 程序可以自己提供 HTTPS，证书由 Let's Encrypt 自动办理，前面不需要 nginx 或 certbot。
 
 HTTPS 默认关闭，程序仍和以前一样在 `server.addr` 上提供普通 HTTP。如果前面有终结 TLS 的 CDN 或代理（比如 Cloudflare、nginx 或 Caddy），就保持关闭：它们已经和浏览器说 HTTPS 和 HTTP/2，而程序的证书只会有它们看到。用 `tifa deploy` 时，`front: none` 替你打开 HTTPS，`cloudflare`、`external` 和 `nginx` 则保持关闭。
 

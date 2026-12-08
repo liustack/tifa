@@ -1,9 +1,9 @@
 ---
-summary: 'Tifa 应用里的会话怎样工作：cookie、内存存储、Redis 或 SQL 存储、`tifa.SetSessionStore`'
-description: '在每个请求里知道谁已登录，把会话存进 SQL 或 Redis 让重启不掉登录，并让页头从第一次绘制起就显示用户名。'
+summary: 'Tifa 应用里的会话怎样工作：会话 cookie、内存、Redis 或 SQL 存储、`tifa.SetSessionStore`'
+description: '靠会话 cookie 在每个请求里知道谁已登录，用 SQL 或 Redis 让会话在重启后还在，并从第一次绘制起就在页眉里显示用户名。'
 audience: app
 order: 10
-translatedFrom: 6498127f25af
+translatedFrom: daf6ffd08746
 read_when:
   - '让用户登录和登出，或者读取谁已登录'
   - '把会话放在 Redis、SQL 或文件里，而不是进程的内存里，或者为 tifa.SetSessionStore 写一个存储'
@@ -17,7 +17,7 @@ read_when:
 
 # 会话 {#sessions}
 
-会话是记录「谁已登录」的一条记录，保存在服务器上，通过 cookie 找到它。记录、令牌、cookie 和过期时间由 Tifa 负责。你的代码负责检查密码，并说明什么时候某人登录或退出。
+会话是记录「谁已登录」的一条记录，保存在服务器上，通过会话 cookie 找到它。记录、令牌、cookie 和过期时间由 Tifa 负责，保存在内存、SQL 或 Redis 里。你的代码负责检查密码，并说明什么时候某人登录或退出。
 
 ```go
 // auth/session.go
@@ -214,7 +214,7 @@ function Header() {
 
 从浏览器调用处理函数，当这次调用改变了会话时，会更新这份副本。之后导航的数据请求也会带来会话。这对每种形式的处理函数都成立，没有输入也没有结果的也一样（`func POST(c *tifa.Ctx) error { return tifa.ClearSession(c) }`）：当它什么也没写时，响应就只有会话。自己用 `c.JSON` 或 `c.Text` 写响应的处理函数，无法在响应里带上会话，所以要在不这样做的处理函数里登录和退出。
 
-带会话的响应必须声明 `Cache-Control: no-store`，或者同时声明 `private` 和 `no-cache`，两者都不能带字段列表（`private="Set-Cookie"` 不算），也不能有 `must-understand`。不去动这个头，它就是 `private, no-cache`。它与渲染记忆 memo 和 CDN 如何配合，见 [渲染记忆 memo](../reference/memo.zh-CN.md#signed-in-and-private-pages)。如果 `OnRequest`、某个 `Load` 或某个处理函数在页面、页面的启动数据或调用的信封上设置了别的值，请求会通过 `OnError` 以意外错误失败，错误响应是 `no-store`，不带 `ETag` 或 `Last-Modified`。导航重定向，以及已经在报告错误的导航响应，不会再次抛出：服务器会记录它，清除验证头，并发送 `no-store`。`/__tifa/session` 永远是 `private, no-store`，没有验证头，中间件自己响应它时也一样。自己写响应的处理函数不检查。
+带会话的响应必须声明 `Cache-Control: no-store`，或者同时声明 `private` 和 `no-cache`，两者都不能带字段列表（`private="Set-Cookie"` 不算），也不能有 `must-understand`。不去动这个头，它就是 `private, no-cache`。它与渲染记忆 memo 和 CDN 如何配合，见 [复用渲染好的页面（渲染记忆 memo）](../reference/memo.zh-CN.md#signed-in-and-private-pages)。如果 `OnRequest`、某个 `Load` 或某个处理函数在页面、页面的启动数据或调用的信封上设置了别的值，请求会通过 `OnError` 以意外错误失败，错误响应是 `no-store`，不带 `ETag` 或 `Last-Modified`。导航重定向，以及已经在报告错误的导航响应，不会再次抛出：服务器会记录它，清除验证头，并发送 `no-store`。`/__tifa/session` 永远是 `private, no-store`，没有验证头，中间件自己响应它时也一样。自己写响应的处理函数不检查。
 
 `data-session` 是 Tifa 在 `<html>` 上维护的属性。根布局的 `documentHead.htmlAttributes` 如果设置了它，服务器启动时就会停下（VM 预热失败，`tifa dev` 会显示错误），路由的 `htmlAttributes` 如果设置了它，渲染就会失败。
 

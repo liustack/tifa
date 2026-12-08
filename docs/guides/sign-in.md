@@ -1,6 +1,6 @@
 ---
-summary: 'Sign users in and out with Tifa sessions: argon2id, SetSession, guarding pages, signing out'
-description: 'Add e-mail and password sign-in, keep private pages from signed-out visitors, and send people back to the page they asked for once signed in.'
+summary: 'Login with email and password in a Tifa app: password hashing with argon2id, SetSession, the session cookie, guarding pages, signing out'
+description: 'Add email and password login with hashed passwords, keep private pages from signed-out visitors, and send people back to the page they asked for once signed in.'
 audience: app
 order: 3
 read_when:
@@ -12,7 +12,7 @@ read_when:
 
 # Sign in and sign out
 
-Visitors sign in with an e-mail and a password, see an account page that only they can open, and sign out. Tifa keeps the session: the random token, the cookie and the expiry. Your code does three things: keep and check the passwords, say when someone is signed in or out, and decide who may see what.
+Login with email and password: visitors sign in, see an account page that only they can open, and sign out. Passwords are hashed with argon2id. Tifa keeps the session: the random token, the session cookie and the expiry. Your code does three things: keep and check the passwords, say when someone is signed in or out, and decide who may see what.
 
 The code was run as written (with `go tool tifa check` and in a browser). What each session call does, and what the cookie is, is in [Sessions](../pages-and-data/sessions.md). This guide does not repeat it.
 
