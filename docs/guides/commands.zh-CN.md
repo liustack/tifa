@@ -1,9 +1,9 @@
 ---
-summary: '用 app/hooks.go 里的 OnCommand 给应用的程序加命令，比如填入示例数据、把用户设为管理员，并在本机、在测试里用 tifatest.Command、在服务器上用 tifa deploy run 运行它们'
-description: '把填示例数据、设管理员这类一次性的活写成程序自己的命令，在本机、测试里或服务器上运行。'
+summary: '用 app/hooks.go 里的 OnCommand 给应用的程序加命令行命令，比如填充示例数据或把用户设为管理员，在本机、测试（tifatest.Command）和服务器（tifa deploy run）上运行'
+description: '把填充数据库、把用户设为管理员这类一次性工作变成程序的命令行命令，在本机、测试或服务器上运行。'
 audience: app
 order: 19
-translatedFrom: a9dc92f253b2
+translatedFrom: 86edb5084bda
 read_when:
   - '给应用的程序加一个命令，比如往数据库里填示例数据，或者把一个用户设为管理员'
   - '在服务器上手动或由 agent 改一次数据'
@@ -12,11 +12,13 @@ read_when:
   - '应用在服务时有命令写同一个 SQLite 数据库，或者应用用 db.backup 备份数据库'
 ---
 
-# 应用的命令 {#commands-of-the-app}
+# 命令行命令和填充数据 {#cli-commands-and-seeding}
+
+要在 Tifa 应用里填充数据库，或把某个用户设为管理员，用 `OnCommand` 给程序加一个命令行命令，再在你的机器上、测试里或服务器上运行它。
 
 有些工作只在你要求时跑一次：给新数据库填示例数据，把第一个用户设为管理员，修一行被 bug 写坏的数据。在 Tifa 应用里，这类工作是应用自己程序的一个命令，和 `serve`、`config`、`version` 并列。你用 Go 和 [Cobra](https://github.com/spf13/cobra)（Tifa 本来就在用的命令行库）来写，程序运行它时用的设置和服务一样：同一个 `tifa.yaml`、`.env`、环境变量和命令行参数，所以也是同一个数据库文件。
 
-这里的代码来自用 `tifa new` 创建的一个应用（模块是 `example.com/notes`），它的数据存放方式和[在 SQLite 里保存数据](database.zh-CN.md)一样，并且有[注册](sign-up.zh-CN.md#two-tables)里的 `users` 表。
+这里的代码来自用 `tifa new` 创建的一个应用（模块是 `example.com/notes`），它的数据存放方式和[生产环境里的 SQLite](database.zh-CN.md)一样，并且有[注册](sign-up.zh-CN.md#two-tables)里的 `users` 表。
 
 ## 加一个命令 {#add-a-command}
 

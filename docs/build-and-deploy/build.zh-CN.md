@@ -1,18 +1,18 @@
 ---
-summary: '用 `tifa build` 构建程序：各个步骤、语言、调试信息、为另一个系统构建、要附上的声明、go.mod'
-description: '把应用构建成一个可执行文件，可为本机或服务器的系统构建，需要时带上调试信息，并附上该随程序分发的声明。'
+summary: '用 `tifa build` 把 Tifa 应用构建成一个可执行文件，并交叉编译到另一个系统：步骤、语言、调试信息、随程序发布的声明、go.mod'
+description: '把应用变成一个可执行文件，在自己的机器上交叉编译出 Linux 服务器用的版本，需要时带上调试信息，并随程序附上声明。'
 audience: app
 order: 8
-translatedFrom: 5156550be613
+translatedFrom: d71ea37b6598
 read_when:
   - '修改 internal/codegen、cmd/tifa 里的 build 命令，或者 server.Main'
   - '把构建好的程序交给别人，核对要附上哪些声明'
   - '用 Delve 调试构建好的程序，或者传自己的 -ldflags'
 ---
 
-# 构建程序 {#build-the-program}
+# 构建和交叉编译 {#building-and-cross-compiling}
 
-`tifa build` 把应用变成一个可执行文件。这一篇讲它做什么，因为什么而停下，怎样为另一个系统构建，以及 `go.mod` 里放什么。
+`tifa build` 把应用变成一个可执行文件。它是纯 Go 的，所以在 Mac 或 Windows 上就能交叉编译出 Linux 服务器用的版本。这一篇讲它做什么，因为什么而停下，怎样为另一个系统构建，以及 `go.mod` 里放什么。
 
 ## `tifa build` {#tifa-build}
 
@@ -22,10 +22,10 @@ tifa build [--dir app-root] [-o output-path] [--debug-info]
 
 1. 对 `app/`（包括 `app/hooks.go`）和根包做静态分析。如果违反了某条约定，它会为每个问题打印 `file:line: reason`，然后退出。
 2. 把生成的代码写进 `.tifa/`。只重写内容有变化的文件，不再生成的文件会被删除。
-3. 用应用自己的 Vite 打包，它在 Node 上运行，输出写进 `.tifa/dist/`。见[前端输出](../reference/build-output.zh-CN.md#frontend-output)。Tifa 在整个构建过程中只运行一个 Node 进程，不管 shell 里怎么设置，都使用 `NODE_ENV=production`，所以构建总是使用 React 的生产版本。它还为第 2 步用 Vite 的解析器读取 `page.tsx` 和 `layout.tsx` 的导出。没有页面的应用不用 Node 就能构建，除非它的内容集合里有条目（见[内容](../pages-and-data/content.zh-CN.md#markdown-to-html)）。可执行文件从不需要 Node。
+3. 用应用自己的 Vite 打包，它在 Node 上运行，输出写进 `.tifa/dist/`。见[前端输出](../reference/build-output.zh-CN.md#frontend-output)。Tifa 在整个构建过程中只运行一个 Node 进程，不管 shell 里怎么设置，都使用 `NODE_ENV=production`，所以构建总是使用 React 的生产版本。它还为第 2 步用 Vite 的解析器读取 `page.tsx` 和 `layout.tsx` 的导出。没有页面的应用不用 Node 就能构建，除非它的内容集合里有条目（见[Markdown 和 front matter](../pages-and-data/content.zh-CN.md#markdown-to-html)）。可执行文件从不需要 Node。
 4. 运行 `CGO_ENABLED=0 go build -o <output> -trimpath -ldflags=-w ./.tifa`。默认输出是 `bin/<模块路径的最后一段>`，不算 `/v2` 这样的主版本后缀，在为 Windows 构建时（环境里的 `GOOS`，见下文）加上 `.exe`。为任何其他系统构建时写不带后缀的名字，`-o` 按给定的值使用。生成的 main 用 `//go:embed all:dist` 把 `.tifa/dist/` 嵌入可执行文件。`-trimpath` 和 `-w` 省去构建机器上的文件夹路径和调试信息，见下文的「调试信息」。
 
-分析还会读取 `content.go` 和 `content/` 文件夹，并以同样的形式打印它们的问题（见[内容](../pages-and-data/content.zh-CN.md#errors)）。对每个有条目没有翻译的集合和语言，它会打印一条警告，并列出还在等待发布日期的条目。
+分析还会读取 `content.go` 和 `content/` 文件夹，并以同样的形式打印它们的问题（见[Markdown 和 front matter](../pages-and-data/content.zh-CN.md#errors)）。对每个有条目没有翻译的集合和语言，它会打印一条警告，并列出还在等待发布日期的条目。
 
 分析还会检查应用的会话（见[会话](../pages-and-data/sessions.zh-CN.md)）。`tifa build` 和 `tifa check` 会在下面每一种情况下停止：
 
@@ -48,7 +48,7 @@ tifa build [--dir app-root] [-o output-path] [--debug-info]
 - 在有多种语言的站点上，根布局的 `documentHead` 或某个 `head` 里的 `htmlAttributes` 含有 `lang`。`<html>` 的 `lang` 由 Tifa 来写。
 - 内容集合的 `Languages` 既不是 `tifa.Languages()`，也不是字符串字面量的列表。
 
-`tifa.Languages()` 在 `tifa build`、`tifa dev`、`go test` 和 `go run` 下给出同样的列表。两个 Tifa 命令用 `-ldflags -X` 把它构建进程序，放在你自己的 `-ldflags` 旁边。另外两个则读取模块的 `_locales` 文件夹和 `tifa.yaml`。在 `tifa dev` 下，添加、删除或重命名 `_locales/<language>.json`（草稿也算）会把所有步骤重新运行一遍：分析、代码生成、打包、go build 和 Markdown 的转换。见[多语言站点](../guides/i18n.zh-CN.md)。
+`tifa.Languages()` 在 `tifa build`、`tifa dev`、`go test` 和 `go run` 下给出同样的列表。两个 Tifa 命令用 `-ldflags -X` 把它构建进程序，放在你自己的 `-ldflags` 旁边。另外两个则读取模块的 `_locales` 文件夹和 `tifa.yaml`。在 `tifa dev` 下，添加、删除或重命名 `_locales/<language>.json`（草稿也算）会把所有步骤重新运行一遍：分析、代码生成、打包、go build 和 Markdown 的转换。见[国际化（i18n）](../guides/i18n.zh-CN.md)。
 
 ### 调试信息 {#debug-info}
 
@@ -83,7 +83,7 @@ GOOS=linux GOARCH=amd64 $(go tool -n tifa) build -o bin/myapp-linux
 
 `go tool -n tifa` 会打印这台机器上 Tifa 命令的路径，但不运行它。`GOOS=linux go tool tifa build` 行不通：`GOOS` 这时也会作用于构建 Tifa 命令本身，结果它会因 `exec format error` 而无法启动。
 
-`go tool tifa deploy` 会替你做这件事：它向服务器询问系统，并为它构建（见[用 tifa deploy 部署](deploy.zh-CN.md#deploy-with-tifa-deploy)）。
+`go tool tifa deploy` 会替你做这件事：它向服务器询问系统，并为它构建（见[部署到 VPS](deploy.zh-CN.md#deploy-to-a-vps)）。
 
 ### 随程序一起发布的声明文件 {#notices-to-ship-with-the-program}
 

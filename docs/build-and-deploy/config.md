@@ -77,7 +77,7 @@ GREETING="Hello # not a comment\n"
 - A value in double quotes may hold `\n`, `\t`, `\"` and `\\`. A value in single quotes is taken as it is. A quoted value stays on one line.
 - A line it cannot read stops the program with its line number.
 - `GOMEMLIMIT`, `GOGC` and `GOMAXPROCS` work in `.env` as in the environment. Go reads them before the program reads `.env`, so the program sets them itself when it starts, before anything else, and `ssr.vms` counts a `GOMAXPROCS` of `.env` as the CPUs. A value Go would not take stops the program. Without them the program sizes `GOMEMLIMIT` and `GOMAXPROCS` for the machine (see [Memory and CPUs of the Go runtime](../reference/settings.md#memory-and-cpus-of-the-go-runtime)). Other names Go reads, such as `GODEBUG`, work only in the real environment.
-- `tifa deploy` reads its inputs from this file too, `TIFA_DEPLOY_HOST` to know the server and the other names that start with `TIFA_DEPLOY_`. The program ignores them. Without `TIFA_DEPLOY_HOST`, `tifa deploy` uses the server it remembered in `~/.tifa/config.yaml`, and `TIFA_HOME` moves that folder (see [Deploy with tifa deploy](deploy.md#deploy-with-tifa-deploy)).
+- `tifa deploy` reads its inputs from this file too, `TIFA_DEPLOY_HOST` to know the server and the other names that start with `TIFA_DEPLOY_`. The program ignores them. Without `TIFA_DEPLOY_HOST`, `tifa deploy` uses the server it remembered in `~/.tifa/config.yaml`, and `TIFA_HOME` moves that folder (see [Deploy to a VPS](deploy.md#deploy-to-a-vps)).
 
 `tifa dev` runs the app in the app root, so the app reads the `.env` there, and a change of `.env` starts the app again. Vite does not read `.env` (`envDir: false`): a page gets the values it needs from its `Load`.
 
@@ -131,7 +131,7 @@ var (
 
 ### A value for the browser that is known at run time
 
-`import.meta.env.VITE_*` is fixed when `tifa build` runs, so a new value needs a new build. For a value that is known only when the program runs, such as a public key or the base URL of an API, define it as an option and return it from `Load` (or from a `Layout`, for every page below it). Everything a `Load` returns is in the page, so never return a `tifa.Secret`. See [Values from the environment](../guides/environment.md).
+`import.meta.env.VITE_*` is fixed when `tifa build` runs, so a new value needs a new build. For a value that is known only when the program runs, such as a public key or the base URL of an API, define it as an option and return it from `Load` (or from a `Layout`, for every page below it). Everything a `Load` returns is in the page, so never return a `tifa.Secret`. See [Environment variables](../guides/environment.md).
 
 ## Value formats
 

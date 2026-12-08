@@ -3,7 +3,7 @@ summary: '怎样在 Tifa 应用里通过 SMTP 发邮件：SMTP、mail.go、队�
 description: '通过 SMTP 发送欢迎邮件、收据和重置链接，访客不用等待，邮件服务器宕机时邮件也不会丢。'
 audience: app
 order: 5
-translatedFrom: a674f18a30f2
+translatedFrom: bbf3c7d1f4d9
 read_when:
   - '从 Tifa 应用发欢迎邮件、收据、密码重置或其他任何邮件'
   - '添加 SMTP 设置，或者不让 SMTP 密码出现在代码里'
@@ -15,9 +15,9 @@ read_when:
 
 Tifa 没有邮件发送器。应用通过邮件服务商的 SMTP 服务器发邮件，从队列里的一条消息发，这样访客不用等它，服务器挂了的时候邮件也不会丢。
 
-流程是这样的：处理函数在改动数据的同一个事务里发布一条带着邮件的消息。[后台任务](jobs.zh-CN.md)里那个队列的 worker 取走这条消息并发送。如果邮件服务器出错，消息稍后重试。
+流程是这样的：处理函数在改动数据的同一个事务里发布一条带着邮件的消息。[后台任务和定时任务（cron）](jobs.zh-CN.md)里那个队列的 worker 取走这条消息并发送。如果邮件服务器出错，消息稍后重试。
 
-代码来自一个用 `tifa new` 建的临时应用（模块 `example.com/notes`），用到 [在 SQLite 里保存数据](database.zh-CN.md) 里的数据库，以及 [后台任务](jobs.zh-CN.md#start-the-queue-in-onstart) 里的 `Mails` 队列。
+代码来自一个用 `tifa new` 建的临时应用（模块 `example.com/notes`），用到 [生产环境里的 SQLite](database.zh-CN.md) 里的数据库，以及 [后台任务和定时任务（cron）](jobs.zh-CN.md#start-the-queue-in-onstart) 里的 `Mails` 队列。
 
 ## 库 {#the-library}
 
@@ -67,7 +67,7 @@ MAIL_FROM=notes@example.com
 
 ## mail.go {#mailgo}
 
-根目录的 `mail.go` 是应用的一个共享资源（[组织一个应用](../start/structure.zh-CN.md#2-shared-resources-and-other-dependencies)）：
+根目录的 `mail.go` 是应用的一个共享资源（[项目结构](../start/structure.zh-CN.md#2-shared-resources-and-other-dependencies)）：
 
 ```go
 // mail.go
@@ -175,7 +175,7 @@ if _, err := notes.ClientOptions(); err != nil {
 }
 ```
 
-`Mails` 是 `OpenQueues` 打开的队列 `mail`，`startBackground` 用 `consume(ctx, notes.Mails, notes.MailJob)` 启动它的 worker（[后台任务](jobs.zh-CN.md#start-the-queue-in-onstart)）。
+`Mails` 是 `OpenQueues` 打开的队列 `mail`，`startBackground` 用 `consume(ctx, notes.Mails, notes.MailJob)` 启动它的 worker（[后台任务和定时任务（cron）](jobs.zh-CN.md#start-the-queue-in-onstart)）。
 
 其中的取舍：
 
@@ -247,7 +247,7 @@ func TestAddTodoQueuesAMailOnlyWhenAskedTo(t *testing.T) {
 }
 ```
 
-**2. 处理函数。** 替换 `SendMail`，像[后台任务](jobs.zh-CN.md#test-it)里的测试那样在 `notes.Mails` 上运行一个 `Consume`，排入一封邮件，然后检查这封邮件有没有发出去。把这个替换放进数据库指南里的 `testdb` 包，这样每个测试都能用：
+**2. 处理函数。** 替换 `SendMail`，像[后台任务和定时任务（cron）](jobs.zh-CN.md#test-it)里的测试那样在 `notes.Mails` 上运行一个 `Consume`，排入一封邮件，然后检查这封邮件有没有发出去。把这个替换放进数据库指南里的 `testdb` 包，这样每个测试都能用：
 
 ```go
 // testdb/testdb.go

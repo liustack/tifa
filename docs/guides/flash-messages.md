@@ -1,6 +1,6 @@
 ---
-summary: 'Show a message once after a redirect ("Item saved") in a Tifa app: a short cookie set by the handler, read and cleared by the next page, and what to do on a page with Cache'
-description: 'Show a message such as "Item saved" exactly once after a redirect, also on pages a CDN keeps and after a client-side navigation.'
+summary: 'Flash messages in a Tifa app: show a message once after a redirect ("Item saved") with a short cookie, and what to do on a page with Cache'
+description: 'Show a flash message such as "Item saved" exactly once after a redirect, also on pages a CDN keeps and after a client-side navigation.'
 audience: app
 order: 16
 read_when:
@@ -9,9 +9,9 @@ read_when:
   - Deciding between a cookie, a query parameter and router state for a message after a redirect
 ---
 
-# A message after a redirect
+# Flash messages
 
-A write ends in a redirect, and the next page should say "Item saved" once. The message is not part of the address, so something has to carry it from the handler to the next request. The usual way, and the one this guide shows, is a short cookie: the handler sets it, the next page reads it and clears it.
+A write ends in a redirect, and the next page should say "Item saved" once. This is a flash message. It is not part of the address, so something has to carry it from the handler to the next request. The usual way, and the one this guide shows, is a short cookie: the handler sets it, the next page reads it and clears it.
 
 Tifa has no flash feature, and does not need one. The pieces are `c.SetCookie` (allowed in a method handler and in a `Load`, see [Ctx](../reference/ctx.md)), `c.Cookie` and a redirect.
 
@@ -120,7 +120,7 @@ From `/items/new`, the button calls the generated `POST`, the redirect goes thro
 
 ### With the render memo
 
-The render memo ([The render memo](../reference/memo.md)) keys a page by its data, and the message is part of the data. A request with `flash=saved` gets the page that has the message, and the same message gets the same render again: `X-Tifa-Render` said `memo` on the second request. A request without the cookie gets the page without it. Nothing leaks from one visitor to another, and nothing in your code changes. The `Set-Cookie` is kept on a memo hit. Do not turn the memo off for this.
+The [render memo](../reference/memo.md) keys a page by its data, and the message is part of the data. A request with `flash=saved` gets the page that has the message, and the same message gets the same render again: `X-Tifa-Render` said `memo` on the second request. A request without the cookie gets the page without it. Nothing leaks from one visitor to another, and nothing in your code changes. The `Set-Cookie` is kept on a memo hit. Do not turn the memo off for this.
 
 ## A page with Cache
 

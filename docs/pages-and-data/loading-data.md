@@ -36,7 +36,7 @@ func POST(c *tifa.Ctx, in ShipInput) (orders.Shipment, error) {
 }
 ```
 
-- `Load` returns the page data. Its return type must convert to TypeScript (see [JSON rules](../reference/json.md)).
+- `Load` returns the page data. Its return type must convert to TypeScript (see [Go to TypeScript types](../reference/json.md)).
 - `GET`, `POST`, `PUT`, `PATCH` and `DELETE` handle the HTTP method they are named after, and so do `HEAD`, `OPTIONS` and `TRACE` (see [HEAD, OPTIONS and TRACE](handlers.md#head-options-and-trace)). CONNECT goes to `tifa.SetHTTPHandler` instead (see [CONNECT](handlers.md#connect)).
 - `Layout` returns the data of the Layout of the folder (see [Layout](layouts.md#the-layout-of-a-folder)).
 - A folder with a `page.tsx` is a page. The framework renders its GET, so you cannot also write `GET`. A page that needs no data and no other method can be `page.tsx` alone, without `route.go`.
@@ -137,7 +137,7 @@ export const head = ({ loaderData }: { loaderData?: PageData }) => ({
 - `route.gen` is written from `route.go`, `page.tsx` and `layout.tsx`, and its first lines name the files it comes from. After a change to a return type or input type in Go, or after you add or remove a `page.tsx` or `layout.tsx`, run `go tool tifa gen` once, then write the TypeScript that uses the new types: one run for the whole batch of Go changes is enough. `go tool tifa check` and `pnpm typecheck` run it for you, and while `tifa dev` runs it rewrites the types after each saved change (a Go build that fails keeps the old ones).
 - The default export is the page component. Optional exports: `head` and `ErrorBoundary`. A 404 shows in `ErrorBoundary` too (see [404](errors.md#404)).
 - In the browser, each `page.tsx`, and each `layout.tsx` or `layout_.tsx` but the root Layout's, is a chunk of its own with everything it imports, `head` included. It loads the first time its route is needed, and the router waits for it before it shows the page or runs `head`. The HTML of a page preloads the chunks of its Layouts and route, so they arrive with the entry script. Code at the top level of the file, side-effect imports included, runs then and not when the app starts, so put setup that every page needs in [`app/setup.ts`](hooks.md#setupts), which runs before any route module. See [Route modules in the browser](../reference/route-modules.md#route-modules-in-the-browser).
-- Go slices and maps are never `null`: a nil slice arrives as `[]` and a nil map as `{}`, and their TypeScript types have no `| null` (see [JSON rules](../reference/json.md)).
+- Go slices and maps are never `null`: a nil slice arrives as `[]` and a nil map as `{}`, and their TypeScript types have no `| null` (see [Go to TypeScript types](../reference/json.md)).
 - Put components that need browser features at the module top level into a `.client.tsx` file, and load them lazily with `clientOnly` from `tifa/client`. They are left out of the SSR bundle, and the first paint shows a placeholder. Components that render but show nothing until the browser draws them belong there too, see [Components that draw only in the browser](server-render.md#components-that-draw-only-in-the-browser):
 
 ```tsx

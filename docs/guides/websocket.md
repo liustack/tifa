@@ -129,7 +129,7 @@ What does end a quiet connection is what stands between the browser and the prog
 
 ## Stopping
 
-The program waits for a handler that is running when it stops, up to `server.shutdown_timeout`, and a hijacked connection counts as running. A WebSocket that stays open would hold every deploy for 10 seconds. `tifa.ShuttingDown(ctx)` closes when the stop starts ([Streaming](streaming.md#when-the-program-stops)), and the goroutine above answers with a close frame. A connected client gets a close frame with `StatusGoingAway` and the program exits at once. Browsers reconnect after a close in the code of your page: do it with a short, growing wait.
+The program waits for a handler that is running when it stops, up to `server.shutdown_timeout`, and a hijacked connection counts as running. A WebSocket that stays open would hold every deploy for 10 seconds. `tifa.ShuttingDown(ctx)` closes when the stop starts ([Streaming and server-sent events](streaming.md#when-the-program-stops)), and the goroutine above answers with a close frame. A connected client gets a close frame with `StatusGoingAway` and the program exits at once. Browsers reconnect after a close in the code of your page: do it with a short, growing wait.
 
 Over HTTP/2 `Hijack` fails, so the program does not offer WebSockets on HTTP/2 and browsers open them over a separate HTTP/1.1 connection ([What changes over HTTP/2](../build-and-deploy/https.md#what-changes-over-http2)).
 

@@ -1,16 +1,18 @@
 ---
-summary: '文件夹怎样变成 URL：参数、重叠的路由、一个文件夹里的文件'
-description: '把想要的 URL 变成对应的文件夹，在 Go 和 TypeScript 里读出它的参数，并修好因文件夹名或路由重叠而失败的构建。'
+summary: '基于文件的路由：`app/` 下的文件夹怎样变成 URL、路径参数、重叠的路由、文件夹里的文件'
+description: '把你想要的 URL 变成文件夹，在 Go 和 TypeScript 里读它的路径参数，并修好因文件夹名或路由重叠而被拒绝的构建。'
 audience: app
 order: 1
-translatedFrom: cadba70e0ab6
+translatedFrom: df47aa55cdd6
 read_when:
   - '决定一个路由放进哪个文件夹，或者构建拒绝了某个文件夹名或两个重叠的路由'
   - '给路由加参数，或者在 Go 里用 `c.Param`、在 TypeScript 里用 `Link` 和 `params` 读取它'
   - '决定一个文件夹需要哪些约定文件，或者只有 `route.go` 的文件夹是不是 API 路由'
 ---
 
-# 路由 {#routing}
+# 基于文件的路由 {#file-based-routing}
+
+Tifa 的路由是基于文件的：`app/` 下的每个文件夹是 URL 的一段，所以不用维护路由表。`{order}` 这样的路径参数，在 Go 和 TypeScript 里都能读到。这一篇讲文件夹怎样变成 URL，构建会检查什么，以及一个文件夹里可以放哪些文件。
 
 ## URL 来自文件夹 {#urls-come-from-folders}
 

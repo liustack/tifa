@@ -12,7 +12,7 @@ read_when:
 
 # Reset a password
 
-A visitor who forgot the password asks for a link, gets it by mail, and chooses a new password. The link is the proof that they own the mailbox. This guide uses the tokens, the tables and the mail of [Sign up and confirm an e-mail address](sign-up.md), so read it first. Tifa has no password reset of its own: it is two functions and two routes.
+A visitor who forgot the password asks for a link, gets it by mail, and chooses a new password. The link is the proof that they own the mailbox. This guide uses the tokens, the tables and the mail of [Sign up and verify an email address](sign-up.md), so read it first. Tifa has no password reset of its own: it is two functions and two routes.
 
 ## Ask for a link
 

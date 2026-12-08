@@ -3,7 +3,7 @@ summary: '`tifa dev` 在每一种文件改动之后做什么：运行哪些步�
 description: '改了代码页面却没变？看 tifa dev 对每种文件改动会重建什么，已经打开的页面又会怎样。'
 audience: app
 order: 3
-translatedFrom: fa890387d601
+translatedFrom: aa53de3ae282
 read_when:
   - '`tifa dev` 在文件改动后没有更新页面，或者报出你看不懂的错误'
 ---
@@ -42,7 +42,7 @@ read_when:
 - Vite 重启开发服务器时不会等新的文件监视器读完应用根目录，监视器还没读到的文件没有起点：在那之前的编辑永远看不到，所以开发服务器已经提供过的模块会一直是旧的，直到这个文件再次变化。因此重启之后，开发服务器要等监视器读完文件才响应请求，在大应用里这会更久。
 - `go:embed` 放进程序里的文件是程序的一部分，所以改动会重新构建它，尽管这个文件不是 Go。`tifa dev` 通过静态分析得知是哪些文件，静态分析会向 go 命令询问模块里每个包嵌入的文件和模式，从此开始监视它们，也包括 `//go:embed posts` 或 `posts/*.md` 这样的模式新匹配到的文件。不带 `all:` 命名的文件夹会像 go 命令一样，忽略以 `.` 或 `_` 开头的名字，带自己 `go.mod` 的文件夹（那是另一个模块）也一样忽略。文件出现或消失时会重新跑分析，因为这可能改变哪些文件被嵌入，而编辑只需要 go build。既被嵌入又是前端文件的文件（比如页面导入的 `.json`）两个步骤都会跑。位于 `tifa dev` 跳过的文件夹里的嵌入文件（见上）不会被监视。第一次分析成功之前，嵌入的文件是不知道的。
 - 改动 public 文件夹里图片、字体或其他文件的内容不会触发重建。下一次 bundle 只复制变过的文件，并删掉已经没了的，所以没动过大 public 文件的重建不花任何代价。在 public 文件夹里增加或删除文件会运行 bundle 步骤，它会重新生成代码，因为生成的路由代码会列出 public 文件（见[路由树](../reference/route-tree.zh-CN.md#route-tree)）。日志里写出这个文件的方式和任何其他改动一样。`tifa.yaml` 里 `build.public` 变了会换掉被监视的文件夹，不需要重启。
-- content 不需要 go build：开发程序从 `.tifa/dist` 读 `content.json` 和正文（见[内容](../pages-and-data/content.zh-CN.md)）。content 步骤会用 Go 重新扫描 `content/`，在 Vite 开发服务器的 Node 进程里转换变过的条目，并写出 `.tifa/dist/content/` 和 `content.json`。每次转换都把正文写进 `.tifa/dist/content/` 下它自己的文件夹，所以应用正在显示的正文不会在它底下被改掉。然后运行中的应用重新加载内容，对每个条目运行 `Validate`，换上新的数据和正文，此后你加载的页面显示的就是新内容。应用不会重启，`OnStart` 也不会再运行。第一次启动会把所有条目转换一遍。在有集合的应用里，Go 改动之后 content 步骤也会跑，因为集合或它们的 schema 类型可能变了，变了的话就转换所有条目。
+- content 不需要 go build：开发程序从 `.tifa/dist` 读 `content.json` 和正文（见[Markdown 和 front matter](../pages-and-data/content.zh-CN.md)）。content 步骤会用 Go 重新扫描 `content/`，在 Vite 开发服务器的 Node 进程里转换变过的条目，并写出 `.tifa/dist/content/` 和 `content.json`。每次转换都把正文写进 `.tifa/dist/content/` 下它自己的文件夹，所以应用正在显示的正文不会在它底下被改掉。然后运行中的应用重新加载内容，对每个条目运行 `Validate`，换上新的数据和正文，此后你加载的页面显示的就是新内容。应用不会重启，`OnStart` 也不会再运行。第一次启动会把所有条目转换一遍。在有集合的应用里，Go 改动之后 content 步骤也会跑，因为集合或它们的 schema 类型可能变了，变了的话就转换所有条目。
 - 在 `tifa dev` 下，内容里包含草稿（`Draft` 为 true）和日期还没到的条目（带它们的 `Date`），所以你写一篇文章时能在列表和它自己的页面上看到它。页面可以给它们打上标记。
 - front matter 不符合 schema，`content/` 下有没有任何集合声明的文件夹，或者插件出错，都会显示带有 `tifa build` 那条消息的覆盖层，应用保留它已有的内容。条目没通过 `Validate` 时，会显示标题为 `The app did not load the content` 的覆盖层，应用同样保留已有内容，正文也还是旧的。
 - 样式表通过 Vite 的开发服务器，所以 `@tailwindcss/vite` 编译 Tailwind CSS 的方式和在任何 Vite 应用里一样。服务端渲染里没有 CSS。在 bundle 这一步里，开发服务器会编译页面链接的样式表，所以编译不过的样式表会让这一步失败，和它让 `tifa build` 失败一样。

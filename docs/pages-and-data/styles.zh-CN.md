@@ -1,9 +1,9 @@
 ---
-summary: '给应用加 CSS、Tailwind、shadcn/ui 或别的 UI 库'
-description: '用 CSS、Tailwind、shadcn/ui 或别的 UI 库给应用加样式，让页面从服务端出来就带好样式，字体和图片也能正常加载。'
+summary: '给服务端渲染的 React 应用加 CSS、Tailwind、shadcn/ui 或别的 UI 库'
+description: '用 CSS、Tailwind、shadcn/ui 或别的 UI 库给服务端渲染的 React 应用加样式，页面到达时就带着样式，字体和图片也能加载。'
 audience: app
 order: 8
-translatedFrom: 8e31f337ed95
+translatedFrom: eed56811cae1
 read_when:
   - '给应用加 CSS、Tailwind CSS 或 shadcn/ui'
   - '选 UI 库，或者 daisyUI、Base UI、React Aria、Mantine、Chakra UI、MUI 这样的库在页面加载完之前没有样式'
@@ -11,7 +11,9 @@ read_when:
   - '样式表里写的字体或图片找不到，或者想知道 Vite 把它放在哪里'
 ---
 
-# 样式 {#styles}
+# CSS、Tailwind 和 shadcn/ui {#css-tailwind-and-shadcnui}
+
+普通 CSS、Tailwind 和 shadcn/ui 在 Tifa 应用里的用法，和在任何 Vite 项目里一样，每个页面从服务器到达时就已经带着样式。
 
 在布局或页面里 import CSS，例如在 `app/layout.tsx` 里写 `import './site.css'`。CSS 由 Vite 构建：每个页面都链接同一个样式表，里面是整个应用的 CSS。CSS 引用的字体和图片，名字里会带上内容哈希，放在 `/assets/` 下（小文件会内联）。以 `/` 开头的 URL（如 `/logo.svg`）保持原样，指向 public 文件夹里的文件。页面自己用的资源，请用相对 URL，如 `url(./font.woff2)`。public 文件夹留给名字固定的文件（见[静态文件](../start/app.zh-CN.md#static-files)）。在 `tifa dev` 下，CSS 经过 Vite 的开发服务器，原地更新，见 [dev.md](../build-and-deploy/dev.zh-CN.md)。
 

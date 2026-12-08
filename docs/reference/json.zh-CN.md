@@ -1,18 +1,18 @@
 ---
-summary: 'Load 和处理函数可以接收和返回的 Go 类型，以及对应的 TypeScript 类型'
-description: '选出 Load 和处理函数能接收和返回的 Go 类型，看到每种类型对应的 TypeScript 类型，并修好拒绝它的构建。'
+summary: 'Go 到 TypeScript 的类型：`Load` 和处理函数可以接收和返回哪些 Go 类型，以及每个类型变成什么 TypeScript 类型（JSON 规则）'
+description: '选出 Load 和处理函数可以接收和返回的 Go 类型，看每个 Go 结构体字段会变成什么 TypeScript 类型，并修好拒绝某个类型的构建。'
 audience: app
 order: 6
-translatedFrom: 67ea19eb3368
+translatedFrom: 43f394a7de4e
 read_when:
   - '决定 Load 或处理函数可以接收和返回哪些 Go 类型，或者构建拒绝了某个类型'
   - '构建报出关于 Load 返回类型的错误，想把它修好'
   - '修改 internal/analyze 里的规则，需要知道曾向用户承诺了什么'
 ---
 
-# JSON 规则 {#json-rules}
+# Go 到 TypeScript 的类型 {#go-to-typescript-types}
 
-`Load` 或 `Layout` 函数返回的值，以及方法处理函数的输入和结果，都以 JSON 传输，Tifa 会根据它们生成 TypeScript 类型。Tifa 用 `encoding/json/v2` 及其默认设置来写入和读取这些 JSON，所以构建只接受下面这些类型，它们是 json v2 能无错写出、并且形式能被 TypeScript 类型描述的类型。`c.JSON`、`c.Bind` 和会话用的是同样的规则。
+Tifa 会把 Go 类型生成 TypeScript 类型。`Load` 或 `Layout` 函数返回的值，以及方法处理函数的输入和结果，都以 JSON 传输，页面的类型就由它们而来。Tifa 用 `encoding/json/v2` 及其默认设置来写入和读取这些 JSON，所以构建只接受下面这些类型，它们是 json v2 能无错写出、并且形式能被 TypeScript 类型描述的类型。`c.JSON`、`c.Bind` 和会话用的是同样的规则。
 
 | Go | TypeScript |
 | --- | --- |

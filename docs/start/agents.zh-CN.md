@@ -1,16 +1,18 @@
 ---
-summary: '和编程 agent 一起开发 Tifa 应用：AGENTS.md、Tifa skill、Claude Code、Cursor、Codex、`tifa agents`'
-description: '让 Claude Code、Cursor、Codex 等编程 agent 掌握你的应用所用 Tifa 版本的约定和文档，并让它们一直保持最新。'
+summary: '给编程 agent 用的 AGENTS.md 和 Tifa skill：Claude Code、Cursor、Codex、GitHub Copilot、`tifa agents`'
+description: '把 AGENTS.md 和你的应用所用 Tifa 版本的文档交给 Claude Code、Cursor、Codex 或别的编程 agent，并让它们保持最新。'
 audience: app
 order: 5
-translatedFrom: de185b77958b
+translatedFrom: 9965f5dc22e0
 read_when:
   - '用编程 agent 新建 Tifa 应用，或者把一个早先建的应用交给 agent'
   - 'agent 好像不知道 Tifa 的约定'
   - '在 Tifa 应用上用 Codex 或 Gemini CLI'
 ---
 
-# 和编程 agent 一起用 Tifa {#use-tifa-with-a-coding-agent}
+# AGENTS.md 和编程 agent {#agentsmd-and-coding-agents}
+
+Claude Code、Cursor、Codex 这类编程 agent 会读项目里的 `AGENTS.md` 文件，有些也读 skill。Tifa 按你的应用所用的版本为它写好这两样，agent 就知道约定是什么，文档在哪里。
 
 ## 新建应用 {#start-an-app}
 

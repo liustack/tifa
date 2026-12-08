@@ -3,7 +3,7 @@ summary: '在脚本或编程 agent 里运行 `tifa dev`：`--background`、`stat
 description: '让脚本或编程 agent 在后台运行 tifa dev，并查出一次改动有没有弄坏构建、请求或页面。'
 audience: app
 order: 5
-translatedFrom: 05158600e352
+translatedFrom: 07d9fe79ebfc
 read_when:
   - '在脚本或编程 agent 里检查一次改动有没有弄坏构建、某个请求或浏览器里的某个页面，或者修改 `tifa errors`'
   - '在脚本或编程 agent 里启动、观察或停止 `tifa dev`，或者修改 `tifa dev --background`、`status`、`logs` 或 `stop`'
@@ -72,7 +72,7 @@ tifa dev is running in this app
 
 ### 日志 {#logs}
 
-`tifa dev logs` 打印 `.tifa/dev.log` 的最后 100 行，用 `-n <lines>` 可以指定行数。带 `-f` 时，它接着在新行出现时打印，并在 `tifa dev` 结束时结束。服务器结束后日志仍在，所以 `tifa dev logs` 也能告诉你它为什么停了。没有用 `--background` 启动的 `tifa dev` 打印到它的终端，不留日志：`logs` 会这样告诉你。应用在这里写什么，以及怎样设置它的格式和级别，见[日志](../guides/logs.zh-CN.md)。
+`tifa dev logs` 打印 `.tifa/dev.log` 的最后 100 行，用 `-n <lines>` 可以指定行数。带 `-f` 时，它接着在新行出现时打印，并在 `tifa dev` 结束时结束。服务器结束后日志仍在，所以 `tifa dev logs` 也能告诉你它为什么停了。没有用 `--background` 启动的 `tifa dev` 打印到它的终端，不留日志：`logs` 会这样告诉你。应用在这里写什么，以及怎样设置它的格式和级别，见[用 log/slog 记日志](../guides/logs.zh-CN.md)。
 
 ### 停止 {#stop}
 

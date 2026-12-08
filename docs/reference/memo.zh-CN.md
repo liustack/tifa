@@ -1,9 +1,9 @@
 ---
-summary: '渲染记忆是什么，以及它和 Cache 有什么不同：`ssr.memo_size`、它在磁盘上的文件夹、ETag、查询参数、登录后的页面、每次请求都变的数据'
-description: '了解 Tifa 怎样在数据没变时跳过渲染、什么情况会重新渲染，以及什么时候该关掉渲染记忆。'
+summary: '复用渲染好的页面（渲染记忆 memo）以及它和 Cache 的区别：`ssr.memo_size`、磁盘上的文件夹、ETag、查询参数、已登录的页面、每个请求都会变的数据'
+description: '了解 Tifa 怎样复用数据没有变的已渲染页面，什么情况下会重新渲染，以及什么时候该关掉渲染记忆。'
 audience: app
 order: 2
-translatedFrom: 63e78e01e093
+translatedFrom: bd0bc0a3bb41
 read_when:
   - '想知道为什么叫记忆而不叫缓存，或者它会不会显示旧页面'
   - '想知道 `/sitemap.xml`、`/llms.txt` 或 `.md` 文件是不是每个请求都重新生成'
@@ -19,9 +19,9 @@ read_when:
   - '用 `ssr.memo_disk` 给渲染记忆一个磁盘上的文件夹，或者读 `tifa.Stats()` 里的 `Memo.Disk`'
 ---
 
-# 渲染记忆 memo {#the-render-memo}
+# 复用渲染好的页面（渲染记忆 memo） {#reusing-rendered-pages-render-memo}
 
-数据没有变的页面不会再渲染一遍。每个请求仍然会运行自己的中间件和 `Load`，所以页面永远是最新的，应用也不用写任何缓存代码。
+渲染记忆（render memo）是 Tifa 复用已渲染页面的办法。数据没有变的页面不会再渲染一遍。每个请求仍然会运行自己的中间件和 `Load`，所以页面永远是最新的，应用也不用写任何缓存代码。
 
 它有三个好处：
 
@@ -66,7 +66,7 @@ memo 为一个输入保存输出。下一个请求来了，它比较输入。输
   用页面的查询参数构建的链接，在渲染时读了整个查询：`search={(prev) => ({ ...prev, page: 2 })}` 和 `search` 会保留地址里的每个参数。参数的顺序没有影响，因为路由和服务器一样，按名字的顺序写参数。没有 `Load` 读的参数有影响：在 `?q=tolkien&utm_source=mail` 上，浏览器构建的链接带 `utm_source`，服务器渲染的链接不带。React 水合时不会重新渲染属性。生产构建里它保留服务器写的 `href`，什么也不报，直到这个链接的 `href` 变化为止。在 `tifa dev` 下它会在控制台警告属性不一致。点击链接时走路由，去的是 React 构建的 `href`，包括 `utm_source`，而在新标签页里打开链接，用的是页面里的那个。`tifa build` 不会对这种读取发出警告。要让两边的链接一样，就写出链接要保留的键，不要展开 `prev`，比如 `search={(prev) => ({ q: prev.q, page: 2 })}`。链接必须保留的参数，比如当前打开的标签页，要在 `Load` 的结构体里声明。
 - **重定向保留 URL。** 路由把一个 URL 的另一种写法（如 `/%61`）重定向到它自己的写法时，重定向会把渲染没有看到的参数补回去。
 - **没有 SSR 的页面**（`SSR = false`）不在服务器上渲染，它的文档带着原样的 URL。
-- **canonical 链接就是这个 URL。** 在设置了 `site.url` 的站点上，页面的 `<link rel="canonical">` 是 `site.url` 加上服务器渲染它时用的 URL，水合之后在浏览器里也是，所以 `?page=2` 会保留，`?utm_source=mail` 会去掉（见 [搜索引擎和语言模型](../guides/seo.zh-CN.md)）。没有 SSR 的页面从浏览器得到同样的链接。
+- **canonical 链接就是这个 URL。** 在设置了 `site.url` 的站点上，页面的 `<link rel="canonical">` 是 `site.url` 加上服务器渲染它时用的 URL，水合之后在浏览器里也是，所以 `?page=2` 会保留，`?utm_source=mail` 会去掉（见 [SEO、站点地图和 llms.txt](../guides/seo.zh-CN.md)）。没有 SSR 的页面从浏览器得到同样的链接。
 
 ## 已登录页面和私有页面 {#signed-in-and-private-pages}
 
@@ -98,7 +98,7 @@ memo 为一个输入保存输出。下一个请求来了，它比较输入。输
 
 ## 给搜索引擎和语言模型的文件 {#site-files}
 
-`/sitemap.xml` 和它的各个部分、`/llms.txt`、`/llms-full.txt` 和页面的 `.md` 版本也在 memo 里，规则和页面一样。`tifa.SetSitemap` 的函数和 `OnRequest` 在每个请求上都会运行，memo 按函数返回的内容来查。列表相同，就发送保存的答案：相同的正文、`Content-Type` 和 `Link`，开了 `server.compress` 时是 gzip，浏览器或爬虫已经有它时带 `ETag` 并返回 304。列表不同，比如有了新文章、新标题或新的 `Modified`，这次请求就重新生成文件。不会保存一段时间，所以文章一发布就在 sitemap 里。见[搜索引擎和语言模型](../guides/seo.zh-CN.md)。
+`/sitemap.xml` 和它的各个部分、`/llms.txt`、`/llms-full.txt` 和页面的 `.md` 版本也在 memo 里，规则和页面一样。`tifa.SetSitemap` 的函数和 `OnRequest` 在每个请求上都会运行，memo 按函数返回的内容来查。列表相同，就发送保存的答案：相同的正文、`Content-Type` 和 `Link`，开了 `server.compress` 时是 gzip，浏览器或爬虫已经有它时带 `ETag` 并返回 304。列表不同，比如有了新文章、新标题或新的 `Modified`，这次请求就重新生成文件。不会保存一段时间，所以文章一发布就在 sitemap 里。见[SEO、站点地图和 llms.txt](../guides/seo.zh-CN.md)。
 
 - **一份列表的页面只检查一次。** 列表有哪些页面，对它的每个文件都一样，所以每种语言最新一份列表检查过的页面保存在 memo 旁边，每篇文章的 `.md` 不会再把整张列表检查一遍。它们不计入 `ssr.memo_size`，列表变了，下一个请求会重新检查。`ssr.memo_size` 为 0 时什么都不保存。
 - **不保存：** 没有对应页面的 `.md`、不存在的 sitemap 部分和函数返回的错误。编造的 URL 填不满 memo。它们没有 `ETag`。
@@ -140,7 +140,7 @@ Tifa 在三个地方找数据变了而页面没变的情况。页面显示的内
 
   它和上一次请求比较，不会再运行一次 `Load` 函数，所以只打开一次的页面不会显示这条警告：刷新一下。
 - **`tifatest.StartPages`** 对每个这样的请求把 `Load` 函数运行两次，用两份结果各渲染一次，页面相同时用同样的列表让测试失败。见[测试应用](../pages-and-data/testing-apps.zh-CN.md#what-startpages-checks)。
-- **运行中的应用**不在日志里说什么。它把这类渲染计在 `tifa.Stats().Memo.SamePage` 里，每个路由也有一份。见[观察运行中的应用](../build-and-deploy/monitoring.zh-CN.md#samepage)。
+- **运行中的应用**不在日志里说什么。它把这类渲染计在 `tifa.Stats().Memo.SamePage` 里，每个路由也有一份。见[监控和 Prometheus 指标](../build-and-deploy/monitoring.zh-CN.md#samepage)。
 
 这条信息说的是哪些字段不同、HTML 没有变。它不说某个字段没被用到：页面可能只在浏览器里用它，或者只在某些情况下显示它，比如库存低于 10 时才显示。改什么由你决定：
 
@@ -164,6 +164,6 @@ memo 对每个页面只保存一种 gzip 形式，并以每个访客接受的编
 
 - 页面上的 `X-Tifa-Render`：`vm` 是为这个请求做的一次渲染，`memo` 是一次命中，`disk` 是从 `ssr.memo_disk` 的文件夹读回来的一次命中，`shared` 是另一个请求同时发起的一次渲染，`none` 是 304 或没有经过 VM 的响应。
 - 带 `If-None-Match` 的请求，在键没变时得到 304，这发生在询问 memo 之前。
-- `tifa.Stats().Memo` 有 `Entries`、`Hits`、`Misses`、`Shared` 和 `Evictions`（为给别的页面腾地方而丢掉的页面，只命中过一次的先丢）、`SamePage`（数据变了而页面没变的渲染，见[每次请求都变的数据](#data-that-changes-on-every-request)），以及 `Routes`，即每个路由各自的这些计数。`MemoBytes` 对照 `MemoSize` 能看出 memo 有多满。`Disk` 是 `ssr.memo_disk` 的文件夹：`Ready` 表示程序占着它并且读完了里面已有的内容，`Entries` 和 `Bytes` 是现在磁盘上有多少，`Hits` 是从它读回的页面（也算进 `Hits`），`Writes` 是写进去的页面，`Dropped` 是因为磁盘跟不上或超过每秒 16 MB 的写入速度而没写的页面，还有 `Errors`。从这些数里该看什么，以及把它们写给 Prometheus 的路由，见[观察运行中的应用](../build-and-deploy/monitoring.zh-CN.md)。
+- `tifa.Stats().Memo` 有 `Entries`、`Hits`、`Misses`、`Shared` 和 `Evictions`（为给别的页面腾地方而丢掉的页面，只命中过一次的先丢）、`SamePage`（数据变了而页面没变的渲染，见[每次请求都变的数据](#data-that-changes-on-every-request)），以及 `Routes`，即每个路由各自的这些计数。`MemoBytes` 对照 `MemoSize` 能看出 memo 有多满。`Disk` 是 `ssr.memo_disk` 的文件夹：`Ready` 表示程序占着它并且读完了里面已有的内容，`Entries` 和 `Bytes` 是现在磁盘上有多少，`Hits` 是从它读回的页面（也算进 `Hits`），`Writes` 是写进去的页面，`Dropped` 是因为磁盘跟不上或超过每秒 16 MB 的写入速度而没写的页面，还有 `Errors`。从这些数里该看什么，以及把它们写给 Prometheus 的路由，见[监控和 Prometheus 指标](../build-and-deploy/monitoring.zh-CN.md)。
 
 数字请见 [性能](performance.zh-CN.md)。

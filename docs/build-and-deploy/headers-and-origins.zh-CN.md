@@ -1,18 +1,18 @@
 ---
-summary: '设置安全头和 Content-Security-Policy，并允许跨站写入：`server.csp`、嵌入框架、`cross-origin request detected`'
+summary: '修好 `403 cross-origin request detected`，设置安全响应头和 Content-Security-Policy（CSP）：`server.csp`、嵌入框架、跨站写入'
 description: '修好报 cross-origin request detected 的 403，允许别的网站嵌入页面，开启 CSP 又不挡住自己的脚本。'
 audience: app
 order: 20
-translatedFrom: ffe2170b7e3c
+translatedFrom: 6d93450550d8
 read_when:
   - 'POST、PUT、PATCH 或 DELETE 得到 403，信息是 `cross-origin request detected`，或者必须允许另一个站点的页面或服务商的回调发出这样的请求'
   - '页面必须显示在另一个站点的框架里，或者 Referrer-Policy、Content-Security-Policy 之类的头需要另一个值'
   - '打开 Content-Security-Policy，或者页面的某个脚本或样式被它拦下'
 ---
 
-# 响应头和跨站写入 {#headers-and-cross-site-writes}
+# 安全响应头、CSP 和跨源 403 {#security-headers-csp-and-cross-origin-403}
 
-Tifa 会发出安全头，并拒绝来自另一个站点的写入。这一篇讲怎样改它们。
+Tifa 会发出安全响应头，并拒绝来自另一个站点的写入，答 403 和 `cross-origin request detected`。这一篇讲怎样改安全响应头，怎样设置 Content-Security-Policy（CSP），以及怎样允许一次跨源的写入。
 
 ## 安全头 {#security-headers}
 

@@ -17,7 +17,7 @@ The defaults suit a small machine. This page covers the settings that matter whe
 
 When every VM is busy, at most `ssr.queue_limit` renders wait for up to `ssr.wait_timeout`. The first limit reached rejects the render. The default is 32 waiting renders and a 3 second wait. While the program has fewer VMs than `ssr.vms`, a render that finds every VM busy also makes it load one more (see [`ssr.vms`](../reference/settings.md#settings)), and one render more than `ssr.queue_limit` may wait while that VM loads: the render that waits for it would have found it idle had the program loaded it at the start. `ssr.timeout` still limits only execution in a VM, to 3 seconds by default. A client cancel or pool shutdown also ends a wait. The worst case for one render is the two limits added: up to 3 seconds waiting for a VM, then up to 3 seconds running (`ssr.timeout`), 6 seconds in all for the SSR part, inside the 10 second `server.write_timeout`. `OnRequest`, `Load`, encoding, compression and writing the answer share the same write timeout, so leave room for them when you raise either value.
 
-To see whether renders wait or are turned away, watch `Queued` and `Rejected` in `tifa.Stats()`: [Watching a running app](monitoring.md) says what to read in them.
+To see whether renders wait or are turned away, watch `Queued` and `Rejected` in `tifa.Stats()`: [Monitoring and Prometheus metrics](monitoring.md) says what to read in them.
 
 Overload answers use a small HTML page written by Go, status 503, `Retry-After: 1` and `Cache-Control: no-store`, without an ETag. They are not cached, rendered again or sent to `OnError`. `OnRequest` can handle the error returned by `next(c)`. A render of a 404 or an error page uses the same limits. An actual render failure or render timeout still goes to `OnError`.
 
@@ -81,7 +81,7 @@ The limits apply only when a render needs a VM. Memo hits, 304 responses, naviga
 
 ## Long requests
 
-`server.read_timeout` and `server.write_timeout` give every request 10 seconds to arrive and 10 seconds to be answered, so a client that sends or reads very slowly cannot hold connections open. Keep them short, and lift them in the handlers that need longer: an upload from a phone, or the export of a large file. A stream of server-sent events or of a model's answer needs nothing: once a handler flushed, each write gets `server.write_timeout` of its own and the wait between writes has no limit, see [Streaming](../guides/streaming.md). With [HTTPS](https.md#https) on, the plain HTTP address `server.http_addr` answers under the same two limits.
+`server.read_timeout` and `server.write_timeout` give every request 10 seconds to arrive and 10 seconds to be answered, so a client that sends or reads very slowly cannot hold connections open. Keep them short, and lift them in the handlers that need longer: an upload from a phone, or the export of a large file. A stream of server-sent events or of a model's answer needs nothing: once a handler flushed, each write gets `server.write_timeout` of its own and the wait between writes has no limit, see [Streaming and server-sent events](../guides/streaming.md). With [HTTPS](https.md#https) on, the plain HTTP address `server.http_addr` answers under the same two limits.
 
 ```go
 func POST(c *tifa.Ctx) error {
@@ -101,7 +101,7 @@ func POST(c *tifa.Ctx) error {
 - Move a deadline before it passes, at the start of the handler. Over HTTP/2 a write deadline that passed has already ended the answer, and a read deadline that passed has cut off the body: a new one does not bring them back. The same code over HTTP/1.1 works, so the mistake only shows with HTTPS on.
 - After the first flush Tifa sets the write deadline around each write and flush and takes it away between them, so a deadline the handler set before is replaced. A limit on the whole stream is a context, as in [Stopping slow work](#stopping-slow-work).
 - The write timeout counts from the end of the request header, so a handler that reads a long body lifts both: its answer is written after the body.
-- A handler with a typed input has its body read before it runs, so a deadline set in the handler comes too late for the body. Call `c.SetReadTimeout` in `OnRequest` instead, which lifts both deadlines before anything reads the body, see [Body limit and read time of a route](../pages-and-data/handlers.md#body-limit-and-read-time-of-a-route) and [Uploads](../guides/uploads.md#the-settings-and-the-body-limit).
+- A handler with a typed input has its body read before it runs, so a deadline set in the handler comes too late for the body. Call `c.SetReadTimeout` in `OnRequest` instead, which lifts both deadlines before anything reads the body, see [Body limit and read time of a route](../pages-and-data/handlers.md#body-limit-and-read-time-of-a-route) and [File uploads](../guides/uploads.md#the-settings-and-the-body-limit).
 - `c.Writer()` reaches the connection through the writers of Tifa and through compression.
 - A proxy in front has timeouts of its own, such as the 60 seconds of nginx's `proxy_read_timeout`. Raise them for the same paths.
 
@@ -126,7 +126,7 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 - Every `Load` and handler of the request gets this context from `c.Context()`.
 - A call that runs past the deadline returns `context.DeadlineExceeded`, which goes to `OnError` like any other error. A call that does not take the context is not stopped.
 - For one slow call only, wrap it the same way where you make it: `context.WithTimeout(c.Context(), 2*time.Second)`.
-- SQLite's `busy_timeout` (5 seconds by default) limits a wait for the write lock on its own, see [Keeping data in SQLite](../guides/database.md).
+- SQLite's `busy_timeout` (5 seconds by default) limits a wait for the write lock on its own, see [SQLite in production](../guides/database.md).
 
 ## Stack depth
 

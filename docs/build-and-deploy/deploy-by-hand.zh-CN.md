@@ -1,9 +1,9 @@
 ---
-summary: '不用 `tifa deploy` 部署：为服务器构建、运行程序、不丢请求地重启、健康检查和指标'
-description: '用你自己的 systemd 服务或容器运行程序，部署时不拒绝连接、不让访客掉登录，页面也不会缺脚本。'
+summary: '不用 `tifa deploy`，用 systemd 手动部署：为服务器构建、运行程序、重启时不丢请求、健康检查和指标'
+description: '用自己的 systemd 服务或容器手动部署 Go 程序，重启时没有被拒绝的连接、被退出登录的访客，也没有缺脚本的页面。'
 audience: app
 order: 16
-translatedFrom: 9d13cedc92e1
+translatedFrom: a603a34e38a1
 read_when:
   - '部署之后页面显示旧内容或缺少脚本'
   - '决定 Tifa 应用的 systemd 单元或 Dockerfile 需要什么'
@@ -12,9 +12,9 @@ read_when:
   - '给负载均衡、容器或 Kubernetes 加健康检查'
 ---
 
-# 手动部署 {#deploy-by-hand}
+# 用 systemd 手动部署 {#deploy-manually-with-systemd}
 
-自己把 Tifa 程序放到服务器上的办法，不论放在容器里还是你自己的进程管理器下，也是 `tifa deploy` 在底层做的事。
+用 systemd 手动部署 Tifa 程序的办法，不论放在容器里还是你自己的进程管理器下，也是 `tifa deploy` 在底层做的事。
 
 ## 为服务器构建 {#build-for-the-server}
 
@@ -176,4 +176,4 @@ func GET(c *tifa.Ctx) error {
 
 ### 指标 {#metrics}
 
-`tifa.Stats()` 返回 VM 池和渲染记忆 memo 的状态。每个计数是什么意思、哪个不对劲时该做什么，以及把它们写给 Prometheus 的路由，见[观察运行中的应用](monitoring.zh-CN.md)。
+`tifa.Stats()` 返回 VM 池和渲染记忆 memo 的状态。每个计数是什么意思、哪个不对劲时该做什么，以及把它们写给 Prometheus 的路由，见[监控和 Prometheus 指标](monitoring.zh-CN.md)。

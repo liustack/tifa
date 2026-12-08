@@ -3,7 +3,7 @@ summary: '管理已部署的应用：`tifa deploy env`、没有终端时设置�
 description: '设置密钥、看日志、确认在跑哪个版本、是否健康，线上出问题时找到该改的那项设置。'
 audience: app
 order: 15
-translatedFrom: a746c83e05ac
+translatedFrom: b2752125a712
 read_when:
   - '用 tifa deploy env 设置已部署应用 .env 里的密钥或设置'
   - 'agent 运行 tifa deploy env set，或带 --cache-purge-token 的 tifa deploy setup，浏览器里打开了一个页面用来输入密钥'
@@ -66,7 +66,7 @@ go tool tifa deploy remove
 
 它们通过 ssh 以 `tifa` 身份登录，找服务器的方式和 `tifa deploy` 一样。
 
-`logs` 打印 `tifa-<app>.service` 和 `tifa-<app>.socket` 的 journal：应用打印了什么，以及 systemd 说了它什么，比如一次启动、退出或失败。journald 把 journal 保存在磁盘上时（Ubuntu 和 Debian 的默认做法），这些行保存在用户 `tifa` 的 journal 文件里。journal 只保存在内存里的服务器，会让 `tifa` 看不到任何行。应用记什么日志、格式和级别怎么设、journald 把这些行保留多久，见[日志](../guides/logs.zh-CN.md)。
+`logs` 打印 `tifa-<app>.service` 和 `tifa-<app>.socket` 的 journal：应用打印了什么，以及 systemd 说了它什么，比如一次启动、退出或失败。journald 把 journal 保存在磁盘上时（Ubuntu 和 Debian 的默认做法），这些行保存在用户 `tifa` 的 journal 文件里。journal 只保存在内存里的服务器，会让 `tifa` 看不到任何行。应用记什么日志、格式和级别怎么设、journald 把这些行保留多久，见[用 log/slog 记日志](../guides/logs.zh-CN.md)。
 
 `status` 打印正在运行的发布和它的提交、保留的其他发布和它们各自有没有通过健康检查、服务从什么时候开始运行、`GET /healthz` 现在的回答、程序的内存，以及根据程序对自己的说法做的[检查](#what-the-program-says-about-itself)：
 
@@ -104,7 +104,7 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 - 服务器并行询问，按文件里的顺序打印，一台服务器上的应用按名字排序。不回答的服务器会打印它的错误，其他服务器照常打印。现在回答自己是另一台机器的主机，会被报告成这样，它的应用不显示。
 - 每台服务器都回答，而且每个已部署的应用都在运行并通过健康检查时，退出状态是 0。否则会先打印全部内容，再以 1 退出，错误信息会说有几台服务器没能检查、有几个应用状态不好。脚本或 agent 可以依赖这一点。
 - `--json` 把同样的内容作为一个 JSON 文档打印到 stdout：一个服务器列表。每台服务器有 `name`、`id`、`host`、`reached`、`error`（没连上时）和 `apps`，连上时还有 `facts`：`os`、`arch`、`cpus`、`memoryTotalKiB`、`memoryAvailableKiB`、`diskTotalKiB`、`diskUsedKiB`（`tifa` 的家目录所在的磁盘）、`uptimeSeconds`、`load1`、`load5` 和 `load15`。服务器没说的数字是 0。每个应用有 `name`、`host`、`deployed`、`release`、`commit`、`checkPassed`、`service`、`activeSince`、`restarts`、`health`（`GET /healthz` 的状态码，服务没运行时为空，没有回答时为 `000`）、`memoryKiB`、`ok` 和 `error`。
-- 它只看某一个时刻，不是监控：不刷新、不报警、不留历史。它只覆盖那个文件里的服务器，也就是这台机器设置过或部署过的服务器。要报警，请用服务器之外的探测，比如 UptimeRobot 或 Cloudflare 的健康检查，因为服务器上的探测会和服务器一起挂掉。程序自己在做什么，它的渲染和渲染记忆 memo，见[观察运行中的应用](monitoring.zh-CN.md)。
+- 它只看某一个时刻，不是监控：不刷新、不报警、不留历史。它只覆盖那个文件里的服务器，也就是这台机器设置过或部署过的服务器。要报警，请用服务器之外的探测，比如 UptimeRobot 或 Cloudflare 的健康检查，因为服务器上的探测会和服务器一起挂掉。程序自己在做什么，它的渲染和渲染记忆 memo，见[监控和 Prometheus 指标](monitoring.zh-CN.md)。
 - `--all` 不接受 `--host` 和 `--dir`。
 
 不带 `--all` 的 `status --json` 为当前文件夹的应用打印一个 JSON 对象，给脚本或 agent 用。它有上面应用的那些字段（`name`、`host`、`deployed`、`release`、`commit`、`checkPassed`、`service`、`activeSince`、`restarts`、`health`、`memoryKiB` 和 `ok`），还有它问的那台服务器 `server`（有 `host`，主机来自 `~/.tifa/config.yaml` 时还有 `name` 和 `id`），`releases`：保留的发布，当前的排第一，其余从新到旧，每个有 `id`、`commit` 和 `checkPassed`，以及 `checks`，见[程序对自己的说法](#what-the-program-says-about-itself)。退出方式和文字版一样：应用不在服务器上或连不上服务器时报错，其余都是 0，服务停了也是 0，所以要看 `ok`。
@@ -245,7 +245,7 @@ go tool tifa deploy && go tool tifa deploy run notify-team
 
 用 `auto.connect: cloudflare` 时，把 `Deploy` 这一步里那两个 `TUNNEL_SERVICE_TOKEN_` 开头的变量也抄进它的 `env`。
 
-应用能加哪些命令，以及服务运行时它们能依靠什么，见[应用的命令](../guides/commands.zh-CN.md)。
+应用能加哪些命令，以及服务运行时它们能依靠什么，见[命令行命令和填充数据](../guides/commands.zh-CN.md)。
 
 ## 在服务器上 {#on-the-server}
 
@@ -254,4 +254,4 @@ go tool tifa deploy && go tool tifa deploy run notify-team
 - 应用在开机时启动，早于第一个访客。
 - 多个应用：每个都有自己的文件夹、端口和单元。在一次 `tifa deploy setup` 之后，在每个应用里运行 `tifa deploy`。其中只有一个能自己在 80 和 443 端口上接待访客，其他的放到 Cloudflare Tunnel 或 nginx 后面。
 
-[手动部署](deploy-by-hand.zh-CN.md)讲手动做这些事的方式，以及 `tifa deploy` 在底层做了什么。
+[用 systemd 手动部署](deploy-by-hand.zh-CN.md)讲手动做这些事的方式，以及 `tifa deploy` 在底层做了什么。

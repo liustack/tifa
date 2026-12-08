@@ -1,9 +1,10 @@
 ---
-summary: 'What the server render has and lacks: beastjs APIs, Node modules, Intl, Temporal, hydration'
-description: 'Know which browser and Node APIs a page has while it renders in Go, and fix a page that fails to render or whose dates do not hydrate.'
+summary: 'Server rendering in a Tifa app: what the server render has and lacks (beastjs), `window is not defined`, hydration errors, Intl and Temporal'
+description: 'Fix "window is not defined" and "Hydration failed" in a server-rendered React page, and know which browser and Node APIs the Go server render has.'
 audience: app
 order: 12
 read_when:
+  - A page fails with `window is not defined` or `document is not defined`, or the browser logs `Hydration failed because the initial UI does not match`
   - A page fails to render on the server or does not hydrate, and you want to know which browser APIs and library features the server has
   - A component shows nothing until the browser draws it, such as a chart or a map, and you wonder whether to render it on the server
   - Formatting numbers or dates in a page, or `tifa dev` warns about an Intl call
@@ -13,7 +14,17 @@ read_when:
   - Keeping state at the top level of a module, or a store or cache that sees another visitor's data
 ---
 
-# The server render
+# Server rendering and hydration errors
+
+Two errors send people to this page. A page that uses `window` or `document` while it renders on the server fails with `window is not defined` or `document is not defined` (in Tifa the engine words it `ReferenceError: 'window' is not defined`). A page whose first render in the browser differs from the HTML the server wrote makes React report "Hydration failed because the initial UI does not match what was rendered on the server" (React 19 words it "Hydration failed because the server rendered HTML didn't match the client"). Below you find what the server render has and lacks, and how to fix both.
+
+## Fix `window is not defined` and `document is not defined`
+
+The server render runs in a VM with no browser, so `window`, `document`, `navigator` and `localStorage` do not exist there. A component that reads one while it renders makes the render fail. Under `tifa dev` the 500 page shows the error and the line of your source, and a built program answers a plain 500 page without the error text. Use them in `useEffect` or in an event handler, or load the component with `clientOnly` or from a `.client.tsx` file (see [Components that draw only in the browser](#components-that-draw-only-in-the-browser)). The full list of what the VM has and lacks is in [What the server render has](#what-the-server-render-has).
+
+## Hydration failed because the initial UI does not match
+
+React reports this in the browser when the first render there gives other HTML than the server wrote. In a Tifa page the usual causes are text that depends on the time zone or the language of the browser, the current time, a random value, and a component that draws something else in the browser. [Formatting so hydration matches](#formatting-so-hydration-matches) shows how to make dates and numbers match, and [Components that draw only in the browser](#components-that-draw-only-in-the-browser) how to keep a browser-only component out of the server render. `tifa dev` warns about the calls that cause a mismatch (see [Warnings in `tifa dev`](#warnings-in-tifa-dev)). A browser extension that changes the HTML before React loads gives the same message.
 
 ## What the server render has
 

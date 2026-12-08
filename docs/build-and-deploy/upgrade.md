@@ -68,7 +68,7 @@ tifa agents [--dir app-root] [--check] [--skills-dir .claude/skills/tifa]
 
 Writes what a coding agent reads in the app, from the Tifa version the app uses (`go tool tifa` is built from the module in `go.mod`, so the files inside it are those of that version):
 
-- The Tifa skill, in `.claude/skills/tifa/`: `SKILL.md` and its `references/`. They are the files of [`skills/tifa`](../../skills/tifa) in the Tifa repository, which the command carries inside it, with one added line that says which Tifa wrote the file and to run `go tool tifa agents` again after an upgrade. Its links point at the docs of the installed version (`docs/pages-and-data/testing-apps.md#testing`, in the folder `go tool tifa docs` prints), not at GitHub.
+- The Tifa skill, in `.claude/skills/tifa/`: `SKILL.md` and its `references/`. They are the files of [`skills/tifa`](../../skills/tifa) in the Tifa repository, which the command carries inside it, with one added line that says which Tifa wrote the file and to run `go tool tifa agents` again after an upgrade. Its links point at the docs of the installed version (`docs/pages-and-data/testing-apps.md#testing-go-handlers`, in the folder `go tool tifa docs` prints), not at GitHub.
 - The part of `AGENTS.md` between the marker lines (see [The managed block of AGENTS.md](#the-managed-block-of-agentsmd)).
 - `.github/workflows/ci.yml`, the workflow `tifa new` writes, but only when the app has no `.github/workflows/ci.yml` and no other workflow file. It is written once, never replaced, and `--check` does not ask for it.
 

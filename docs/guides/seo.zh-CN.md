@@ -1,9 +1,9 @@
 ---
-summary: '搜索引擎和语言模型怎样找到 Tifa 站点：site.url、sitemap.xml、robots.txt、llms.txt、og 标签'
-description: '让搜索引擎通过 sitemap 找到每个公开页面，让 ChatGPT、Claude 以 Markdown 读到你的文章，分享出去的链接带上卡片。'
+summary: 'Tifa 站点的 SEO：sitemap.xml、robots.txt、llms.txt、分享卡片、`site.url`'
+description: '让搜索引擎通过站点地图找到每个公开页面，让 ChatGPT 和 Claude 通过 llms.txt 读到文章，并让分享的链接显示卡片。'
 audience: app
 order: 8
-translatedFrom: d5f4c4935c8a
+translatedFrom: 5d77b5e2c088
 read_when:
   - '设置页面的标题、描述或分享卡片（`og:title`、`og:image`、`twitter:card`），或者站点链接在聊天或信息流里不显示图片'
   - '让搜索引擎收录 Tifa 站点，或者添加 sitemap 或 robots.txt'
@@ -13,9 +13,9 @@ read_when:
   - '让需要登录、购物车或结账的页面不进入 sitemap'
 ---
 
-# 搜索引擎和语言模型 {#search-engines-and-language-models}
+# SEO、站点地图和 llms.txt {#seo-sitemaps-and-llmstxt}
 
-你希望别人能在搜索结果里，以及在 ChatGPT、Claude 这类工具的回答里找到你的站点。做完之后，搜索引擎会拿到一份 sitemap，里面有每个公开页面、它的日期和它其他语言的版本，语言模型会拿到一份简短的站点索引，以及你的文章的 Markdown 文本。
+你希望别人能在搜索结果里，以及在 ChatGPT、Claude 这类工具的回答里找到你的站点。做完之后，搜索引擎会拿到一份 sitemap，里面有每个公开页面、它的日期和它其他语言的版本，语言模型会拿到一份简短的站点索引（llms.txt），以及你的文章的 Markdown 文本。
 
 这一切来自一个设置和一个函数。下面的代码来自 [test/apps/i18n](../../test/apps/i18n) 和 [examples/shop](../../examples/shop/app/sitemap.go)。
 

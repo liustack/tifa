@@ -1,5 +1,5 @@
 ---
-summary: 'Watch a running app with `tifa.Stats()`: what each count of the VM pool, the render memo, the Go runtime and the process means, what to do when one looks wrong, the counts of each route, adding the stats of a library or of your app with `tifa.AddStats`, a metrics route for Prometheus, how often to read it'
+summary: 'Monitor a running app with `tifa.Stats()`: what each count of the VM pool, the render memo, the Go runtime and the process means, what to do when one looks wrong, the counts of each route, `tifa.AddStats`, a Prometheus metrics route, how often to read it'
 description: 'Tell from the numbers whether your machine needs more CPU, more memory or a larger render memo, and feed them to Prometheus with stats of your own.'
 audience: app
 order: 25
@@ -10,9 +10,9 @@ read_when:
   - Adding the stats of a library, such as SQLite, or of your own code to `tifa.Stats()`
 ---
 
-# Watching a running app
+# Monitoring and Prometheus metrics
 
-`tifa.Stats()` says how busy the program is, how much render work the [render memo](../reference/memo.md) saves and how much memory and CPU the Go runtime uses, with the stats your app adds for its libraries and its own code. Read it from a route of your own, write it in the format your monitoring system takes, and look at it when the app feels slow or the machine looks too small or too large. Tifa has no metrics route of its own, and the health check at `/healthz` is in [Deploy by hand](deploy-by-hand.md#health-check).
+`tifa.Stats()` is how you monitor a Tifa app: it says how busy the program is, how much render work the [render memo](../reference/memo.md) saves and how much memory and CPU the Go runtime uses, with the stats your app adds for its libraries and its own code. Read it from a route of your own, write it in the format your monitoring system takes (Prometheus metrics, for one), and look at it when the app feels slow or the machine looks too small or too large. Tifa has no metrics route of its own, and the health check at `/healthz` is in [Deploy manually with systemd](deploy-by-hand.md#health-check).
 
 ## What it returns
 

@@ -1,6 +1,6 @@
 ---
-summary: 'Run a Tifa app as a container on Fly.io, Railway, Render, Kubernetes or a similar platform: the image, the port, the health check, migrations before a release, SQLite or Postgres, and what does not work'
-description: 'Ship your app as a container on Fly.io, Railway, Render or a similar platform, with the right port, health check, migrations and place for data.'
+summary: 'Run a Tifa app in a Docker container on Fly.io, Railway, Render, Kubernetes or a similar platform: the image, the port, the health check, migrations before a release, SQLite or Postgres, and what does not work'
+description: 'Ship your app as a Docker image on Fly.io, Railway, Render or a similar container platform, with the right port, health check, migrations and place for data.'
 audience: app
 order: 24
 read_when:
@@ -11,9 +11,9 @@ read_when:
   - Asking whether a serverless platform such as Vercel functions can run Tifa
 ---
 
-# Run on a container platform
+# Docker and container platforms
 
-A Tifa app is one program, so its image holds that program and nothing else. This page is for platforms that run your image as a long-lived container and deploy it with their own tools: Fly.io, Railway, Render, Kubernetes and the like. [`tifa deploy`](deploy.md#deploy-with-tifa-deploy) is for your own Linux server and is not used on these platforms. For Kubernetes manifests, see [Deploy to Kubernetes](kubernetes.md).
+A Tifa app is one program, so its Docker image holds that program and nothing else. This page is for container platforms that run your image as a long-lived container and deploy it with their own tools: Fly.io, Railway, Render, Kubernetes and the like. [`tifa deploy`](deploy.md#deploy-to-a-vps) is for your own Linux server and is not used on these platforms. For Kubernetes manifests, see [Deploy to Kubernetes](kubernetes.md).
 
 ## The image
 
@@ -57,7 +57,7 @@ node_modules
 ```
 
 - `pnpm install --ignore-scripts` skips the `prepare` script, as the CI that `tifa new` writes does: `tifa build` writes `.tifa/` itself.
-- `go tool tifa build` runs the Go and Node steps of [Build the program](build.md#tifa-build) and writes one file. Build the image on the system it runs on, or with `docker buildx --platform`. A build on an ARM Mac for an x86 platform without `--platform` makes an image that does not start.
+- `go tool tifa build` runs the Go and Node steps of [Building and cross-compiling](build.md#tifa-build) and writes one file. Build the image on the system it runs on, or with `docker buildx --platform`. A build on an ARM Mac for an x86 platform without `--platform` makes an image that does not start.
 - The program is static (`CGO_ENABLED=0`), so a distroless image is enough. `distroless/static` has the CA certificates the program needs for outgoing HTTPS, and a user `nonroot` with the number 65532. `FROM scratch` works if you copy `/etc/ssl/certs/ca-certificates.crt` from the build stage yourself.
 - `HOST=0.0.0.0` makes the program listen on every interface, as the default of `127.0.0.1` cannot be reached from outside the container. See [The port](#the-port) for why this is not `SERVER_ADDR`.
 - `/data` is the working folder, so a relative `db.path` such as the `app.db` of a new app lands there. Mount a volume on it when the app keeps files.

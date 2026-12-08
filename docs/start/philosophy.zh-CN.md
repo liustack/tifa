@@ -3,7 +3,7 @@ summary: 'Tifa 为什么是这样：文件夹就是 URL，每次写入一个地�
 description: '弄懂每个 Tifa 应用背后的几条想法，自己就能判断代码该放哪里，也明白为什么没有路由分组和 server functions。'
 audience: app
 order: 3
-translatedFrom: 11c4044d8ca1
+translatedFrom: eba434b29675
 read_when:
   - '新建 Tifa 应用，想知道它为什么是这样的布局'
   - '在新增一层、一个包或一个辅助函数之前，对照 Tifa 应用应有的样子权衡'
@@ -60,7 +60,7 @@ Tifa 照代码说的做，不靠猜。它需要知道的，从你写下的名字
 
 - **写入之后不会自己重新加载页面数据。** Tifa 不知道一次写入改了什么，所以页面需要显示变化时自己调用 `router.invalidate()`：见[从浏览器调用方法处理函数](../pages-and-data/handlers.zh-CN.md#calling-method-handlers-from-the-browser)。
 - **不是路由的东西，外面调不到。** 代码能从外面到达，只因为它是某个 `route.go` 的 `Load`、`Layout` 或方法处理函数，不会因为它被导出或在哪里被导入。
-- **`OnRequest` 是一个函数，到路由的每个请求都经过它**，页面、导航数据请求和 API 路由都一样：见 [Hooks](../pages-and-data/hooks.zh-CN.md)。
+- **`OnRequest` 是一个函数，到路由的每个请求都经过它**，页面、导航数据请求和 API 路由都一样：见 [中间件、启动和优雅关闭](../pages-and-data/hooks.zh-CN.md)。
 - **一条命令不管谁来跑，做的事都一样**，人、脚本或 coding agent。不一样的只有你传的参数。
 - **构建只读你的代码，从不运行它**，见[按 Go 的方式做事](#do-things-the-go-way)。
 
@@ -127,4 +127,4 @@ Tifa 照代码说的做，不靠猜。它需要知道的，从你写下的名字
 | 内置的登录、用户账号、Redis 或 SQL 的会话存储 | 会话只做一件事，把页面和人分开。它存在哪里、用户是谁，都是应用自己的事 | 自己写一个只有三个方法的存储，登录看指南：[会话](../pages-and-data/sessions.zh-CN.md#where-to-store-sessions)和[登录](../guides/sign-in.zh-CN.md) |
 | 每个表单里的 CSRF 令牌 | 每次写入都已经过 Go 的 `http.CrossOriginProtection`，会话 cookie 是 `SameSite=Lax`。令牌是又一套可能出错的机制 | 一直开着的检查：[跨站写入](../build-and-deploy/headers-and-origins.zh-CN.md#cross-site-writes) |
 | 依赖注入容器 | 包级变量已经能做这件事，运行时也没有查找 | 在 `OnStart` 里设置的包级变量：[手工连接依赖](#wire-dependencies-by-hand) |
-| 定时任务的 API | Go 有 goroutine 和 `time.Ticker`，一个任务不需要只有框架才知道的东西 | 在 `OnStart` 里启动的 goroutine：[后台任务](../guides/jobs.zh-CN.md) |
+| 定时任务的 API | Go 有 goroutine 和 `time.Ticker`，一个任务不需要只有框架才知道的东西 | 在 `OnStart` 里启动的 goroutine：[后台任务和定时任务（cron）](../guides/jobs.zh-CN.md) |

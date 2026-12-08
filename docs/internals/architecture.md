@@ -12,7 +12,7 @@ read_when:
 
 # How Tifa works inside
 
-This page is for someone who wants to understand Tifa or change it. To write an app, start with [Writing an app](../start/app.md). The diagrams show the steps in order, and each one names the package that does the work.
+This page is for someone who wants to understand Tifa or change it. To write an app, start with [Folders, routes and static files](../start/app.md). The diagrams show the steps in order, and each one names the package that does the work.
 
 ## The parts
 

@@ -3,7 +3,7 @@ summary: '你返回的错误会变成什么，谁能看到它的文字，404 和
 description: '放心返回任何错误而不把细节漏给访客，需要时给他们一句看得懂的话，并让 404 和错误显示在该出现的位置。'
 audience: app
 order: 7
-translatedFrom: 5d8ca7dde287
+translatedFrom: 29f1e31ea5b3
 read_when:
   - '想知道访客能不能看到你返回的错误，以及怎么给他们一句话'
   - '从 `Load` 或处理函数返回错误，比如 `tifa.Fields`、`tifa.Redirect` 或 `tifa.ErrNotFound`'
@@ -44,13 +44,13 @@ func POST(c *tifa.Ctx, in ShipInput) (Shipment, error) {
 ```
 
 - 包一层不改变结果。Tifa 用 `errors.Is` 和 `errors.As` 找这些类型，所以 `fmt.Errorf("ship: %w", tifa.Fields{...})` 仍然是 422。包了一层的 `tifa.Error`，访客只看到它的 `Message`，看不到外面那串文字。
-- `tifa.Fields` 是带 `Error` 方法的 map，所以空的 `tifa.Fields{}` 当作 `error` 返回时不是 nil。校验函数用 `return fields.Err()` 收尾（见[方法处理函数](handlers.zh-CN.md#method-handlers-with-input-and-result)）。
+- `tifa.Fields` 是带 `Error` 方法的 map，所以空的 `tifa.Fields{}` 当作 `error` 返回时不是 nil。校验函数用 `return fields.Err()` 收尾（见[POST 处理函数](handlers.zh-CN.md#method-handlers-with-input-and-result)）。
 - `Validate` 方法返回的普通错误是意外错误，和处理函数返回的一样。只有 `tifa.Error` 和 `tifa.Fields` 会到访客那里。
-- 请求体或查询串解码失败时，处理函数不会运行。Tifa 用固定的短句回答（400、413、415 或 408），里面没有 Go 的类型名（见[方法处理函数](handlers.zh-CN.md#method-handlers-with-input-and-result)）。
+- 请求体或查询串解码失败时，处理函数不会运行。Tifa 用固定的短句回答（400、413、415 或 408），里面没有 Go 的类型名（见[POST 处理函数](handlers.zh-CN.md#method-handlers-with-input-and-result)）。
 
 ### OnError {#onerror}
 
-`app/hooks.go` 里的 `OnError` 对每个意外错误只看到一次，`Load`、处理函数或 `OnRequest` 里的 panic 也一样。它返回访客看到的 `tifa.Error`。上报到错误跟踪服务和写日志都写在这里（见 [Hooks](hooks.zh-CN.md#hooksgo)）。没有 `OnError` 时，Tifa 记日志并以 500 响应。`OnError` 返回的状态码在 400 到 599 之外时，响应是 500，`Message` 为空时用状态文字。
+`app/hooks.go` 里的 `OnError` 对每个意外错误只看到一次，`Load`、处理函数或 `OnRequest` 里的 panic 也一样。它返回访客看到的 `tifa.Error`。上报到错误跟踪服务和写日志都写在这里（见 [中间件、启动和优雅关闭](hooks.zh-CN.md#hooksgo)）。没有 `OnError` 时，Tifa 记日志并以 500 响应。`OnError` 返回的状态码在 400 到 599 之外时，响应是 500，`Message` 为空时用状态文字。
 
 ### 浏览器拿到什么 {#what-the-browser-gets}
 

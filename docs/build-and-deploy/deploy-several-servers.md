@@ -29,7 +29,7 @@ deploy:
 
 With several servers `server.addr` takes only the form `":port"`, because an address that fits one server is not the address of the others. Setup refuses `10.0.0.5:9527` and the default `127.0.0.1:9527`, and says why. Every server listens on that port, so it must be free on all of them.
 
-Name the servers as you name one, with commas between them, first match wins as in [Deploy with tifa deploy](deploy.md#deploy-with-tifa-deploy):
+Name the servers as you name one, with commas between them, first match wins as in [Deploy to a VPS](deploy.md#deploy-to-a-vps):
 
 ```sh
 # .env
@@ -84,7 +84,7 @@ Each server runs its own copy of the program, with its own memory and its own di
 
 - **Sessions.** The default store keeps sessions in the memory of the program, so a visitor signed in on one server is signed out on the next. Give the app a [store of your own](../pages-and-data/sessions.md#where-to-store-sessions) that all servers reach, such as Postgres or Redis.
 - **Data.** SQLite is one file on one machine. Each server would have its own, with its own orders and users. Use a database that every server reaches over the network, such as Postgres ([Postgres](../guides/database.md#postgres)).
-- **Uploads.** A file written to the disk of one server is missing on the others. Keep files in object storage, such as S3 or R2 ([Uploads](../guides/uploads.md#uploads)).
-- **Background work.** A loop started in `OnStart` runs on every server. Work that must run once, such as a daily mail, needs a lock in the shared database. The queue of [Background work](../guides/jobs.md#limits) lives in a SQLite file, so only the programs on one machine reach it.
+- **Uploads.** A file written to the disk of one server is missing on the others. Keep files in object storage, such as S3 or R2 ([File uploads](../guides/uploads.md#file-uploads)).
+- **Background work.** A loop started in `OnStart` runs on every server. Work that must run once, such as a daily mail, needs a lock in the shared database. The queue of [Background jobs and cron](../guides/jobs.md#limits) lives in a SQLite file, so only the programs on one machine reach it.
 - **Migrations.** With migrations in `OnStart`, the first server to start migrates, and the others find the tables done. Running them once before the switch with `release_command: migrate` is clearer with several servers.
 - **Settings in `.env`.** `tifa deploy env` writes the same value to every server. A value set by hand on one server stays on that server.

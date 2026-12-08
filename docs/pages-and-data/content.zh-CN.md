@@ -1,9 +1,9 @@
 ---
-summary: '应用怎样把文字作为 Markdown 放在 content/ 下：content.go、front matter、slug、草稿、remark'
-description: '用 Markdown 文件撑起博客、文档或发布说明，构建时按 Go 结构体检查 front matter，在 Load 里像普通数据一样读取。'
+summary: 'Tifa 应用里的 Markdown 和 front matter：`content/` 下的集合、content.go、slug、草稿、remark'
+description: '用 content/ 下的 Markdown 文件做博客或文档，front matter 由构建对照 Go 结构体检查，在 Load 里像普通数据一样读取。'
 audience: app
 order: 9
-translatedFrom: eebbcdc50c49
+translatedFrom: fe0fa67cba40
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -15,7 +15,9 @@ read_when:
   - '修改 content 包、internal/content、internal/analyze 里的内容检查，或者 js/vite/plugin.js 里的 Markdown 步骤'
 ---
 
-# 内容 {#content}
+# Markdown 和 front matter {#markdown-and-front-matter}
+
+要用 Markdown 文件做博客或文档站，把它们放在 `content/` 下，front matter 由构建对照一个 Go 结构体检查。
 
 集合（collection）是 `content/` 下的一个 Markdown 文件夹，应用在 Go 里把它读成有类型的值：博客、一套文档、发布说明。构建会读取这些文件，对照一个 Go 结构体检查每份 front matter，把每篇正文转成 HTML，再把结果放进程序里。运行时，`Load` 或处理函数像读任何其他数据一样读取这些条目，不再做任何解析。
 
@@ -127,7 +129,7 @@ content/
 
 同一个条目在不同语言里的各个版本共用一个翻译键：front matter 里的 `translationKey`，或者 ID。所以路径相同的文件互为翻译，而 `translationKey` 把路径不同的文件连起来，比如测试应用里的 `launch`。一种语言里每个键只出现一次。`Entry.Translations` 列出现在能看到的版本，按 `Languages` 的顺序，包括条目自己，每个写成 `{Language, ID, Slug, Path}`。语言之间的链接和 `hreflang` 就来自这里。
 
-在有多语言的站点上（见[多语言站点](../guides/i18n.zh-CN.md)），写 `Languages: tifa.Languages()`，这个集合就有站点的语言，默认语言排第一。`content/<Dir>/` 下的文件夹就以它们命名。某个语言里没有版本的条目，在那个语言里就没有页面：对那个语言，`Get` 返回 `tifa.ErrNotFound`，所以返回这个错误的 `Load` 会显示 404，也不会回退到别的语言。条目的页面把 `entry.Translations` 传给 `c.SetAlternates`，这样 `hreflang` 链接只列出存在的版本。
+在有多语言的站点上（见[国际化（i18n）](../guides/i18n.zh-CN.md)），写 `Languages: tifa.Languages()`，这个集合就有站点的语言，默认语言排第一。`content/<Dir>/` 下的文件夹就以它们命名。某个语言里没有版本的条目，在那个语言里就没有页面：对那个语言，`Get` 返回 `tifa.ErrNotFound`，所以返回这个错误的 `Load` 会显示 404，也不会回退到别的语言。条目的页面把 `entry.Translations` 传给 `c.SetAlternates`，这样 `hreflang` 链接只列出存在的版本。
 
 某个语言里没有版本的条目是没问题的，`tifa build` 对此不说什么。`tifa check` 会为每个集合和每个缺失的语言打印一行，带上最前面的几个 ID，让你看到还有哪些没翻译：
 
@@ -149,7 +151,7 @@ tags: [search]
 ---
 ```
 
-它的键是 schema 结构体各字段的 `json` 名，构建按和 `Load` 结果、处理函数输入同样的 JSON 规则来检查它们（[JSON 规则](../reference/json.zh-CN.md)）。
+它的键是 schema 结构体各字段的 `json` 名，构建按和 `Load` 结果、处理函数输入同样的 JSON 规则来检查它们（[Go 到 TypeScript 的类型](../reference/json.zh-CN.md)）。
 
 - 字段可以是字符串、数字、布尔值、`time.Time`、指针、切片、键为字符串的 map，或嵌套结构体。`time.Time` 接受 `2006-01-02`（UTC 午夜）和 RFC 3339，加不加引号都行。自己读取 JSON 的类型、`[]byte`、`time.Duration`、接口，以及除 `omitempty` 和 `omitzero` 之外的 json 选项（比如 `,string`），都会让构建失败。
 - 字段是必填的，除非它是指针、切片或 map，或者带 `omitempty` 或 `omitzero`。这和页面的 TypeScript 类型里可选字段的规则一样。

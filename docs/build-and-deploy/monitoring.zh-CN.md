@@ -1,9 +1,9 @@
 ---
-summary: '用 `tifa.Stats()` 观察运行中的应用：VM 池、渲染记忆 memo、Go 运行时和进程的每个数是什么意思，哪个不对劲时该做什么，每个路由的计数，用 `tifa.AddStats` 加上某个库或应用自己的统计，给 Prometheus 的指标路由，多久读一次合适'
-description: '从运行数字判断机器是否需要更多 CPU、内存或更大的渲染记忆，并把它们连同你自己的统计交给 Prometheus。'
+summary: '用 `tifa.Stats()` 监控运行中的应用：VM 池、渲染记忆、Go 运行时和进程的每个数字是什么意思，数字不对时怎么办，每个路由的计数，`tifa.AddStats`，给 Prometheus 的指标路由，多久读一次'
+description: '从数字判断机器是否需要更多 CPU、更多内存或更大的渲染记忆，并用自己的统计数字喂给 Prometheus 指标。'
 audience: app
 order: 25
-translatedFrom: b33149e62d4e
+translatedFrom: 15e368aba93e
 read_when:
   - '用 Prometheus 或其他监控系统观察上线应用的 VM 池和渲染记忆 memo'
   - '根据这些数判断机器是否需要更多 CPU、更大的 `ssr.memo_size` 或更多 `ssr.vm_memory`'
@@ -11,9 +11,9 @@ read_when:
   - '把某个库（比如 SQLite）或你自己代码的统计加进 `tifa.Stats()`'
 ---
 
-# 观察运行中的应用 {#watching-a-running-app}
+# 监控和 Prometheus 指标 {#monitoring-and-prometheus-metrics}
 
-`tifa.Stats()` 告诉你程序有多忙，[渲染记忆 memo](../reference/memo.zh-CN.md) 省下了多少渲染，Go 运行时用了多少内存和 CPU，还有你的应用为它用的库和自己的代码加上的统计。在你自己的一个路由里读它，按你的监控系统要的格式写出来，在应用变慢、机器显得太小或太大时看一看。Tifa 自己没有指标路由，`/healthz` 健康检查见[手动部署](deploy-by-hand.zh-CN.md#health-check)。
+`tifa.Stats()` 是监控 Tifa 应用的办法：它告诉你程序有多忙，[渲染记忆 memo](../reference/memo.zh-CN.md) 省下了多少渲染，Go 运行时用了多少内存和 CPU，还有你的应用为它用的库和自己的代码加上的统计。在你自己的一个路由里读它，按你的监控系统要的格式写出来（比如 Prometheus 指标），在应用变慢、机器显得太小或太大时看一看。Tifa 自己没有指标路由，`/healthz` 健康检查见[用 systemd 手动部署](deploy-by-hand.zh-CN.md#health-check)。
 
 ## 它返回什么 {#what-it-returns}
 

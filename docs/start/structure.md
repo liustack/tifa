@@ -1,6 +1,6 @@
 ---
-summary: 'Where the files of a Tifa app go: the root package, app/hooks.go, app/ domains, shared resources, package imports'
-description: 'Decide where a type, a query or a shared client like the database goes, keep imports flowing one way, and untangle an import cycle as a domain grows.'
+summary: 'Project structure of a Tifa app: the root package, `app/hooks.go`, domains under `app/`, shared resources, package imports and import cycles'
+description: 'Decide where a type, a query or a shared client like the database goes in a Go web app, keep imports flowing one way, and fix an import cycle.'
 audience: app
 order: 4
 read_when:
@@ -11,9 +11,9 @@ read_when:
   - The hooks need code of a domain, such as the handler of a background job
 ---
 
-# Structuring an app
+# Project structure
 
-This page says where each file of an app goes. Why it is organized this way is in [Philosophy](philosophy.md). Every file and folder name Tifa reads is on one page in [Conventions](../reference/conventions.md). How Tifa itself works inside is in [Architecture](../internals/architecture.md).
+This page is about project structure: where each file of a Tifa app goes, and how to keep Go packages from importing each other in a circle. Why it is organized this way is in [Philosophy](philosophy.md). Every file and folder name Tifa reads is on one page in [Conventions](../reference/conventions.md). How Tifa itself works inside is in [Architecture](../internals/architecture.md).
 
 An app has three parts, and imports go one way, from the top down:
 
@@ -154,7 +154,7 @@ func GetTodo(ctx context.Context, id int64) (Todo, error) {
 - **No package for everything else.** Put no catch-all package such as `infra/`, `common/` or `middleware/` next to the root. In Go, middleware is a `func(http.Handler) http.Handler`, and the middleware of the routes is `OnRequest` in `app/hooks.go`.
 - **Request values**, such as the signed-in user, ride on the standard context: `OnRequest` passes `c.WithContext(context.WithValue(...))` to `next`, and the domain provides a typed getter.
 - **Arguments** are fine when only some callers pass a different value. A function that needs a clock, a limit or a client can take it as a parameter.
-- **Tests** replace the variable (`myapp.DB = openTestDB(t)`) or pass a fake as an argument. Declare an interface in the package that uses it, and only once there really are two implementations, such as the real one and a fake. Route code is tested with a Ctx from `tifatest.NewCtx`, see [Testing](../pages-and-data/testing-apps.md#testing).
+- **Tests** replace the variable (`myapp.DB = openTestDB(t)`) or pass a fake as an argument. Declare an interface in the package that uses it, and only once there really are two implementations, such as the real one and a fake. Route code is tested with a Ctx from `tifatest.NewCtx`, see [Testing Go handlers](../pages-and-data/testing-apps.md#testing-go-handlers).
 - Do not set things up in `init()`, and do not read a resource while package-level variables are initialized. Resources exist only after `OnStart` has run.
 
 ## 3. app/hooks.go wires the app
@@ -163,7 +163,7 @@ func GetTodo(ctx context.Context, id int64) (Todo, error) {
 
 - **Open and close.** `OnStart` opens the shared resources of the root package in order, and `OnShutdown` closes them in reverse.
 - **Hook up what the domains offer.** A domain offers plain functions, such as the handler of a queue of background work, and `OnStart` calls `startBackground()`, which starts a worker for each. See [a job that needs code of a domain](../guides/jobs.md#a-job-that-needs-code-of-a-domain).
-- **Start the background work** on a context of its own, and stop it in `OnShutdown` before the resources it uses close. See [Background work](../guides/jobs.md).
+- **Start the background work** on a context of its own, and stop it in `OnShutdown` before the resources it uses close. See [Background jobs and cron](../guides/jobs.md).
 - **Set up the server**: the log handler, the session store, `net/http` middleware with `tifa.SetHTTPHandler`, and the sitemap. See [Setting up in OnStart](../pages-and-data/hooks.md#setting-up-in-onstart).
 
-The hooks themselves, `OnRequest`, `OnError` and `OnCommand` among them, are in [Hooks](../pages-and-data/hooks.md). The JavaScript side of the setup is [`app/setup.ts`](../pages-and-data/hooks.md#setupts).
+The hooks themselves, `OnRequest`, `OnError` and `OnCommand` among them, are in [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md). The JavaScript side of the setup is [`app/setup.ts`](../pages-and-data/hooks.md#setupts).

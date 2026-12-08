@@ -1,6 +1,6 @@
 ---
-summary: 'Test the pages of an app: a page component with Vitest and Testing Library (mocking ./route.gen), and a page in a real browser with Playwright against tifatest.StartPages'
-description: 'Test a page component in Node with the data a Load would return, and a whole page in a real browser with Playwright against your app.'
+summary: 'Test React pages: a page component with Vitest and Testing Library (mocking ./route.gen), and a page in a real browser with Playwright against tifatest.StartPages'
+description: 'Test a React page component in Node with Vitest and Testing Library, using the data a Load would return, and a whole page in a real browser with Playwright.'
 audience: app
 order: 15
 read_when:
@@ -9,9 +9,9 @@ read_when:
   - A test of a page fails with `No "createSerializationAdapter" export` or cannot find `./route.gen`
 ---
 
-# Testing pages
+# Testing React pages
 
-[Testing](testing-apps.md) is about Go tests. This page is about the TSX side: a component alone in Node, and a page in a browser.
+[Testing Go handlers](testing-apps.md) is about Go tests. This page is about testing React pages: a component alone in Node with Vitest and Testing Library, and a page in a browser with Playwright.
 
 ## A page component
 

@@ -1,18 +1,18 @@
 ---
-summary: '测试应用的页面：用 Vitest 和 Testing Library 测页面组件（替换 ./route.gen），以及用 Playwright 对着 tifatest.StartPages 在真实浏览器里测页面'
-description: '在 Node 里用 Load 会返回的数据测试页面组件，再用 Playwright 在真实浏览器里对着你的应用测整个页面。'
+summary: '测试 React 页面：用 Vitest 和 Testing Library 测页面组件（mock ./route.gen），用 Playwright 对着 tifatest.StartPages 在真实浏览器里测页面'
+description: '用 Vitest 和 Testing Library 在 Node 里测 React 页面组件，再用 Playwright 在真实浏览器里测整个页面。'
 audience: app
 order: 15
-translatedFrom: c7618f65375d
+translatedFrom: c4849e561b98
 read_when:
   - '用 Vitest 和 Testing Library 测试页面组件，或者给页面喂一份 Load 会返回的数据'
   - '用 Playwright 在浏览器里测试页面，或者让 Playwright 对着 Go 测试启动的应用运行'
   - '页面的测试失败，报 `No "createSerializationAdapter" export`，或者找不到 `./route.gen`'
 ---
 
-# 测试页面 {#testing-pages}
+# 测试 React 页面 {#testing-react-pages}
 
-[测试](testing-apps.zh-CN.md)讲的是 Go 测试。这一篇讲 TSX 这一侧：单独在 Node 里测一个组件，以及在浏览器里测一个页面。
+[测试 Go 处理函数](testing-apps.zh-CN.md)讲的是 Go 测试。这一篇讲怎样测试 React 页面：用 Vitest 和 Testing Library 单独在 Node 里测一个组件，用 Playwright 在浏览器里测一个页面。
 
 ## 页面组件 {#a-page-component}
 

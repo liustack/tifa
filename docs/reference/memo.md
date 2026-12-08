@@ -1,6 +1,6 @@
 ---
-summary: 'The render memo and how it differs from Cache: `ssr.memo_size`, its folder on disk, ETag, query parameters, signed-in pages, data that changes on every request'
-description: 'See how Tifa skips rendering a page whose data has not changed, what makes it render again, and when to turn the memo off.'
+summary: 'Reusing rendered pages (the render memo) and how it differs from Cache: `ssr.memo_size`, its folder on disk, ETag, query parameters, signed-in pages, data that changes on every request'
+description: 'See how Tifa reuses a rendered page whose data has not changed, what makes it render again, and when to turn the render memo off.'
 audience: app
 order: 2
 read_when:
@@ -18,9 +18,9 @@ read_when:
   - Giving the render memo a folder on disk with `ssr.memo_disk`, or reading `Memo.Disk` in `tifa.Stats()`
 ---
 
-# The render memo
+# Reusing rendered pages (render memo)
 
-A page whose data has not changed is not rendered again. Every request still runs its middleware and `Load`s, so a page is always current, and the app writes no caching code.
+The render memo is how Tifa reuses a rendered page. A page whose data has not changed is not rendered again. Every request still runs its middleware and `Load`s, so a page is always current, and the app writes no caching code.
 
 It has three things going for it:
 
@@ -65,7 +65,7 @@ A page sees the query parameters that its `Load` and the Layout functions above 
   A link built from the query of the page reads the whole query while rendering: `search={(prev) => ({ ...prev, page: 2 })}` and `search` keep every parameter of the address. The order of the parameters makes no difference, since the router writes them in the order of their names, as the server does. A parameter no `Load` reads does: on `?q=tolkien&utm_source=mail` the browser builds the link with `utm_source` and the server rendered it without. React does not render an attribute again when it hydrates. In a production build it keeps the `href` the server wrote and says nothing, until the `href` of that link changes, and under `tifa dev` it warns in the console that attributes did not match. A click goes through the router to the `href` React built, `utm_source` included, while opening the link in a new tab takes the one in the page. `tifa build` does not warn of this read. To get the same link on both sides, name the keys the link keeps instead of spreading `prev`, such as `search={(prev) => ({ q: prev.q, page: 2 })}`, and declare a parameter the link must keep, such as an open tab, in the struct of the `Load`.
 - **A redirect keeps the URL.** When the router sends another spelling of a URL, such as `/%61`, to its own, the redirect puts back the parameters the render did not see.
 - **A page without SSR** (`SSR = false`) is not rendered on the server, and its document carries the URL as it came.
-- **The canonical link is that URL.** On a site with `site.url`, the `<link rel="canonical">` of a page is `site.url` and the URL the server renders it with, in the browser too after it hydrates, so `?page=2` stays and `?utm_source=mail` goes (see [Search engines and language models](../guides/seo.md)). The page without SSR gets the same link from the browser.
+- **The canonical link is that URL.** On a site with `site.url`, the `<link rel="canonical">` of a page is `site.url` and the URL the server renders it with, in the browser too after it hydrates, so `?page=2` stays and `?utm_source=mail` goes (see [SEO, sitemaps and llms.txt](../guides/seo.md)). The page without SSR gets the same link from the browser.
 
 ## Signed-in and private pages
 
@@ -97,7 +97,7 @@ When that shared render fails, every request that waited for it gets the same er
 
 ## The files for search engines and language models {#site-files}
 
-`/sitemap.xml` and its parts, `/llms.txt`, `/llms-full.txt` and the `.md` version of a page are in the memo too, on the same terms as pages. The function of `tifa.SetSitemap` and `OnRequest` run on every request, and the memo is asked with what the function returned. For the same list, the kept answer goes out: the same body, `Content-Type` and `Link`, in gzip with `server.compress`, with an `ETag` and a 304 when the browser or crawler has it. For another list, such as a new post, a new title or a new `Modified`, the files are built again on that request. Nothing is kept for a time, so a post is in the sitemap from the moment it comes out. See [Search engines and language models](../guides/seo.md).
+`/sitemap.xml` and its parts, `/llms.txt`, `/llms-full.txt` and the `.md` version of a page are in the memo too, on the same terms as pages. The function of `tifa.SetSitemap` and `OnRequest` run on every request, and the memo is asked with what the function returned. For the same list, the kept answer goes out: the same body, `Content-Type` and `Link`, in gzip with `server.compress`, with an `ETag` and a 304 when the browser or crawler has it. For another list, such as a new post, a new title or a new `Modified`, the files are built again on that request. Nothing is kept for a time, so a post is in the sitemap from the moment it comes out. See [SEO, sitemaps and llms.txt](../guides/seo.md).
 
 - **The pages of a list are checked once.** Which pages a list has is the same for every file of it, so the checked pages of the newest list of each language are kept next to the memo, and the `.md` of each post does not check the whole list again. They are not counted in `ssr.memo_size`, and a changed list is checked again by the next request. With `ssr.memo_size` 0 nothing is kept.
 - **Not kept:** a `.md` for no page, a part of the sitemap that does not exist and an error of the function. Made-up URLs do not fill the memo. They carry no `ETag`.
@@ -139,7 +139,7 @@ Tifa looks for data that changed while the page did not, in three places. What a
 
   It compares with the last request and does not run the `Load` functions again, so a page you open once does not show it: reload it.
 - **`tifatest.StartPages`** runs the `Load` functions of each such request twice, renders both results, and fails the test with the same list when the pages are the same. See [Testing your app](../pages-and-data/testing-apps.md#what-startpages-checks).
-- **A running app** says nothing in its log. It counts these renders in `tifa.Stats().Memo.SamePage`, for each route too. See [Watching a running app](../build-and-deploy/monitoring.md#samepage).
+- **A running app** says nothing in its log. It counts these renders in `tifa.Stats().Memo.SamePage`, for each route too. See [Monitoring and Prometheus metrics](../build-and-deploy/monitoring.md#samepage).
 
 The message says which fields differ and that the HTML did not change. It does not say a field is unused: the page may use it only in the browser, or show it only sometimes, such as a stock it shows below 10. You decide what to change:
 
@@ -163,6 +163,6 @@ The memo keeps one gzip form of each page and sends it in the encoding each visi
 
 - `X-Tifa-Render` on a page: `vm` is a render for this request, `memo` a hit, `disk` a hit read from the folder of `ssr.memo_disk`, `shared` a render another request started at the same time, `none` a 304 or an answer that did not go through the VM.
 - A request with `If-None-Match` gets 304 when the key did not change, before the memo is asked.
-- `tifa.Stats().Memo` has `Entries`, `Hits`, `Misses`, `Shared` and `Evictions` (the pages dropped to make room for another, those hit only once first), `SamePage` (the renders whose data changed while the page did not, see [Data that changes on every request](#data-that-changes-on-every-request)) and `Routes`, the same counts for each route. `MemoBytes` against `MemoSize` shows how full the memo is. `Disk` is the folder of `ssr.memo_disk`: `Ready` while the program holds it and has read what was in it, `Entries` and `Bytes` on disk now, `Hits` the pages read from it (which count in `Hits` too), `Writes` the pages written, `Dropped` the pages not written because the disk was behind or past its write rate of 16 MB/s, and `Errors`. See [Watching a running app](../build-and-deploy/monitoring.md) for what to read in them and a route that writes them for Prometheus.
+- `tifa.Stats().Memo` has `Entries`, `Hits`, `Misses`, `Shared` and `Evictions` (the pages dropped to make room for another, those hit only once first), `SamePage` (the renders whose data changed while the page did not, see [Data that changes on every request](#data-that-changes-on-every-request)) and `Routes`, the same counts for each route. `MemoBytes` against `MemoSize` shows how full the memo is. `Disk` is the folder of `ssr.memo_disk`: `Ready` while the program holds it and has read what was in it, `Entries` and `Bytes` on disk now, `Hits` the pages read from it (which count in `Hits` too), `Writes` the pages written, `Dropped` the pages not written because the disk was behind or past its write rate of 16 MB/s, and `Errors`. See [Monitoring and Prometheus metrics](../build-and-deploy/monitoring.md) for what to read in them and a route that writes them for Prometheus.
 
 For numbers, see [Performance](performance.md).

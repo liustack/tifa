@@ -25,7 +25,7 @@ const (
 	docContent      = "docs/pages-and-data/content.md#declaring-a-collection"
 	docContentIDs   = "docs/pages-and-data/content.md#id-slug-path-and-languages"
 	docContentFiles = "docs/pages-and-data/content.md#which-files-are-entries"
-	docJSON         = "docs/reference/json.md#json-rules"
+	docJSON         = "docs/reference/json.md#go-to-typescript-types"
 	docGuard        = "docs/pages-and-data/hooks.md#hooksgo"
 	docHooks        = "docs/pages-and-data/hooks.md#hooksgo"
 	docSetup        = "docs/pages-and-data/hooks.md#setupts"

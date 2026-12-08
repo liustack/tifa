@@ -2,7 +2,7 @@
 
 Contents: the check command, testing domain code, testing route code with `tifatest`, middleware, signed-in requests, commands, the render clock, checking the real HTML, testing page components and pages in a browser.
 
-Full docs (in the folder `go tool tifa docs` prints): `docs/pages-and-data/testing-apps.md#testing`. The `docs/internals/testing.md` of the Tifa repository is about developing Tifa itself, not about testing an app.
+Full docs (in the folder `go tool tifa docs` prints): `docs/pages-and-data/testing-apps.md#testing-go-handlers`. The `docs/internals/testing.md` of the Tifa repository is about developing Tifa itself, not about testing an app.
 
 ## The check command
 

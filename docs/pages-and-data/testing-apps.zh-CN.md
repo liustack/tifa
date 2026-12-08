@@ -1,9 +1,9 @@
 ---
-summary: '怎样用 go test 测试应用：tifatest.NewCtx、tifatest.Start、tifatest.Command、Load、OnRequest、时钟'
-description: '用普通的 go test 测试 Load、处理函数，或者整个登录加跳转的流程，不用手动启动服务器。'
+summary: '用 go test 测试 Go 处理函数和整个请求：tifatest.NewCtx、tifatest.Start、tifatest.Command、Load、OnRequest、渲染时钟'
+description: '用普通的 go test 测试一个 Go 处理函数、一个 Load 函数，或带重定向的整个登录过程，不用手动启动服务器。'
 audience: app
 order: 14
-translatedFrom: e3d439e6d66c
+translatedFrom: 7feb18e50cee
 read_when:
   - '为 Load、布局函数、方法处理函数或 OnRequest 写 Go 测试'
   - '在 go test 里用 tifatest.Start 或 tifatest.StartPages 测试一次完整的请求，比如登录后跟随重定向'
@@ -13,9 +13,9 @@ read_when:
   - '测试需要在渲染里使用固定的时间，用 `tifa.WithRenderClock`'
 ---
 
-# 测试 {#testing}
+# 测试 Go 处理函数 {#testing-go-handlers}
 
-测试用 `go test` 运行，和代码放在一起，有两种方式。测试单个函数时，用 `tifatest.NewCtx` 造一个 `Ctx`，去调用 `Load`、方法处理函数或 `OnRequest`。测试整个请求时，用 `tifatest.Start` 启动应用，再给它发 HTTP 请求，这样就能登录、提交表单、跟着重定向走并读取页面。页面的组件和浏览器里的页面见[测试页面](testing-pages.zh-CN.md)。
+Go 处理函数、`Load` 函数和整个请求，都用普通的 `go test` 来测，测试和代码放在一起，有两种方式。测试单个函数时，用 `tifatest.NewCtx` 造一个 `Ctx`，去调用 `Load`、方法处理函数或 `OnRequest`。测试整个请求时，用 `tifatest.Start` 启动应用，再给它发 HTTP 请求，这样就能登录、提交表单、跟着重定向走并读取页面。页面的组件和浏览器里的页面见[测试 React 页面](testing-pages.zh-CN.md)。
 
 ## 测试一个函数 {#testing-a-function}
 
@@ -84,7 +84,7 @@ func TestSignInLeadsBackToTheWorkbench(t *testing.T) {
 - 服务器在本机上监听 HTTPS。Tifa 的设置就是程序的设置，来自默认值和 `tifa.yaml`，只有地址和 HTTPS 例外。应用的选项保持默认值，因为命令行参数和环境变量到不了测试里：测试需要别的值时，在 `Start` 之前设置变量。
 - 应用在这个测试的一个空文件夹（`t.TempDir()`）里运行，测试结束之前它就是当前目录。像默认的 `app.db` 这样的相对路径，每个测试都是一个新文件，永远不会落在包的文件夹里。测试自己要用的、相对于包的路径，比如 `testdata/` 或 `package.json` 所在的文件夹，要在 `Start` 之前用 `filepath.Abs` 取得。
 - 没有前端时，页面把它的 `Load` 和 `Layout` 函数的结果按路由 ID 用 JSON 作为响应：`{"app/layout": …, "app/projects/project+/stats/route": …}`。方法处理函数的响应和在程序里一样。
-- 大于 2^53 的数字只在页面读取它的地方才会被拒绝（见 [JSON 规则](../reference/json.zh-CN.md)）。用 `Start` 时，`Load` 的响应按页面的规则检查，而处理函数只有在请求设置了 `X-Tifa-Call: 1` 头时才检查，页面生成的函数就是这样做的。要确认一个结果完整地到达浏览器，就带着这个头向处理函数 POST，期望得到 200 和那个字符串。用 `StartPages` 的测试会得到针对页面的检查。
+- 大于 2^53 的数字只在页面读取它的地方才会被拒绝（见 [Go 到 TypeScript 的类型](../reference/json.zh-CN.md)）。用 `Start` 时，`Load` 的响应按页面的规则检查，而处理函数只有在请求设置了 `X-Tifa-Call: 1` 头时才检查，页面生成的函数就是这样做的。要确认一个结果完整地到达浏览器，就带着这个头向处理函数 POST，期望得到 200 和那个字符串。用 `StartPages` 的测试会得到针对页面的检查。
 - 每次 `Start` 都新建一个服务器，带着它自己的会话，除非 `OnStart` 设置了存储。每个测试二进制同一时间只有一个应用，因为会话存储、`SetHTTPHandler` 和内容都属于进程，所以调用 `Start` 的测试不能调用 `t.Parallel`。
 - 当 `.tifa/tifaapp` 是用和现在代码不同的路由生成的，`Start` 会让测试失败。请再运行一次 `go tool tifa check`，或者让 `tifa dev` 一直运行。在全新的检出里 `.tifa` 不存在，在 `tifa check` 写出它之前，`go vet`、`go test` 和 `go mod tidy` 都会因为这个导入而失败。`tifa check` 在运行 `go vet` 和 `go test` 之前先生成，所以它不需要先做任何事。
 
@@ -94,7 +94,7 @@ func TestSignInLeadsBackToTheWorkbench(t *testing.T) {
 
 ### StartPages 检查什么 {#what-startpages-checks}
 
-对[渲染记忆 memo](../reference/memo.zh-CN.md) 会保存的每个页面（状态 200，没有 `Memo = false`，也没有渲染时钟），`StartPages` 做两项和 `tifa dev` 类似的检查，其中一项发现问题时用 `t.Errorf` 让测试失败，每个路由一次：
+对[复用渲染好的页面（渲染记忆 memo）](../reference/memo.zh-CN.md) 会保存的每个页面（状态 200，没有 `Memo = false`，也没有渲染时钟），`StartPages` 做两项和 `tifa dev` 类似的检查，其中一项发现问题时用 `t.Errorf` 让测试失败，每个路由一次：
 
 - **HTML 里的时间和随机数。** 它把页面再渲染一次，时钟拨快 36 小时。两次结果不同，说明某个组件在服务器渲染时读了时间或随机数：memo 会把这个值给后来的访客，浏览器也会水合出另一个页面。失败信息给出两次渲染分开的位置，以及你代码里读时间或随机数的位置。读了但 HTML 没变的不算失败：测试用 `t.Logf` 记下它们，`go test -v` 会打印出来。
 - **每次请求都变的数据。** 它把这次请求的 `Load` 和 `Layout` 函数再运行一次，用两份结果各渲染一次。数据不同而页面显示得一样时，失败信息列出不同的字段和它们前后的值。改法见[每次请求都变的数据](../reference/memo.zh-CN.md#data-that-changes-on-every-request)。

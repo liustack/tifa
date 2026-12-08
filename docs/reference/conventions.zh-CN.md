@@ -3,7 +3,7 @@ summary: '一页看完 Tifa 应用的全部约定：文件和文件夹、route.g
 description: '在一页里查到 Tifa 认的每个文件、文件夹和名字，弄清构建为什么拒绝某个写法，或好像没理会你写的名字。'
 audience: app
 order: 1
-translatedFrom: af7923c43d26
+translatedFrom: 513d0ba49b53
 read_when:
   - '查一个文件、一个文件夹或一个名字在 Tifa 应用里做什么，或者该写哪一个'
   - '构建拒绝了一个文件夹名、一个文件或 `route.go` 里的一个名字，或者你写的名字好像被忽略了'
@@ -19,8 +19,8 @@ Tifa 读取的每样东西占一行，后面链到讲它的那一页。名字按
 | 文件或文件夹 | 它是什么 |
 | --- | --- |
 | `go.mod` | 应用的模块。`tifa` 是它的一个 tool，用 `go tool tifa` 运行。见 [go.mod](../build-and-deploy/build.zh-CN.md#gomod) |
-| `app/` | 应用的全部路由。见[路由](../pages-and-data/routing.zh-CN.md) |
-| `app/hooks.go` | `OnStart`、`OnShutdown`、`OnRequest`、`OnError` 和 `OnCommand`，都是可选的。见 [Hooks](../pages-and-data/hooks.zh-CN.md#hooksgo) |
+| `app/` | 应用的全部路由。见[基于文件的路由](../pages-and-data/routing.zh-CN.md) |
+| `app/hooks.go` | `OnStart`、`OnShutdown`、`OnRequest`、`OnError` 和 `OnCommand`，都是可选的。见 [中间件、启动和优雅关闭](../pages-and-data/hooks.zh-CN.md#hooksgo) |
 | `options.go` | 应用自己的选项，每个都是用 `tifa.String` 之类做出来的包级 `var`。见[应用自己的选项](../build-and-deploy/config.zh-CN.md#options-of-the-app) |
 | `content.go` | Markdown 集合，每个都是用 `content.Define` 做出来的包级 `var`。见[声明一个集合](../pages-and-data/content.zh-CN.md#declaring-a-collection) |
 | `content/` | 集合的 Markdown 文件，每个集合一个文件夹。见[哪些文件是条目](../pages-and-data/content.zh-CN.md#which-files-are-entries) |
@@ -92,14 +92,14 @@ Tifa 读取的每样东西占一行，后面链到讲它的那一页。名字按
 | `SSR` | `const SSR = false` 让页面只在浏览器里渲染。默认是 `true` | 有 `page.tsx` 的文件夹 |
 | `Memo` | `const Memo = false` 为这个页面关掉渲染记忆。默认是 `true`。见 [SSR 和缓存](../pages-and-data/ssr-and-cache.zh-CN.md#ssr-and-cache) | 有 `page.tsx` 的文件夹 |
 | `Cache` | `const Cache = true`、`false`，或不少于一秒的 `time.Duration` 常量，比如 `10 * time.Minute`。让 CDN 保存这个页面。见[给 CDN 的缓存](../pages-and-data/ssr-and-cache.zh-CN.md#cache-for-cdns) | 有 `page.tsx` 的文件夹 |
-| `GET`、`POST`、`PUT`、`PATCH`、`DELETE` | 一个方法处理函数，是 `func(c *tifa.Ctx) error`、`func(c *tifa.Ctx, in In) error`、`func(c *tifa.Ctx) (Out, error)` 和 `func(c *tifa.Ctx, in In) (Out, error)` 之一。`In` 是结构体。见[方法处理函数](../pages-and-data/handlers.zh-CN.md#method-handlers-with-input-and-result) | 任何有 `route.go` 的文件夹。`GET` 不能和 `page.tsx` 放一起，因为页面由 Tifa 渲染 |
+| `GET`、`POST`、`PUT`、`PATCH`、`DELETE` | 一个方法处理函数，是 `func(c *tifa.Ctx) error`、`func(c *tifa.Ctx, in In) error`、`func(c *tifa.Ctx) (Out, error)` 和 `func(c *tifa.Ctx, in In) (Out, error)` 之一。`In` 是结构体。见[POST 处理函数](../pages-and-data/handlers.zh-CN.md#method-handlers-with-input-and-result) | 任何有 `route.go` 的文件夹。`GET` 不能和 `page.tsx` 放一起，因为页面由 Tifa 渲染 |
 | `HEAD`、`OPTIONS`、`TRACE` | 一个方法处理函数 `func(c *tifa.Ctx) error`，自己写回答。没有 `HEAD` 时由 `GET` 回答 HEAD。没有 `OPTIONS` 时 Tifa 回答 204 和 `Allow`。见 [HEAD、OPTIONS 和 TRACE](../pages-and-data/handlers.zh-CN.md#head-options-and-trace) | 任何有 `route.go` 的文件夹。`HEAD` 不能和 `page.tsx` 放一起 |
 
 - 开关都是常量，要写大写字母：名叫 `ssr`、`memo` 或 `cache` 的 bool 常量会让构建失败，而 `Cahce` 这样的拼错只是你自己的名字，会被悄悄跳过。
 - 方法处理函数也要写大写字母。第一个参数是 `*tifa.Ctx`、名字是八个方法名之一换了大小写的函数（比如 `Post`、`get`），会让构建失败，因为它永远不会被调用。应用自己调用了的这种函数算辅助函数，构建不管。
 - `route.go` 里没有 `CONNECT`：第一个参数是 `*tifa.Ctx` 的函数 `CONNECT` 会让构建失败，应用没有调用的 `Connect` 这类换了大小写的函数也一样。CONNECT 作用在连接上，不在路由上，所以在 `tifa.SetHTTPHandler` 的包装里处理它：见 [CONNECT](../pages-and-data/handlers.zh-CN.md#connect)。
 - `Load` 和 `Layout` 的第二个参数，以及方法处理函数的输入，可以有 `Validate() error` 或 `Validate(c *tifa.Ctx) error` 方法。它在解码之后、函数运行之前执行。
-- `GET` 和 `DELETE` 从查询字符串解码输入，其他方法从请求体解码，格式是 JSON 或表单。字段按它们的 `json` 标签命名。上传见[输入里的文件](../pages-and-data/handlers.zh-CN.md#files-in-the-input)，类型见 [JSON 规则](json.zh-CN.md)。
+- `GET` 和 `DELETE` 从查询字符串解码输入，其他方法从请求体解码，格式是 JSON 或表单。字段按它们的 `json` 标签命名。上传见[输入里的文件](../pages-and-data/handlers.zh-CN.md#files-in-the-input)，类型见 [Go 到 TypeScript 的类型](json.zh-CN.md)。
 - 每种写入都有自己的地址：一个方法加一个文件夹。见[一次写入放在哪](../pages-and-data/handlers.zh-CN.md#where-a-write-goes)。
 - 单条路由的请求体上限或读取时间，在 `OnRequest` 里用 `c.SetBodyLimit` 和 `c.SetReadTimeout` 设置，不用常量。见[路由的请求体上限和读取时间](../pages-and-data/handlers.zh-CN.md#body-limit-and-read-time-of-a-route)。
 
@@ -113,7 +113,7 @@ hook 是根包里的包级函数，签名必须完全一致：
 | `OnShutdown` | `func(ctx context.Context) error` | 处理中的请求都返回之后 |
 | `OnRequest` | `func(c *tifa.Ctx, next func(*tifa.Ctx) error) error` | 每个页面、导航数据请求、API 路由和匹配不到的 URL。唯一的中间件 |
 | `OnError` | `func(c *tifa.Ctx, err error) tifa.Error` | 每个意外错误，panic 也算。见 [OnError](../pages-and-data/errors.zh-CN.md#onerror) |
-| `OnCommand` | `func(root *cobra.Command)` | 程序读取命令行之前，用来加应用的命令。见[应用的命令](../guides/commands.zh-CN.md) |
+| `OnCommand` | `func(root *cobra.Command)` | 程序读取命令行之前，用来加应用的命令。见[命令行命令和填充数据](../guides/commands.zh-CN.md) |
 
 装配是在 `OnStart` 里的一次调用，下面每一个在服务器开始监听之后调用都会 panic：
 
@@ -121,9 +121,9 @@ hook 是根包里的包级函数，签名必须完全一致：
 | --- | --- |
 | `tifa.SetSessionStore(store)` | 会话存在哪里。见[会话](../pages-and-data/sessions.zh-CN.md#where-to-store-sessions) |
 | `tifa.SetHTTPHandler(wrap)` | 包住整个服务器的 `net/http` 包装。见[在 OnStart 里设置](../pages-and-data/hooks.zh-CN.md#setting-up-in-onstart) |
-| `tifa.SetSitemap(f)` | `/sitemap.xml` 里的页面。见[搜索引擎和语言模型](../guides/seo.zh-CN.md) |
-| `tifa.AddStats(name, f)` | `tifa.Stats()` 里的一组统计，比如某个库的统计。见[观察运行中的应用](../build-and-deploy/monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app) |
-| `slog.SetDefault(logger)` | 日志 handler。Tifa 用 `log/slog` 写日志。见[日志](../guides/logs.zh-CN.md) |
+| `tifa.SetSitemap(f)` | `/sitemap.xml` 里的页面。见[SEO、站点地图和 llms.txt](../guides/seo.zh-CN.md) |
+| `tifa.AddStats(name, f)` | `tifa.Stats()` 里的一组统计，比如某个库的统计。见[监控和 Prometheus 指标](../build-and-deploy/monitoring.zh-CN.md#adding-the-stats-of-a-library-or-of-your-app) |
+| `slog.SetDefault(logger)` | 日志 handler。Tifa 用 `log/slog` 写日志。见[用 log/slog 记日志](../guides/logs.zh-CN.md) |
 
 选项用 `tifa.String`、`Strings`、`Int`、`Bool`、`Duration`、`Size` 和 `Secret` 做出来，每个都写成根目录 `options.go` 里一个包级 `var` 的值，键是字符串字面量。写在别处，构建会失败。键 `a.b` 对应参数 `--a-b` 和变量 `A_B`。见[应用自己的选项](../build-and-deploy/config.zh-CN.md#options-of-the-app)。
 

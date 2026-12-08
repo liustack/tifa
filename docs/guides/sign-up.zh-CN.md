@@ -1,9 +1,9 @@
 ---
-summary: '给 Tifa 应用加上注册和邮箱确认：只能用一次、以哈希保存的令牌，不泄露哪些邮箱已有账号的回答，链接打开页面、按钮才用掉令牌'
-description: '让人注册并确认邮箱，不向陌生人透露谁已有账号，确认链接也不会被邮件扫描器提前用掉。'
+summary: '在 Tifa 应用里注册并验证邮箱地址：只能用一次的令牌以哈希保存，回答不透露哪些地址有账号，链接只打开页面、由按钮来用掉它'
+description: '让人注册并验证邮箱地址，又不让陌生人知道谁有账号，链接也不会被邮件扫描器用掉。'
 audience: app
 order: 13
-translatedFrom: 0d3e8d4587a4
+translatedFrom: 4d49a610948b
 read_when:
   - '加注册页，或者邮件里一个用来确认邮箱地址的链接'
   - '做一个只能用一次、会过期的链接，比如确认链接或邀请链接'
@@ -11,11 +11,11 @@ read_when:
   - '确认链接在本人打开前就已经被用掉了，因为邮件扫描程序先打开了它'
 ---
 
-# 注册并确认邮箱地址 {#sign-up-and-confirm-an-e-mail-address}
+# 注册并验证邮箱地址 {#sign-up-and-verify-an-email-address}
 
-[登录与退出](sign-in.zh-CN.md) 从一个已经存在的用户开始。这篇做出这个用户，并证明这个邮箱地址确实是访客的。[重置密码](password-reset.zh-CN.md) 用的是同样的令牌。Tifa 自己没有用户，也没有密码，所以这些都是你的代码和你的表，只有几个函数。
+[登录与退出](sign-in.zh-CN.md) 从一个已经存在的用户开始。这篇做出这个用户，并验证邮箱地址：邮件里发出的链接证明这个地址确实是访客的。[重置密码](password-reset.zh-CN.md) 用的是同样的令牌。Tifa 自己没有用户，也没有密码，所以这些都是你的代码和你的表，只有几个函数。
 
-它建立在这几篇之上：[登录与退出](sign-in.zh-CN.md#passwords) 里的 `HashPassword` 和 `CheckHash`，[发送邮件](email.zh-CN.md) 里的 `QueueMail`，以及 [在 SQLite 里保存数据](database.zh-CN.md) 里的数据库。
+它建立在这几篇之上：[登录与退出](sign-in.zh-CN.md#passwords) 里的 `HashPassword` 和 `CheckHash`，[发送邮件](email.zh-CN.md) 里的 `QueueMail`，以及 [生产环境里的 SQLite](database.zh-CN.md) 里的数据库。
 
 ## 两张表 {#two-tables}
 
@@ -237,7 +237,7 @@ func VerifyEmail(ctx context.Context, token string) error {
 - **地址已有账号时，第二次注册的密码被丢掉。** 否则任何人都能通过注册别人的地址，来设定一个不属于自己的账号的密码。
 - **邮件在事务里排队**，所以账号和它的邮件要么都有，要么都没有（[发送邮件](email.zh-CN.md#queue-a-mail-from-a-handler)）。
 
-路由（`app/signup/route.go`）像 [表单](forms.zh-CN.md) 里那样校验表单：邮箱能被 `net/mail` 解析，密码 8 到 256 个字符。然后调用 `SignUp`，不管 `SignUp` 发现了什么，都回答 `tifa.Redirect("/signup/sent", 303)`。表单和登录页一样。
+路由（`app/signup/route.go`）像 [表单和校验](forms.zh-CN.md) 里那样校验表单：邮箱能被 `net/mail` 解析，密码 8 到 256 个字符。然后调用 `SignUp`，不管 `SignUp` 发现了什么，都回答 `tifa.Redirect("/signup/sent", 303)`。表单和登录页一样。
 
 ## 确认地址 {#confirm-the-address}
 
@@ -314,10 +314,10 @@ func POST(c *tifa.Ctx, in Form) error {
 
 ## 陷阱 {#traps}
 
-- **日志里的令牌。** `smtp.host` 为空时，邮件连同链接会写进日志（[发送邮件](email.zh-CN.md#settings)）。在你自己的机器上没问题，在生产环境不行。代理、CDN 或统计脚本也可能记下页面的地址，所以日志里记路由，不要记完整地址（见 [日志](logs.zh-CN.md)）。只能用一次、有效期又短，泄露出去的链接也没多大用处。
+- **日志里的令牌。** `smtp.host` 为空时，邮件连同链接会写进日志（[发送邮件](email.zh-CN.md#settings)）。在你自己的机器上没问题，在生产环境不行。代理、CDN 或统计脚本也可能记下页面的地址，所以日志里记路由，不要记完整地址（见 [用 log/slog 记日志](logs.zh-CN.md)）。只能用一次、有效期又短，泄露出去的链接也没多大用处。
 - **用 `Host` 头拼出来的链接。** 链接里的地址要取自应用的一个选项（上面的 `app.url`），不要取自请求。被伪造的 `Host` 会把攻击者的地址放进你发出的邮件里。
 - **对已被占用的地址给不一样的回答。** 这是注册表单最常见的泄露。「忘记密码」表单和登录也一样（[重置密码](password-reset.zh-CN.md)）。
-- **旧的行。** 用掉的令牌会被删除，过期的还留着。用一个定时器定期清理（[后台任务](jobs.zh-CN.md#start-the-queue-in-onstart)）：`DELETE FROM email_tokens WHERE expires < ?`。
+- **旧的行。** 用掉的令牌会被删除，过期的还留着。用一个定时器定期清理（[后台任务和定时任务（cron）](jobs.zh-CN.md#start-the-queue-in-onstart)）：`DELETE FROM email_tokens WHERE expires < ?`。
 
 ## 测试 {#test-it}
 

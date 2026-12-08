@@ -14,9 +14,9 @@ read_when:
 
 Tifa has no mailer. The app sends mail through the SMTP server of a mail provider, from a message in a queue, so the visitor never waits for it and a mail is not lost when the server is down.
 
-The flow: a handler publishes a message with the mail in the same transaction as its change. The worker of the queue in [Background work](jobs.md) takes the message and sends it. If the mail server fails, the message is tried again later.
+The flow: a handler publishes a message with the mail in the same transaction as its change. The worker of the queue in [Background jobs and cron](jobs.md) takes the message and sends it. If the mail server fails, the message is tried again later.
 
-The code is from a scratch app made with `tifa new` (module `example.com/notes`), with the database of [Keeping data in SQLite](database.md) and the `Mails` queue of [Background work](jobs.md#start-the-queue-in-onstart).
+The code is from a scratch app made with `tifa new` (module `example.com/notes`), with the database of [SQLite in production](database.md) and the `Mails` queue of [Background jobs and cron](jobs.md#start-the-queue-in-onstart).
 
 ## The library
 
@@ -66,7 +66,7 @@ MAIL_FROM=notes@example.com
 
 ## mail.go
 
-`mail.go` at the root is a shared resource of the app ([Structuring an app](../start/structure.md#2-shared-resources-and-other-dependencies)):
+`mail.go` at the root is a shared resource of the app ([Project structure](../start/structure.md#2-shared-resources-and-other-dependencies)):
 
 ```go
 // mail.go
@@ -174,7 +174,7 @@ if _, err := notes.ClientOptions(); err != nil {
 }
 ```
 
-`Mails` is the queue `mail` that `OpenQueues` opens, and `startBackground` starts its worker with `consume(ctx, notes.Mails, notes.MailJob)` ([Background work](jobs.md#start-the-queue-in-onstart)).
+`Mails` is the queue `mail` that `OpenQueues` opens, and `startBackground` starts its worker with `consume(ctx, notes.Mails, notes.MailJob)` ([Background jobs and cron](jobs.md#start-the-queue-in-onstart)).
 
 Decisions in it:
 
@@ -246,7 +246,7 @@ func TestAddTodoQueuesAMailOnlyWhenAskedTo(t *testing.T) {
 }
 ```
 
-**2. The handler.** Replace `SendMail`, run a `Consume` on `notes.Mails` as the test in [Background work](jobs.md#test-it) does, queue a mail, then check that the mail was sent. Put the replacement in the `testdb` package of the database guide so every test can use it:
+**2. The handler.** Replace `SendMail`, run a `Consume` on `notes.Mails` as the test in [Background jobs and cron](jobs.md#test-it) does, queue a mail, then check that the mail was sent. Put the replacement in the `testdb` package of the database guide so every test can use it:
 
 ```go
 // testdb/testdb.go

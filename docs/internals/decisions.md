@@ -452,7 +452,7 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Why not.** Go already has goroutines and `time.Ticker`, and a job needs nothing that only the framework knows.
 
-**Instead.** Start the goroutine in `OnStart` and stop it in `OnShutdown`: [Background work](../guides/jobs.md).
+**Instead.** Start the goroutine in `OnStart` and stop it in `OnShutdown`: [Background jobs and cron](../guides/jobs.md).
 
 **Reopen when** a job needs something only Tifa has, as sitemaps need the routes.
 
@@ -470,7 +470,7 @@ A redirect from the handler to the address the page already has does load it aga
 
 **Why not.** `middleware.go` fits only `OnRequest`, `server.go` says too little, and `app.go` reads as `app/`. `hooks` is the one name that holds start, shutdown, every request and every error, as `hooks.server.ts` does in SvelteKit. A fixed file name also tells a reader, and the build, where to look.
 
-**Instead.** `app/hooks.go` and `app/setup.ts`, with `options.go` and `content.go` at the root, each with one job: [Hooks](../pages-and-data/hooks.md).
+**Instead.** `app/hooks.go` and `app/setup.ts`, with `options.go` and `content.go` at the root, each with one job: [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md).
 
 ### The layout of the root package and app/
 
@@ -484,7 +484,7 @@ A redirect from the handler to the address the page already has does load it aga
 - Reading a root `hooks.go` or `setup.ts` as before, or with a warning: two places for one thing. The build error says where to move it.
 - `content.go` in `content/`, as package `content` next to the Markdown (2026-11-30): it clashes with Tifa's own `content` package, so `content.go` would read `package content` and call `content.Define` of the other one, and a page that needs both an entry type and `content.Heading` would need an import alias. Astro 5 moved its collection config out of the content folder to `src/content.config.ts`, and Nuxt Content keeps `content.config.ts` at the root: the content folder holds content only.
 
-**Instead.** [Structuring an app](../start/structure.md) and [Hooks](../pages-and-data/hooks.md).
+**Instead.** [Project structure](../start/structure.md) and [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md).
 
 **Reopen when** Go accepts import cycles between packages, or apps show a shared client that cannot sit below the domains.
 
@@ -512,7 +512,7 @@ A redirect from the handler to the address the page already has does load it aga
 - A wrapper of Tifa over Cobra: an API only Tifa has, which agents do not know.
 - A separate migrate step in `tifa deploy`: migrations run in `OnStart` (see [Tifa has no database layer](#tifa-has-no-database-layer-migrations-are-app-code-that-uses-goose)).
 
-**Instead.** [Commands of the app](../guides/commands.md).
+**Instead.** [CLI commands and seeding](../guides/commands.md).
 
 ### Checks on how an app uses cookies and headers
 
@@ -650,7 +650,7 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Why not.** Tifa is not a template engine. Rendering in Go would lose the React ecosystem: remark and rehype plugins, and components inside the content.
 
-**Instead.** `Load` returns the content and React renders it: [Content](../pages-and-data/content.md).
+**Instead.** `Load` returns the content and React renders it: [Markdown and front matter](../pages-and-data/content.md).
 
 ### A react-markdown parse cache
 
@@ -984,7 +984,7 @@ What a page shows is its HTML before the last `</div><script`, where the scripts
 
 **Why.** The docs taught a wrapper of about 25 lines for it, with a status writer that must pass `Unwrap` on or streams break, and a live app is hard to run without the line. The maintainer's rule is to choose for the user: the best practice is a line per request with the route template, and an app that does not want it has one setting to turn it off. The name follows `server.compress`, a switch of the server with a noun.
 
-**Turned down.** A level or a sampling setting: the handler of `slog` is where a level lives, and sampling would hide the request that failed. The query string and the URL in the line: a query can carry tokens, and the template groups lines of one page. The journald limits of the server, which `tifa deploy` leaves alone: the default already caps the journal at 10% of the disk and 4 GB, the server may run the owner's other programs, and [Logs](../guides/logs.md#where-the-logs-go) says how to change it.
+**Turned down.** A level or a sampling setting: the handler of `slog` is where a level lives, and sampling would hide the request that failed. The query string and the URL in the line: a query can carry tokens, and the template groups lines of one page. The journald limits of the server, which `tifa deploy` leaves alone: the default already caps the journal at 10% of the disk and 4 GB, the server may run the owner's other programs, and [Logging with log/slog](../guides/logs.md#where-the-logs-go) says how to change it.
 
 **Reopen when** a busy app measures the line as a cost that the setting does not cure, or apps ask for fields (the user, the request ID) that a handler of `slog` cannot add.
 
@@ -1020,7 +1020,7 @@ What a page shows is its HTML before the last `</div><script`, where the scripts
 
 **Why not.** `.env` is not in git, so each machine has its own, and that file is the environment.
 
-**Instead.** One `.env`, read from the working directory, below the real environment. Vite does not read it: [Values from the environment](../guides/environment.md).
+**Instead.** One `.env`, read from the working directory, below the real environment. Vite does not read it: [Environment variables](../guides/environment.md).
 
 ### The Go runtime names in .env
 
@@ -1187,7 +1187,7 @@ Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the mac
 
 **Why not.** HTML made at build time costs a render nothing: with 1000 entries (10 MB) the bundles for the server and the browser are the same byte for byte as with none, and turning them into HTML takes about 2 seconds.
 
-**Instead.** The build turns Markdown into HTML with unified, `Load` returns it as `tifa.HTML` and the page shows it with `<HTML value={...} />`: [Content](../pages-and-data/content.md). Content that lives in a database is read by the app's own `Load`.
+**Instead.** The build turns Markdown into HTML with unified, `Load` returns it as `tifa.HTML` and the page shows it with `<HTML value={...} />`: [Markdown and front matter](../pages-and-data/content.md). Content that lives in a database is read by the app's own `Load`.
 
 ### Collections for many thousands of entries
 
@@ -1527,7 +1527,7 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 - Whoever can read it is whoever can log in as the user of the app, the same people who deploy and read the logs.
 
 **Turned down.**
-- A metrics route that Tifa serves: visitors could reach it, and an app that wants one writes it from `tifa.Stats()` ([Watching a running app](../build-and-deploy/monitoring.md)).
+- A metrics route that Tifa serves: visitors could reach it, and an app that wants one writes it from `tifa.Stats()` ([Monitoring and Prometheus metrics](../build-and-deploy/monitoring.md)).
 - A port on localhost: any process on the machine can read it, and ports clash.
 - A `stats.json` written every few seconds: stale numbers and a write every few seconds for something rarely read.
 - The socket on by default: a program run by hand or in a container opens nothing it was not asked to.
@@ -1535,7 +1535,7 @@ What deploy runs is the server and app steps of setup, and the nginx steps of `f
 
 **Details (2026-12-01, named 2026-12-02).** The switch is the setting `server.debug_socket`, the path of the socket, empty (off) by default, so it is also `SERVER_DEBUG_SOCKET` and `--server-debug-socket` like every setting: one setting, as containerd's `[debug] address`, Caddy's `admin` and HAProxy's `stats socket` are, since a switch apart from the path would need a default path that works on every machine. `tifa deploy setup` gives the service `RuntimeDirectory=tifa-<app>` and the app's `.env` `SERVER_DEBUG_SOCKET=/run/user/<uid>/tifa-<app>/debug.sock` (in the unit as `%t/tifa-<app>/debug.sock` until 2026-12-02, see [Settings that tifa deploy turns on](#settings-that-tifa-deploy-turns-on)): systemd makes the folder `0700` for that app alone and removes it when the service stops, and a restart runs one process at a time, so two programs never want the same path. The socket speaks HTTP and answers `GET /stats` with the JSON of `tifa.Stats()`. `<program> stats` prints that JSON. `stats` is one of the program's own commands, so an app command cannot take that name. Windows needs no named pipe: Go opens Unix sockets there (Windows 10 and later), and deploying is Linux only.
 
-**What it is for (2026-12-02).** A local window onto what Tifa itself runs in the process, for diagnosis: it answers questions and changes nothing. The people it serves are a developer with one server and no monitoring of their own, and a coding agent that looks after the app, both at the moment something goes wrong, asking which part of Tifa is the cause and which setting to change. So the product is the verdict, and the numbers are how it is reached: `tifa deploy status` adds a short health part read from the socket (memo that almost never hits on some routes and why, requests turned away by the queue, VMs replaced for memory, each with what to change), and `tifa deploy stats` shows all the numbers per server and summed, with `--json` for agents. Teams with Prometheus keep their own scraping and the route of [Watching a running app](../build-and-deploy/monitoring.md): the socket gives them nothing and they need nothing from it. `tifa.AddStats` is for the libraries a Tifa app commonly carries (liustack/sqlite), not for business numbers.
+**What it is for (2026-12-02).** A local window onto what Tifa itself runs in the process, for diagnosis: it answers questions and changes nothing. The people it serves are a developer with one server and no monitoring of their own, and a coding agent that looks after the app, both at the moment something goes wrong, asking which part of Tifa is the cause and which setting to change. So the product is the verdict, and the numbers are how it is reached: `tifa deploy status` adds a short health part read from the socket (memo that almost never hits on some routes and why, requests turned away by the queue, VMs replaced for memory, each with what to change), and `tifa deploy stats` shows all the numbers per server and summed, with `--json` for agents. Teams with Prometheus keep their own scraping and the route of [Monitoring and Prometheus metrics](../build-and-deploy/monitoring.md): the socket gives them nothing and they need nothing from it. `tifa.AddStats` is for the libraries a Tifa app commonly carries (liustack/sqlite), not for business numbers.
 
 **The checks of status (settled 2026-12-02).** Six checks, each counted from the start of the program and silent below its threshold: `memo-data-changes`, a route with at least 20 misses, at least half of them `SamePage`, and fewer hits than misses. `memo-full`, the memo at 90% of `ssr.memo_size` or more, with at least 100 pages dropped and at least a tenth as many as it rendered. `turned-away`, at least 10 renders answered 503 and at least 0.1% of the renders asked of the VMs (`Renders` plus `Rejected`: memo hits never ask, and with the memo off it counts nothing). `vms-replaced`, at least 3 VMs replaced for memory, one every 30 minutes or more often. `renders-failed`, at least 5 failed and at least 1% of the renders. `go-memory-limit`, Go at 90% of `GOMEMLIMIT` or more. All well is one line, an unreadable program is one line that does not fail `status`, and `--json` has them under `checks` with these `kind` names.
 

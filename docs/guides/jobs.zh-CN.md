@@ -1,9 +1,9 @@
 ---
-summary: '在 Tifa 应用里做请求之外的工作：sqlite 队列、发布、重试、死信、定时'
-description: '把慢活挪出请求，重启后接着做、失败自动重试，按时间表运行任务，部署时干净停下，不用另跑队列服务。'
+summary: 'Tifa 应用里的后台任务和 cron：SQLite 队列、发布、重试、死信、定时任务'
+description: '在 Go 里运行后台任务和定时任务，不用 Redis：失败会重试，重启后任务还在，部署时干净地停下，队列放在你的 SQLite 数据库里。'
 audience: app
 order: 6
-translatedFrom: b8b601a9beff
+translatedFrom: 7036e2517da4
 read_when:
   - '发邮件、调用慢的服务，或者做任何不该让访客等待的工作'
   - '重启时工作不能丢，失败要重试，或者消息必须在写入保存之后才存在'
@@ -12,7 +12,9 @@ read_when:
   - '队列的处理函数需要 app/ 下某个领域的代码'
 ---
 
-# 后台任务 {#background-work}
+# 后台任务和定时任务（cron） {#background-jobs-and-cron}
+
+在 Go 里做后台任务和定时任务（cron 做的事），Tifa 应用不需要队列服务，也不需要 Redis。慢的工作离开请求，重启后还在，失败了会重试，也可以按时间表运行，队列放在应用的 SQLite 数据库里。
 
 Tifa 应用就是一个程序，所以后台工作就是这个程序里的一个 goroutine，不需要另外运行队列服务。工作必须在重启后还在、失败后还要重试时，用 [liustack/sqlite](https://github.com/liustack/sqlite) 的队列，它就是 `tifa new` 已经锁定版本的数据库驱动。消息和应用的数据放在同一个数据库文件里。请求发布一条消息，后台的处理函数去做这件事，处理函数失败了，队列稍后再运行它。程序停止前发布的消息，下次启动后会被处理，除非 7 天都没有 worker 取走它。
 
@@ -239,7 +241,7 @@ func Digest(ctx context.Context, m *queue.Message) error {
 
 一条消息可能被处理两次：程序可能在处理函数做完事之后、队列记下这件事之前死掉。要把处理函数写成重复执行也没问题。在同一个订阅里，`m.ID` 在消息每次出现时都不变，所以可以把它当作处理函数写入的键，或者当作它调用的服务的幂等键。
 
-bug 修好之后，把死信放回去。`q.Dead(ctx, n)` 列出它们和它们的 `Error`，`q.Requeue(ctx, ids...)` 让它们再试一次。把这段放进[应用的命令](commands.zh-CN.md)里，命令自己打开数据库（`OpenDB(DBPath)`，然后用队列的名字 `queue.New`），和应用在同一个文件上并行运行：
+bug 修好之后，把死信放回去。`q.Dead(ctx, n)` 列出它们和它们的 `Error`，`q.Requeue(ctx, ids...)` 让它们再试一次。把这段放进[命令行命令和填充数据](commands.zh-CN.md)里，命令自己打开数据库（`OpenDB(DBPath)`，然后用队列的名字 `queue.New`），和应用在同一个文件上并行运行：
 
 ```go
 for after := int64(0); ; {

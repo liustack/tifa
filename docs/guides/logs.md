@@ -1,6 +1,6 @@
 ---
-summary: 'Where the logs are and how to write them: `tifa dev`, `log/slog`, format, level'
-description: 'Find your app''s logs in tifa dev, on a server or in a container, add your own lines with log/slog, and pick the format and the level.'
+summary: 'Logging with log/slog in a Tifa app: where the logs are, `tifa dev`, format, level'
+description: 'Find your app''s logs in tifa dev, on a server or in a container, add your own lines with log/slog, and pick the log format and level.'
 audience: app
 order: 11
 read_when:
@@ -10,15 +10,15 @@ read_when:
   - Logging each request with its route, status and time, or turning the request line off or changing it
 ---
 
-# Logs
+# Logging with log/slog
 
-Tifa writes its own messages with `log/slog`, and your code uses the same logger. One call to `slog.SetDefault` in `OnStart` changes where all of it goes, in what format and from which level. A built program logs one line for each request, see [The request line](#the-request-line), and Tifa has no log level setting of its own. Under `tifa dev` the app writes its own line for each request, see [Log](../build-and-deploy/dev-errors.md#log).
+Logging in a Tifa app uses `log/slog`: Tifa writes its own messages with it, and your code uses the same logger. One call to `slog.SetDefault` in `OnStart` changes where all of it goes, in what format and from which level. A built program logs one line for each request, see [The request line](#the-request-line), and Tifa has no log level setting of its own. Under `tifa dev` the app writes its own line for each request, see [Log](../build-and-deploy/dev-errors.md#log).
 
 ## What Tifa logs
 
 Every message starts with `tifa:`. The fields are the `slog` attributes of the line.
 
-- `ERROR` `tifa: request failed`, with `method`, `path` and `err`: a route returned an error and the app has no `OnError`. With an `OnError`, Tifa logs nothing for it. Report the error there (see [Hooks](../pages-and-data/hooks.md)).
+- `ERROR` `tifa: request failed`, with `method`, `path` and `err`: a route returned an error and the app has no `OnError`. With an `OnError`, Tifa logs nothing for it. Report the error there (see [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md)).
 - `ERROR` `tifa: request failed after the response was written`, with `method`, `path` and `err`: the error came too late to change the answer. This one is logged with or without `OnError`.
 - `ERROR` lines for a page that could not be rendered for anyone (`a render failed and no request waits for it`, `the page with the error failed too`), for a session that could not be written to the answer, and for a mistake in `tifa.SetSitemap` (`SetSitemap: <kind>`).
 - `WARN` `tifa: refused a cross-site write`, with `method`, `path`, `reason`, `origin`, `sec_fetch_site` and `host`. See [Cross-site writes](../build-and-deploy/headers-and-origins.md#cross-site-writes).
@@ -86,13 +86,13 @@ time=2026-11-30T09:14:02.511Z level=INFO msg=request method=GET route=/projects/
 - `duration` is the time from the start of the request to the end of the answer.
 - `bytes` is the size of the body the app wrote, before compression.
 
-A request that is not for a route gets no line, as Phoenix and Rails leave out static files in production: the files of the browser bundle under `/assets/`, the files of the `public` folder, the built-in `/healthz` and `robots.txt`, the browser's own check of the session, and a cross-site write that Tifa refused with 403, which has its `WARN` line instead. A client navigation asks for its data with the `_tifa` query parameter, and `.p` marks a preload. Each is a request with a line of its own, so the number of lines is not the number of page views (see [Hooks](../pages-and-data/hooks.md#setting-up-in-onstart)). A stream, such as server-sent events, is logged when it ends, with its whole duration (see [Streaming](streaming.md)).
+A request that is not for a route gets no line, as Phoenix and Rails leave out static files in production: the files of the browser bundle under `/assets/`, the files of the `public` folder, the built-in `/healthz` and `robots.txt`, the browser's own check of the session, and a cross-site write that Tifa refused with 403, which has its `WARN` line instead. A client navigation asks for its data with the `_tifa` query parameter, and `.p` marks a preload. Each is a request with a line of its own, so the number of lines is not the number of page views (see [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md#setting-up-in-onstart)). A stream, such as server-sent events, is logged when it ends, with its whole duration (see [Streaming and server-sent events](streaming.md)).
 
 Under `tifa dev` the app writes its own line instead, with the URL and what the render memo did (see [Log](../build-and-deploy/dev-errors.md#log)).
 
 ### Changing the line
 
-The line goes through `slog.Default()`, so `slog.SetDefault` in `OnStart` sets its format and where it goes, as for every message of Tifa (see [Format and level](#format-and-level)). A handler that adds a field from the context of the request, such as a request ID, adds it to this line too. To drop or rewrite the line, filter on `msg == "request"` in your handler. For a line with other fields, such as the path or the user, wrap the app with `tifa.SetHTTPHandler` in `OnStart` (see [Hooks](../pages-and-data/hooks.md#setting-up-in-onstart)) and write your own with the method and `r.Pattern` after the app has answered.
+The line goes through `slog.Default()`, so `slog.SetDefault` in `OnStart` sets its format and where it goes, as for every message of Tifa (see [Format and level](#format-and-level)). A handler that adds a field from the context of the request, such as a request ID, adds it to this line too. To drop or rewrite the line, filter on `msg == "request"` in your handler. For a line with other fields, such as the path or the user, wrap the app with `tifa.SetHTTPHandler` in `OnStart` (see [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md#setting-up-in-onstart)) and write your own with the method and `r.Pattern` after the app has answered.
 
 ### Turning it off
 

@@ -1,20 +1,20 @@
 ---
-summary: '怎样边生成边发送答复：server-sent events、流式答复、Memo、Cache'
-description: '向打开的页面推送实时更新，或把语言模型的回复逐字显示出来，并弄清应用重启时还开着的流会怎样。'
+summary: 'Tifa 应用里的流式响应和 server-sent events：边生成边发送、流式回答、Memo、Cache'
+description: '用 server-sent events 把实时更新推给打开的页面，或把语言模型的回答一个词一个词地显示出来，并知道应用重启时打开的流会怎样。'
 audience: app
 order: 9
-translatedFrom: cbc7e18af175
+translatedFrom: 2cd8ca8da11c
 read_when:
   - '向打开的页面推送实时更新，比如时钟、计数器或新订单'
   - '把语言模型的回复一个词一个词地显示出来'
   - '流在大约 10 秒后停止、一次性全部到达，或者在程序停止时拖住程序'
 ---
 
-# 流式响应 {#streaming}
+# 流式响应和 server-sent events {#streaming-and-server-sent-events}
 
-一个页面显示服务器的时间，每秒更新一次，还像语言模型写字那样一个词一个词地回答问题。第一个是一直开着的 server-sent events 流。第二个是边生成边发送、然后结束的响应。
+一个页面用 server-sent events 显示服务器的时间，每秒更新一次，还像语言模型写字那样一个词一个词地回答问题。第一个是一直开着的 server-sent events 流。第二个是边生成边发送、然后结束的响应。
 
-这些代码是照写出来的样子，在用 `tifa new` 建的应用里运行过的。这里用到的调用的参考文档：[方法处理函数](../pages-and-data/handlers.zh-CN.md#method-handlers-with-input-and-result)、[长请求](../build-and-deploy/tuning.zh-CN.md#long-requests)。
+这些代码是照写出来的样子，在用 `tifa new` 建的应用里运行过的。这里用到的调用的参考文档：[POST 处理函数](../pages-and-data/handlers.zh-CN.md#method-handlers-with-input-and-result)、[长请求](../build-and-deploy/tuning.zh-CN.md#long-requests)。
 
 ## Tifa 为流做了什么 {#what-tifa-does-for-a-stream}
 
@@ -235,7 +235,7 @@ function Ask() {
 
 ## 程序停止时 {#when-the-program-stops}
 
-收到 SIGTERM 或 SIGINT 时，程序会关闭 `tifa.ShuttingDown` 的 channel，不再接受连接，并给正在处理的请求 [`server.shutdown_timeout`](../reference/settings.zh-CN.md#settings) 的时间来完成（见 [后台任务](jobs.zh-CN.md#what-tifa-does-when-it-stops)）。
+收到 SIGTERM 或 SIGINT 时，程序会关闭 `tifa.ShuttingDown` 的 channel，不再接受连接，并给正在处理的请求 [`server.shutdown_timeout`](../reference/settings.zh-CN.md#settings) 的时间来完成（见 [后台任务和定时任务（cron）](jobs.zh-CN.md#what-tifa-does-when-it-stops)）。
 
 - **没有终点的流**，比如时钟，在 channel 关闭时返回。浏览器在它的 `retry` 时间之后重新连接，连到下一个程序。没有那个 `case`，流会把停止一直占到整个 `shutdown_timeout`，到时被取消，程序以状态 1 退出。有了它，示例应用在开着时钟的情况下 19 ms 就停了。
 - **自己会结束的回答**，比如模型的回复，可以忽略它。它有 `shutdown_timeout` 的时间来完成，花得更久的回复会被取消并截断。页面这时显示已经收到的内容，并说明被截断了。如果你的回复要花更久，就调高 `server.shutdown_timeout`。
@@ -243,7 +243,7 @@ function Ask() {
 
 ## 测试它 {#test-it}
 
-和任何处理函数一样，用 `tifatest.NewCtx` 的 `Ctx` 来调用处理函数（见 [测试](../pages-and-data/testing-apps.zh-CN.md#testing)）。它像服务器一样接受刷新，但从不会超时。在服务器之外 `tifa.ShuttingDown` 是 nil，所以循环会一直运行到请求的 context 结束：给它一个超时。`app/clock/route_test.go`：
+和任何处理函数一样，用 `tifatest.NewCtx` 的 `Ctx` 来调用处理函数（见 [测试 Go 处理函数](../pages-and-data/testing-apps.zh-CN.md#testing-go-handlers)）。它像服务器一样接受刷新，但从不会超时。在服务器之外 `tifa.ShuttingDown` 是 nil，所以循环会一直运行到请求的 context 结束：给它一个超时。`app/clock/route_test.go`：
 
 ```go
 package clock

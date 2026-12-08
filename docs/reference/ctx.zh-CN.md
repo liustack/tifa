@@ -3,7 +3,7 @@ summary: '*tifa.Ctx 的方法'
 description: '查到 *tifa.Ctx 每个方法的作用，从路径参数、查询参数到 cookie、响应头和 JSON 答复。'
 audience: app
 order: 5
-translatedFrom: 418a592cddb0
+translatedFrom: 09b83a390791
 read_when:
   - '查 `*tifa.Ctx` 的某个方法做什么'
 ---
@@ -26,7 +26,7 @@ read_when:
 | `c.IsDataRequest()` | 这是不是浏览器路由的导航数据请求，而不是页面加载 |
 | `c.SetHeader(key, value)`、`c.SetCookie(cookie)` | 一个响应头，一个响应 cookie。`Load` 里也允许 |
 | `c.JSON(code, v)`、`c.Text(code, s)`、`c.NoContent(code)` | 写出响应。`Load` 里不允许 |
-| `c.Bind(&v)`、`c.BindQuery(&v)` | 把请求体或查询字符串解码进结构体，见[方法处理函数](../pages-and-data/handlers.zh-CN.md)。`Load` 和 `Layout` 里不允许 |
+| `c.Bind(&v)`、`c.BindQuery(&v)` | 把请求体或查询字符串解码进结构体，见[POST 处理函数](../pages-and-data/handlers.zh-CN.md)。`Load` 和 `Layout` 里不允许 |
 | `c.SetBodyLimit(n)` | 改变这个请求的请求体上限（默认是 `server.body_limit`，见[路由的请求体上限和读取时间](../pages-and-data/handlers.zh-CN.md#body-limit-and-read-time-of-a-route)）。要在任何东西读取请求体之前调用，通常在 `OnRequest` 里。读取一旦开始，它会返回错误 |
 | `c.SetReadTimeout(d)` | 给这个请求的请求体 `d` 的时间到达，代替 `server.read_timeout`，之后响应再得到 `server.write_timeout`。要在任何东西读取请求体之前调用，通常在 `OnRequest` 里。读取一旦开始，它会返回错误 |
 | `c.Request()`、`c.Writer()` | 原始的 `*http.Request` 和 `http.ResponseWriter`。在 `Load` 和 `Layout` 里，请求是一份副本，只有声明过的查询参数，没有请求体，往响应里写会把页面弄坏，见 [Load 里的原始请求](../pages-and-data/loading-data.zh-CN.md#the-raw-request-in-load) |

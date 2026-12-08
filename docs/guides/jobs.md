@@ -1,6 +1,6 @@
 ---
-summary: 'Do work outside a request in a Tifa app: the sqlite queue, publish, retries, dead messages, schedules'
-description: 'Move slow work out of the request, keep it through restarts with retries, run tasks on a schedule, and stop cleanly on deploy, with no queue service.'
+summary: 'Background jobs and cron in a Tifa app: the SQLite queue, publish, retries, dead messages, scheduled work'
+description: 'Run background jobs and scheduled tasks in Go with no Redis: retries, jobs that survive restarts and stop cleanly on deploy, queued in your SQLite database.'
 audience: app
 order: 6
 read_when:
@@ -11,17 +11,19 @@ read_when:
   - A queue handler needs code of a domain under app/
 ---
 
-# Background work
+# Background jobs and cron
+
+For background jobs and scheduled tasks (the job of cron) in Go, a Tifa app needs no queue service and no Redis. Slow work leaves the request, survives a restart, is retried when it fails, and runs on a schedule, with the queue kept in the SQLite database of the app.
 
 A Tifa app is one program, so background work is a goroutine of that program, and there is no queue service to run. For work that must survive a restart and be tried again, use the queue of [liustack/sqlite](https://github.com/liustack/sqlite), the database driver `tifa new` already pins. Its messages live in the same database file as the app's data. A request publishes a message, a handler does the work in the background, a failed handler is run again later, and a message that was published before a stop is handled after the next start, unless no worker takes it for 7 days.
 
-The app starts its goroutines in `OnStart` and stops them in `OnShutdown`, like any other shared resource ([Structuring an app](../start/structure.md#2-shared-resources-and-other-dependencies)). This guide has what is special to a Tifa app. [The queue reference](https://github.com/liustack/sqlite/blob/main/docs/queue.md) has the exact rules. Work that may be lost needs no queue: a goroutine with a ticker is enough (`every` below). The code is from a scratch app made with `tifa new` (module `example.com/notes`) with the database of [Keeping data in SQLite](database.md).
+The app starts its goroutines in `OnStart` and stops them in `OnShutdown`, like any other shared resource ([Project structure](../start/structure.md#2-shared-resources-and-other-dependencies)). This guide has what is special to a Tifa app. [The queue reference](https://github.com/liustack/sqlite/blob/main/docs/queue.md) has the exact rules. Work that may be lost needs no queue: a goroutine with a ticker is enough (`every` below). The code is from a scratch app made with `tifa new` (module `example.com/notes`) with the database of [SQLite in production](database.md).
 
 ## What Tifa does when it stops
 
 On SIGINT or SIGTERM (a deploy, Ctrl-C), in this order ([`server.shutdown_timeout`](../reference/settings.md#settings) is 10 seconds by default):
 
-1. It closes the channel of `tifa.ShuttingDown`, which streams watch to end at once ([Streaming](streaming.md#when-the-program-stops)), stops accepting connections and waits up to `shutdown_timeout` for the requests in flight.
+1. It closes the channel of `tifa.ShuttingDown`, which streams watch to end at once ([Streaming and server-sent events](streaming.md#when-the-program-stops)), stops accepting connections and waits up to `shutdown_timeout` for the requests in flight.
 2. If some are still running, it cancels their contexts and waits up to `shutdown_timeout` again.
 3. It calls `OnShutdown`, which gets a context with its own `shutdown_timeout`. If a request never returned, `OnShutdown` is skipped. If some were still running after the first wait, the program exits with an error.
 
@@ -221,7 +223,7 @@ func Digest(ctx context.Context, m *queue.Message) error {
 
 ### A job that needs code of a domain
 
-A domain offers its handler as a plain exported function, and `startBackground` starts a `consume` for it: `app/worker.go` sits above the domains, so it may import them ([Structuring an app](../start/structure.md#3-apphooksgo-wires-the-app)). Do not start a worker in an `init` of the domain: the program links a package only when something imports it, so a domain that no page imports would have no handler.
+A domain offers its handler as a plain exported function, and `startBackground` starts a `consume` for it: `app/worker.go` sits above the domains, so it may import them ([Project structure](../start/structure.md#3-apphooksgo-wires-the-app)). Do not start a worker in an `init` of the domain: the program links a package only when something imports it, so a domain that no page imports would have no handler.
 
 ## Retries and dead messages
 

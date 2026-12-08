@@ -3,7 +3,7 @@ summary: '用 github.com/coder/websocket 给 Tifa 应用加一个 WebSocket 端�
 description: '为聊天或实时页面加一个 WebSocket，弄清前面的 nginx 和 Cloudflare 会怎样影响它，部署时也能按时停下。'
 audience: app
 order: 18
-translatedFrom: a914169f2b4a
+translatedFrom: c57b3266fb39
 read_when:
   - '加一个 WebSocket 端点，做聊天、实时更新或多人协作的页面'
   - 'WebSocket 在 `tifa dev` 下能用，放到 nginx 或 Cloudflare 后面就不行，或者连接过一阵就断了'

@@ -1,16 +1,18 @@
 ---
-summary: '运行 `tifa dev`：它启动什么，Vite 怎么接入，端口，它写出的文件，大型应用和 Windows'
-description: '用 tifa dev 在本机运行应用，知道它启动了什么、写出哪些文件，在 Windows 和大型应用里也照样好用。'
+summary: 'Go 和 React 应用的开发服务器和热重载：`tifa dev` 启动什么、Vite 怎样配合、端口、它写的文件、大应用和 Windows'
+description: '用开发服务器在本机运行应用：React 组件热重载，Go 代码一改就重启，大型应用和 Windows 上也能用。'
 audience: app
 order: 2
-translatedFrom: 524b30e9d460
+translatedFrom: e0c27c6acd6d
 read_when:
   - '第一次在本地运行 Tifa 应用'
   - '修改 internal/devserver、cmd/tifa 里的 dev 命令，或者 internal/bundle 里的 dev 构建'
   - '在 Windows 上运行 `tifa dev`，或者修改它在那里启动、停止或结束子进程的方式'
 ---
 
-# tifa dev {#tifa-dev}
+# 开发服务器和热重载 {#dev-server-and-hot-reload}
+
+`tifa dev` 是 Tifa 应用的开发服务器，带热重载：改一个 React 组件，改动经 Vite 到达已打开的页面，状态不会丢，改 Go 代码则会重新构建并重启程序。
 
 ```sh
 tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info] [--ssr runner|bundle]

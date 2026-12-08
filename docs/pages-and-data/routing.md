@@ -1,6 +1,6 @@
 ---
-summary: 'How folders under app/ become URLs: parameters, overlaps, the files of a folder'
-description: 'Turn the URL you want into the right folder, read its parameters in Go and TypeScript, and fix a build that rejects a folder name or overlapping routes.'
+summary: 'File-based routing: how folders under app/ become URLs, path parameters, overlapping routes, the files of a folder'
+description: 'Turn the URL you want into a folder, read its path parameters in Go and TypeScript, and fix a build that rejects a folder name or overlapping routes.'
 audience: app
 order: 1
 read_when:
@@ -9,7 +9,9 @@ read_when:
   - Deciding which convention files a folder needs, or whether a folder with only `route.go` is an API route
 ---
 
-# Routing
+# File-based routing
+
+Routing in Tifa is file-based: every folder under `app/` is one part of the URL, so there is no route table to keep. Path parameters such as `{order}` are read in Go and in TypeScript. This page covers how folders become URLs, what the build checks, and which files a folder may hold.
 
 ## URLs come from folders
 

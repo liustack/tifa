@@ -3,7 +3,7 @@ summary: 'Tifa 应用里的会话怎样工作：cookie、内存存储、Redis �
 description: '在每个请求里知道谁已登录，把会话存进 SQL 或 Redis 让重启不掉登录，并让页头从第一次绘制起就显示用户名。'
 audience: app
 order: 10
-translatedFrom: 4f5ddf9f2123
+translatedFrom: 6498127f25af
 read_when:
   - '让用户登录和登出，或者读取谁已登录'
   - '把会话放在 Redis、SQL 或文件里，而不是进程的内存里，或者为 tifa.SetSessionStore 写一个存储'
