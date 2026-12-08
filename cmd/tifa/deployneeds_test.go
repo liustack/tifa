@@ -117,7 +117,11 @@ func TestResolveNeeds(t *testing.T) {
 	} {
 		root := write(t, tc.file, tc.text)
 		_, err := resolveNeeds(root, "ci.yml", "main")
-		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), fix) {
+		wantFix := fix
+		if name == "missing" {
+			wantFix = "Create it (go tool tifa agents writes a ci.yml for an app that has no workflow of its own besides the one of tifa deploy), change deploy.auto.needs to another workflow file, or write needs: none"
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), wantFix) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

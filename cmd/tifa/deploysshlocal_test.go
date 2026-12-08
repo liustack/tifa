@@ -605,3 +605,31 @@ func TestSetupSSHLocalKeepsTheAdminUser(t *testing.T) {
 		t.Errorf("the ssh config names the user:\n%s", l.config(t))
 	}
 }
+
+// When TIFA_DEPLOY_HOST is already the ssh host name and a record is in the way of its CNAME,
+// setup says so before it plans anything for this machine: no block of the ssh config.
+func TestSetupSSHHostDNSConflictComesBeforeTheMachine(t *testing.T) {
+	l := newLocalSSH(t, "TIFA_DEPLOY_HOST=vps\n")
+	if out, err := runSetup(t, l.root, false, "", "--yes"); err != nil && !strings.Contains(err.Error(), "needs you") {
+		t.Fatalf("first run: %v\n%s", err, out)
+	}
+	host := l.cf.apps[0]["domain"].(string)
+	os.Remove(l.cfgPath)
+	writeFile(t, filepath.Join(l.root, ".env"), "TIFA_DEPLOY_HOST="+host+"\n")
+	setFacts(t, l.srv, factsOf("shop", 9531, tunnelFacts))
+	for i, r := range l.cf.records["example.com"] {
+		if r["name"] == host {
+			l.cf.records["example.com"][i] = map[string]any{"id": "a1", "name": host, "type": "A", "content": "192.0.2.9", "proxied": false}
+		}
+	}
+	out, err := runSetup(t, l.root, false, "", "--yes")
+	if err == nil || !strings.Contains(out, host+" has the record A 192.0.2.9") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if strings.Contains(out, "this machine: a block for") {
+		t.Errorf("planned the ssh block before the DNS check:\n%s", out)
+	}
+	if _, err := os.Stat(l.cfgPath); err == nil {
+		t.Error("the ssh config was written")
+	}
+}

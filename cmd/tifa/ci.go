@@ -14,6 +14,8 @@ import (
 const (
 	// ciPath is the workflow that tifa new writes and tifa agents writes once when it is missing.
 	ciPath = ".github/workflows/ci.yml"
+	// ciDir is the folder of the workflows, with the slash.
+	ciDir = ".github/workflows/"
 	// defaultPnpmVersion is the pnpm major version for pnpm/action-setup when package.json has no
 	// packageManager. The action fails without either.
 	defaultPnpmVersion = "10"
@@ -27,7 +29,7 @@ func goMinor(v string) string {
 }
 
 // planCI returns the workflow for an existing app at root, or nil when the app has a workflow
-// already (ci.yml or any other: a second one would run the checks twice). It never replaces a
+// already (ci.yml or any other but the one of tifa deploy: a second one would run the checks twice). It never replaces a
 // file.
 func planCI(root string, app newApp, notes []string) (*agentChange, []string, error) {
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(ciPath))); err == nil {
@@ -38,7 +40,8 @@ func planCI(root string, app newApp, notes []string) (*agentChange, []string, er
 		return nil, notes, err
 	}
 	for _, e := range existing {
-		if ext := filepath.Ext(e.Name()); !e.IsDir() && (ext == ".yml" || ext == ".yaml") {
+		// The workflow of tifa deploy setup deploys, it does not check: it is not the CI of the app.
+		if ext := filepath.Ext(e.Name()); !e.IsDir() && (ext == ".yml" || ext == ".yaml") && ciDir+e.Name() != githubWorkflowPath {
 			return nil, notes, nil
 		}
 	}

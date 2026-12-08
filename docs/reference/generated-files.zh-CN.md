@@ -3,7 +3,7 @@ summary: '`tifa build` 写到 .tifa/ 里的文件，以及应用需要的 tsconf
 description: '弄清 .tifa/ 下每个文件的来历、哪些可以依赖，并配好应用需要的 vite.config.ts 和 tsconfig.json。'
 audience: app
 order: 8
-translatedFrom: fd18b1030be2
+translatedFrom: 83a3e1386fab
 read_when:
   - '说不清 .tifa/ 下某个文件是从哪里来的'
   - '设置 `vite.config.ts` 或 `tsconfig.json` 的 `paths`，或者想知道 Tifa 为什么用 Vite 打包'
@@ -69,6 +69,7 @@ export default defineConfig({
 - `.tifa/vite.js` 里的 `tifa()` 返回 Tifa 的 Vite 插件，并传入它们要用的 `tifa.yaml` 设置。它的选项 `markdown`（`{ remarkPlugins, rehypePlugins }`）把应用的插件加进内容集合的转换里，见[内容](../pages-and-data/content.zh-CN.md#markdown-to-html)。它们解析 `./route.gen` 的方式和 TypeScript 相同：任何最后一段是 `route.gen`（带不带 `.js` 或 `.ts` 都行），并且指向 `app/` 之下某个文件夹的相对导入，不管经过多少层（`'../../page/route.gen'` 也行），都会解析到 `.tifa/` 里匹配的文件。如果那个文件夹没有生成的模块，构建会失败。`@/app/x/route.gen` 也行：`@/*` 的 paths 里有 `"./.tifa/*"`，应用里找不到这个文件时，TypeScript 和 Vite 就去 `.tifa/` 里找。v0.12.10 之前建的应用要在自己的 `tsconfig.json` 里加上它，否则构建会失败并说明怎么改。它们还设置下面的入口和输出，并构建 SSR 包。
 - `@vitejs/plugin-react` 编译 JSX，并在 `tifa dev` 下加上 React Fast Refresh。把其他 Vite 插件加在这两个之后，比如 `@tailwindcss/vite`（见 [styles.md](../pages-and-data/styles.zh-CN.md#tailwind-css)）。入口、`base`、输出和 `ssr` 环境请留给 Tifa。
 - `vite.config.ts` 导入 `./.tifa/vite.js`，所以在 Tifa 生成了 `.tifa/` 之后它就能通过类型检查。`tifa build` 和 `tifa dev` 在 Vite 读取配置之前就会生成它。
+- `vite.config.ts` 里的相对 import 要写文件扩展名，例如 `import foo from './plugins/foo.ts'`。Vite 8 会对没有扩展名的 import 出警告，因为以后的大版本要原生加载配置文件，到那时没有扩展名的 import 会失败。
 
 应用的 `package.json` 需要 React、React DOM 和 TanStack Router，并且开发依赖里要有 `vite` 和 `@vitejs/plugin-react`。类型检查还需要 `typescript`、`@types/react` 和 `@types/react-dom`。`tifa new` 写出的 `package.json` 里就有这些。Tailwind CSS 见[样式](../pages-and-data/styles.zh-CN.md)。
 
