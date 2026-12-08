@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- With `deploy.auto` and no `.github/workflows/ci.yml`, the error of `tifa check` and `tifa build` now says what to do for a missing file: create it (`go tool tifa agents` writes one for an app with no workflow), point `deploy.auto.needs` at another workflow file, or write `needs: none`. It said "Fix the file" before.
+
 ## [0.12.9] - 2026-12-06
 
 ### Fixed
