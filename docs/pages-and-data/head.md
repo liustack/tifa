@@ -53,4 +53,19 @@ export const head = ({ loaderData }: { loaderData?: LayoutData }) => ({
 
 ## The head of a 404 or an error page
 
-The page that shows the error gets the head of a page whose `Load` failed. The route the error replaces runs its `head` without data, the routes below it add no tags, and the `head` of every route above it runs again over the matches as they now are, so `status` tells it that a route failed (see [A site in several languages](../start/app.md#a-site-in-several-languages)). Tags and `htmlAttributes` that a route gave for the page that did not render are not on the error page. The browser works out the same head when it hydrates.
+The page that shows the error gets the head of a page whose `Load` failed. The route the error replaces runs its `head` without data, the routes below it add no tags, and the `head` of every route above it runs again over the matches as they now are, so `status` tells it that a route failed (see the example below). Tags and `htmlAttributes` that a route gave for the page that did not render are not on the error page. The browser works out the same head when it hydrates.
+
+A 404 is a route with `status: 'error'` whose `error` is a `TifaError` with `status` 404. A root Layout that titles its error pages:
+
+```tsx
+import { TifaError } from 'tifa/client'
+
+type HeadContext = { matches: ReadonlyArray<{ status: string; error?: unknown }> }
+
+export const head = ({ matches }: HeadContext) => {
+  const error = matches.find((m) => m.status === 'error')?.error
+  if (error === undefined) return {}
+  const notFound = error instanceof TifaError && error.status === 404
+  return { meta: [{ title: notFound ? 'Page not found' : 'Something went wrong' }] }
+}
+```

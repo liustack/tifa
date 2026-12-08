@@ -35,8 +35,10 @@ type tsNode struct {
 	tsx     bool
 	replace bool // a Layout in layout_.tsx
 	exports []string
-	// languages are the languages of the area the node is in, nil outside every area.
+	// languages are the languages of the area the node is in, nil outside every area, and area is
+	// the folder of that area, such as app/store.
 	languages []string
+	area      string
 	load      *analyze.Load
 	handlers  []analyze.Handler // the method handlers of a route, which get handler functions
 	segs      []pathSeg         // ServeMux segments of the full path
@@ -415,13 +417,13 @@ func buildTree(root string, m *analyze.Manifest, exportsOf Exports) (*tsNode, []
 		for p := l.Parent; p != ""; p = parentOf(m, p) {
 			chain = append([]string{p}, chain...)
 		}
-		n := &tsNode{id: l.ID, dir: l.Dir, file: "layout", tsx: l.TSX, replace: l.Replace, languages: l.Languages, load: l.Load, parent: nearest(chain), segs: segments(l.Path)}
+		n := &tsNode{id: l.ID, dir: l.Dir, file: "layout", tsx: l.TSX, replace: l.Replace, languages: l.Languages, area: l.Area, load: l.Load, parent: nearest(chain), segs: segments(l.Path)}
 		byID[l.ID] = n
 		nodes = append(nodes, n)
 	}
 	for _, r := range m.Routes {
 		if r.Page {
-			nodes = append(nodes, &tsNode{id: r.ID, dir: r.Dir, file: "route", tsx: true, languages: r.Languages, load: r.Load, handlers: r.Handlers, parent: nearest(r.Layouts), segs: segments(r.Path)})
+			nodes = append(nodes, &tsNode{id: r.ID, dir: r.Dir, file: "route", tsx: true, languages: r.Languages, area: r.Area, load: r.Load, handlers: r.Handlers, parent: nearest(r.Layouts), segs: segments(r.Path)})
 		}
 	}
 	var files []string
@@ -1437,31 +1439,38 @@ func i18nModule(i *analyze.I18n, goRoutes []analyze.Route, siteURL string, nodes
 	b.WriteString(`// The languages of the app, from its _locales folders and tifa.yaml. routes lists the languages
 // of the routes of the route tree that are in an area, by their TanStack route IDs: a Layout, a
 // page, and the route that shows the 404 of a Layout. A route outside every area has none, is
-// never prefixed, and is not here. go holds the paths of the routes of Go that have no page, in
-// ServeMux syntax, each group after the languages of its area, none outside every area.
+// never prefixed, and is not here. areas holds, for the same routes, the number of segments of the
+// path of the folder of their area, so the first that many segments of a path are the home of its
+// area. go holds the paths of the routes of Go that have no page, in ServeMux syntax, each group
+// after the languages of its area, none outside every area.
 `)
 	if i == nil {
 		b.WriteString("export const i18n: I18n | undefined = undefined\n")
 	} else {
-		byRoute := map[*tsRoute][]string{}
+		byRoute := map[*tsRoute]*tsNode{}
 		for _, n := range nodes {
 			if n.route != nil && len(n.languages) > 0 {
-				byRoute[n.route] = n.languages
+				byRoute[n.route] = n
 			}
 		}
-		table := map[string][]string{}
+		table := map[string]*tsNode{}
 		for _, r := range routes {
-			langs := byRoute[r]
+			n := byRoute[r]
 			if r.unmatched != nil {
-				langs = r.unmatched.languages
+				n = r.unmatched
 			}
-			if len(langs) > 0 {
-				table[r.routeID] = langs
+			if n != nil && len(n.languages) > 0 {
+				table[r.routeID] = n
 			}
 		}
 		fmt.Fprintf(&b, "export const i18n: I18n | undefined = {\n  default: %s,\n  always: %t,\n  languages: %s,\n  routes: {\n", jsString(i.Default), i.Always, jsStrings(i.Languages))
 		for _, id := range slices.Sorted(maps.Keys(table)) {
-			fmt.Fprintf(&b, "    %s: %s,\n", jsString(id), jsStrings(table[id]))
+			fmt.Fprintf(&b, "    %s: %s,\n", jsString(id), jsStrings(table[id].languages))
+		}
+		b.WriteString("  },\n  areas: {\n")
+		for _, id := range slices.Sorted(maps.Keys(table)) {
+			// A folder is a segment of the path: app/store is /store, one segment, and app is /.
+			fmt.Fprintf(&b, "    %s: %d,\n", jsString(id), strings.Count(table[id].area, "/"))
 		}
 		b.WriteString("  },\n")
 		groups := goGroups(goRoutes, siteURL)
@@ -1482,6 +1491,7 @@ export interface I18n {
   readonly always: boolean
   readonly languages: readonly string[]
   readonly routes: { readonly [routeId: string]: readonly string[] }
+  readonly areas: { readonly [routeId: string]: number }
   // The routes of Go without a page: the languages of their area (none outside every area), then their paths in ServeMux syntax.
   readonly go: ReadonlyArray<readonly [readonly string[], ...string[]]>
 }

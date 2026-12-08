@@ -782,13 +782,13 @@ func TestGeneratedResolvesRouteGen(t *testing.T) {
 		"const p = generated()\n" +
 		"p.config({ root })\n" +
 		"const filter = p.resolveId.filter.id\n" +
-		"const ctx = { error: (m) => { throw new Error(m) } }\n" +
+		"const ctx = { error: (m) => { throw new Error(m) }, resolve: async (s) => (s === 'pkg/route.gen' ? { id: root + '/node_modules/pkg/route.gen.js' } : null) }\n" +
 		"const out = {}\n" +
 		"const cases = JSON.parse(await (await import('node:stream/consumers')).text(process.stdin))\n" +
 		"for (const [source, importer] of cases) {\n" +
 		"  const key = source + ' from ' + importer\n" +
 		"  if (!filter.test(source)) { out[key] = 'unmatched'; continue }\n" +
-		"  try { out[key] = p.resolveId.handler.call(ctx, source, root + '/' + importer).slice(root.length + 1) } catch (e) { out[key] = 'error: ' + e.message }\n" +
+		"  try { const r = await p.resolveId.handler.call(ctx, source, root + '/' + importer); out[key] = (r.id ?? r).slice(root.length + 1) } catch (e) { out[key] = 'error: ' + e.message }\n" +
 		"}\n" +
 		"process.stdout.write(JSON.stringify(out))\n"
 	cases := [][2]string{
@@ -804,6 +804,7 @@ func TestGeneratedResolvesRouteGen(t *testing.T) {
 		{"./+layout", "app/x/page.tsx"},
 		{"./route.gen.helper", "app/x/page.tsx"},
 		{"pkg/route.gen", "app/x/page.tsx"},
+		{"@/app/x/route.gen", "components/h.tsx"},
 	}
 	input, err := json.Marshal(cases)
 	if err != nil {
@@ -829,7 +830,10 @@ func TestGeneratedResolvesRouteGen(t *testing.T) {
 		"./+route from app/x/page.tsx":                "unmatched",
 		"./+layout from app/x/page.tsx":               "unmatched",
 		"./route.gen.helper from app/x/page.tsx":      "unmatched",
-		"pkg/route.gen from app/x/page.tsx":           "unmatched",
+		// A module of a package by that name resolves as Vite resolves it. A path through an alias
+		// that leads nowhere else gets the way to write it.
+		"pkg/route.gen from app/x/page.tsx":       "node_modules/pkg/route.gen.js",
+		"@/app/x/route.gen from components/h.tsx": "error: @/app/x/route.gen: route.gen is generated into .tifa/: import it with a relative path, such as './route.gen', or add \"./.tifa/*\" to the paths of \"@/*\" in tsconfig.json",
 	}
 	for key, w := range want {
 		if strings.HasPrefix(w, "error: ") && strings.HasPrefix(got[key], w) {

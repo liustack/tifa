@@ -3,7 +3,7 @@ summary: '一页看完 Tifa 应用的全部约定：文件和文件夹、route.g
 description: '在一页里查到 Tifa 认的每个文件、文件夹和名字，弄清构建为什么拒绝某个写法，或好像没理会你写的名字。'
 audience: app
 order: 1
-translatedFrom: c388b90de659
+translatedFrom: af7923c43d26
 read_when:
   - '查一个文件、一个文件夹或一个名字在 Tifa 应用里做什么，或者该写哪一个'
   - '构建拒绝了一个文件夹名、一个文件或 `route.go` 里的一个名字，或者你写的名字好像被忽略了'
@@ -148,5 +148,5 @@ hook 是根包里的包级函数，签名必须完全一致：
 | 导入 | 它给你什么 |
 | --- | --- |
 | `./route.gen` | 这个文件夹的类型和路由，由 `route.go` 生成 |
-| `tifa/client` | `clientOnly`、`HTML`、`TifaError`、`useLanguage`、`useAlternates`、`useSession`、`SignedIn` 和 `SignedOut` |
+| `tifa/client` | `clientOnly`、`HTML`、`TifaError`、`useLanguage`、`useLanguages`、`useAlternates`、`useSession`、`SignedIn` 和 `SignedOut` |
 | `@tanstack/react-router` | `Link`、`Outlet`、`useNavigate`、`useRouter`、`useSearch` 和路由库的其余部分。见[链接和导航](../pages-and-data/navigation.zh-CN.md) |

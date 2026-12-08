@@ -80,7 +80,7 @@ When Tifa panics (2026-12-02). A panic is for a mistake that has no sane meaning
 
 **Why not.** TypeScript cannot resolve a module without a path by the file that imports it, so the type of the data would be lost. A path string writes the URL a second time, and it no longer matches once a folder is renamed.
 
-**Instead.** A relative import of `./route.gen`, the way SvelteKit's `./$types` and React Router's `./+types` work.
+**Instead.** A relative import of `./route.gen`, the way SvelteKit's `./$types` and React Router's `./+types` work. Since 2026-12-08 `@/app/x/route.gen` works too (the user settled it: both ways): `tifa new` maps `@/*` to `./*` and then `./.tifa/*`, which TypeScript and Vite both follow.
 
 ### Functions the browser calls by name
 
@@ -843,13 +843,11 @@ What a page shows is its HTML before the last `</div><script`, where the scripts
 
 ### A build without Node
 
-**Put off (2026-11-19).** Bundling with esbuild inside `tifa`, or growing the JavaScript engine into a runtime that runs npm and build tools.
+**Turned down (2026-12-08, put off on 2026-11-19).** Bundling with esbuild inside `tifa`, or growing the JavaScript engine into a runtime that runs npm and build tools. The user dropped it for good: it is not on the roadmap and is not brought up again.
 
 **Why not.** An app would only save one install, and it still needs npm for its packages. It would lose what comes with Vite: Fast Refresh, Vite plugins, remark and rehype, the rewrites that make renders faster, and the way of writing an agent already knows. The engine cannot load native modules such as Rolldown.
 
 **Instead.** `tifa build` and `tifa dev` run the app's own Vite on Node. The running app needs no Node.
-
-**Reopen when** Node or Vite is the first thing that fails when new apps are made, upgrades of Vite or Rolldown keep breaking what Tifa reads inside them, or the memory or time of a build on a small machine becomes a real complaint.
 
 ### How tifa dev renders pages on the server
 
@@ -1156,6 +1154,12 @@ Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the mac
 **Turned down (2026-11-07).**
 
 **Instead.** The core has none. `tifa/i18n` is an adapter for i18next, the most used one, and `tifa new` sets it up: [Translate the interface](../guides/i18n.md#translate-the-interface).
+
+### Where the language switch goes when a page has no version
+
+**Settled (2026-12-08).** `useLanguages()` returns each language of the area with the page in it, or the home page of the area there when the page has none, marked `samePage: false`. `useAlternates()` stays the list of the versions the page has. A page that fails with another status than 404, such as 403 or 500, keeps the same page in each language: it exists there, and the frameworks we checked (Next.js, VitePress, Docusaurus) link the same path too.
+
+**Why.** A site with posts in one language needs a switch that always goes somewhere, and every app wrote the same fallback with the list of languages and the rule for the prefix. Filling the gaps in `useAlternates()` instead would change what it means: it is the list the hreflang links are written from. A plain list of languages would leave the URL of each home page to the app.
 
 ## Content
 

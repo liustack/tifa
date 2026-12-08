@@ -15,6 +15,8 @@ export const devBase = '/__tifa/vite/'
 const clientOnlyStub = '\0tifa-client-only'
 const propertyState = '\0tifa-core-js-property-state'
 const routeModule = /^\.\.?\/(?:.*\/)?route\.gen(?:\.js|\.ts)?$/
+// anyRouteModule is any import whose last element is route.gen, relative or not.
+const anyRouteModule = /(?:^|\/)route\.gen(?:\.js|\.ts)?$/
 const clientSource = /\.client(?:\.[jt]sx?)?$/
 const reactServerEntry = /[/\\]react-dom[/\\]server\.edge\.js$/
 const reactStringRenderer = /[/\\]react-dom[/\\]cjs[/\\]react-dom-server-legacy\.browser\.production\.js$/
@@ -2470,7 +2472,9 @@ export function lazyRouteModule(router, module) {
 
 // generated resolves ./route.gen, the imports that lead to what tifa generates. Other
 // imports, @/ and tifa/client among them, resolve by the paths of the application's
-// tsconfig.json, as they do for TypeScript.
+// tsconfig.json, as they do for TypeScript: @/app/route.gen is .tifa/app/route.gen.ts when @/* also
+// maps to ./.tifa/*, as tifa new writes it. route.gen through an alias that resolves to nothing is
+// an error that says how to write it, where Vite would only say it found nothing.
 export function generated() {
   let root = ''
   return {
@@ -2480,10 +2484,13 @@ export function generated() {
       return { resolve: { tsconfigPaths: true } }
     },
     resolveId: {
-      filter: { id: routeModule },
-      handler(source, importer) {
+      filter: { id: anyRouteModule },
+      async handler(source, importer, options) {
         if (!importer) return null
-        return resolveRouteModule(this, root, source, importer)
+        if (routeModule.test(source)) return resolveRouteModule(this, root, source, importer)
+        const found = await this.resolve(source, importer, { ...options, skipSelf: true })
+        if (found) return found
+        this.error(`${source}: route.gen is generated into .tifa/: import it with a relative path, such as './route.gen', or add "./.tifa/*" to the paths of "@/*" in tsconfig.json: "@/*": ["./*", "./.tifa/*"]`)
       },
     },
   }
