@@ -14,9 +14,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 type hardenServer struct{ dir string }
@@ -841,10 +843,24 @@ func TestHardenGuardedScriptsUndoOnSignals(t *testing.T) {
 			if _, err := os.Stat(sshFile); err != nil {
 				t.Fatalf("the change is not there before the signal: %v", err)
 			}
+			// dash runs a trap between commands. A signal that lands after the echo of the ready
+			// line and before read blocks is noted, and read then waits for input that never comes
+			// here, since stdin stays open. A dropped connection also closes stdin, so read ends
+			// there either way: the test sends the signal once read waits, the case it is about.
+			waitUntilBlocked(t, c.Process.Pid)
 			if err := c.Process.Signal(sig); err != nil {
 				t.Fatal(err)
 			}
-			werr := c.Wait()
+			done := make(chan error, 1)
+			go func() { done <- c.Wait() }()
+			var werr error
+			select {
+			case werr = <-done:
+			case <-time.After(10 * time.Second):
+				_ = c.Process.Kill()
+				<-done
+				t.Fatalf("dash still runs 10s after %v", sig)
+			}
 			if werr == nil {
 				t.Error("exits 0 after a signal")
 			}
@@ -856,6 +872,28 @@ func TestHardenGuardedScriptsUndoOnSignals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// waitUntilBlocked waits until the process sleeps in the kernel, which for a script that has printed
+// its ready line means read waits for stdin. Linux shows it in /proc. Elsewhere it waits a moment.
+func waitUntilBlocked(t *testing.T, pid int) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		time.Sleep(100 * time.Millisecond)
+		return
+	}
+	stat := filepath.Join("/proc", strconv.Itoa(pid), "stat")
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		b, err := os.ReadFile(stat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The state follows the name in parentheses: "pid (comm) S ...".
+		if i := bytes.LastIndexByte(b, ')'); i >= 0 && i+2 < len(b) && b[i+2] == 'S' {
+			return
+		}
+	}
+	t.Fatalf("process %d does not wait for input after 5s", pid)
 }
 
 const hardenUserRules = `ufw-installed yes
