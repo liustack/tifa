@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- The docs are retitled with the words people search for, such as [Server rendering and hydration errors](docs/pages-and-data/server-render.md), [SQLite in production](docs/guides/database.md) and [Environment variables](docs/guides/environment.md), and their openings quote the error messages they fix. The Tifa skill that `go tool tifa agents` writes into an app links the new titles. [Share cards](docs/guides/seo.md#share-cards) now say how big a share image may be (1200 by 630, a JPEG under 300 KB) and how to make one, and [Images and fonts](docs/start/app.md#images-and-fonts) shows `vite-imagetools` for images in pages.
+
 ## [0.12.10] - 2026-12-08
 
 ### Added
