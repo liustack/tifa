@@ -2,6 +2,8 @@ package analyze
 
 import (
 	"fmt"
+	"go/types"
+	"golang.org/x/tools/go/packages"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,8 +39,12 @@ func TestContentCollections(t *testing.T) {
 	if len(c.File["docs"]) != 1 {
 		t.Errorf("docs entries = %+v", c.File["docs"])
 	}
-	if want := []string{"1 entry of blog has no en version: about"}; !slices.Equal(c.Warnings, want) {
-		t.Errorf("Warnings = %q, want %q", c.Warnings, want)
+	// A missing translation is no warning: tifa check lists it.
+	if len(c.Warnings) != 0 {
+		t.Errorf("Warnings = %q, want none", c.Warnings)
+	}
+	if want := []string{"1 entry of blog has no en version: about"}; !slices.Equal(c.Missing, want) {
+		t.Errorf("Missing = %q, want %q", c.Missing, want)
 	}
 }
 
@@ -238,5 +244,51 @@ func TestBodyFileCannotBeTheFolderOfAnother(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("errors\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A dated collection has a date on every entry, so its TypeScript type does not make date optional.
+func TestDatedCollectionTypesHaveARequiredDate(t *testing.T) {
+	dir, _ := filepath.Abs(filepath.Join("testdata", "content"))
+	pkgs, err := packages.Load(&packages.Config{Dir: dir, Mode: packages.NeedTypes | packages.NeedName | packages.NeedImports | packages.NeedDeps | packages.NeedSyntax | packages.NeedTypesInfo}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := pkgs[0].Types.Scope().Lookup("Post").Type()
+	for _, c := range []struct {
+		dated map[string]bool
+		want  string
+	}{
+		{nil, "  date?: string\n"},
+		{map[string]bool{types.TypeString(post, nil): true}, "  date: string\n"},
+	} {
+		_, decls, _, err := TSShapes([]types.Type{post}, TSScope{Own: pkgs[0].PkgPath, Exports: []string{"PageData"}, Dated: c.dated})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(decls, "\n"), c.want) {
+			t.Errorf("dated %v: want %q in\n%s", c.dated, c.want, strings.Join(decls, "\n"))
+		}
+	}
+}
+
+// The type of a collection is the type an alias stands for, so the TypeScript type of its entries
+// gets the Dated of the collection.
+func TestCollectionTypeIsUnaliased(t *testing.T) {
+	m, err := analyzeApp(t, "contentalias")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.Content.Collections[0]
+	if c.Type != "example.com/contentalias.Post" || !c.Dated {
+		t.Errorf("collection = %+v, want the type example.com/contentalias.Post and Dated", c)
+	}
+}
+
+// Two collections of one Go type share one TypeScript type, so they cannot differ in Dated.
+func TestCollectionsOfOneTypeAgreeOnDated(t *testing.T) {
+	_, err := analyzeApp(t, "contentshared")
+	if err == nil || !strings.Contains(err.Error(), "Docs and Blog use the type site.Post but only Blog has Dated: true: give them separate types, or the same Dated") {
+		t.Fatalf("err = %v", err)
 	}
 }

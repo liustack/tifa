@@ -8,6 +8,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 - `useLanguages()` from `tifa/client` returns where a language switch goes in each language of the page's area, the default language first: `{ language, url, samePage }`, with the page in that language, or the home page of the area in that language when the page has no version there, such as a post written in one language, or on a 404. A page that fails with another status, such as 403, keeps the same page in each language. An app no longer passes the list of languages down from a Layout to build that link. `useAlternates()` keeps returning only the versions the page has. [A site in several languages](docs/guides/i18n.md#links-and-the-language-switch) has the example.
 - `route.gen` can be imported through `@/`, such as `import { layout } from '@/app/route.gen'`, as well as by a relative path. `tifa new` writes `"@/*": ["./*", "./.tifa/*"]` in `tsconfig.json`, so TypeScript and Vite look in `.tifa/` for what is not in the app. Without that line, such an import fails the build with a message that says to add it or to import by a relative path, where it said only that Rolldown failed to resolve it. To use it in an app made before, change `"@/*": ["./*"]` to `"@/*": ["./*", "./.tifa/*"]` in its `tsconfig.json`.
+- `content.Source` has `Dated bool`. With `Dated: true`, an entry without a `date` in its front matter fails the build and the message says what to add, and the TypeScript type of the entries of that collection has `date: string` instead of an optional `date`, so a page needs no `post.date!`. Write `true` or `false` in place. Without it nothing changes. See [Declaring a collection](docs/pages-and-data/content.md#declaring-a-collection).
 
 ### Fixed
 
@@ -17,6 +18,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 ### Changed
 
 - When the workflow file that `deploy.auto.needs` names (`ci.yml` without it) does not exist, the error of `tifa check` and `tifa build` now says what to do: create it (`go tool tifa agents` writes a `ci.yml` for an app with no workflow of its own besides the one of `tifa deploy`), point `deploy.auto.needs` at another workflow file, or write `needs: none`. It said "Fix the file" before.
+- `tifa build` and `tifa dev` no longer warn that entries have no version in a language, such as "23 entries have no en version". An entry missing in a language is a normal state: its page is a 404 there. `tifa check` prints one line per collection and language, with the first IDs, so the list is one command away. See [Content](docs/pages-and-data/content.md#id-slug-path-and-languages).
+- `Validate` of a content schema runs on drafts too, in `tifa dev` as before and now in `tifatest.LoadContent`, so `go test` and the test step of `tifa check`. Before, a draft was left out before `Validate` ran, so a rule about drafts (a `status` that goes with `draft: true`) needed a test that read the files. The draft still never reaches the collection or the program, so a rule can relax with `p.Draft`. See [Rules the build cannot check](docs/pages-and-data/content.md#rules-the-build-cannot-check-validate). Upgrading: a `Validate` that requires a field a draft may not have yet returns early for drafts: `if p.Draft { return nil }`.
 
 ## [0.12.9] - 2026-12-06
 

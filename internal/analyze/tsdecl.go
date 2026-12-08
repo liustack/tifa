@@ -23,6 +23,9 @@ type TSScope struct {
 	// its package, its name and the place Where returns, such as "projects/project.go:12", or ""
 	// when it has none to give, such as for a type of another module.
 	Where func(*types.TypeName) string
+	// Dated holds the types, by their full name such as example.com/app.Post, whose content.Entry
+	// always has a date, so the date is not optional in their TypeScript type.
+	Dated map[string]bool
 }
 
 // TSShape returns the TypeScript type of the JSON that json.Marshal writes for a Load result of
@@ -74,7 +77,7 @@ func TSShapes(ts []types.Type, scope TSScope) (shapes, decls []string, html bool
 	}
 	assigned := structNames(found.found, scope.Own, exempt)
 
-	d := &tsDecls{where: scope.Where, objs: map[tsKey]*types.TypeName{}, assigned: assigned, emitted: map[string]bool{}, names: map[tsKey]string{}, declared: map[tsKey]string{}, bodies: map[[2]string]string{}}
+	d := &tsDecls{where: scope.Where, dated: scope.Dated, objs: map[tsKey]*types.TypeName{}, assigned: assigned, emitted: map[string]bool{}, names: map[tsKey]string{}, declared: map[tsKey]string{}, bodies: map[[2]string]string{}}
 	for _, name := range assigned {
 		d.taken = append(d.taken, name)
 	}
@@ -212,6 +215,7 @@ type tsDecls struct {
 	// where is TSScope.Where, and objs holds the type that each name of names stands for.
 	where func(*types.TypeName) string
 	objs  map[tsKey]*types.TypeName
+	dated map[string]bool
 }
 
 // doc is the comment in front of the declaration of the Go type obj: where the type comes from.
@@ -288,7 +292,7 @@ func (c *tsChecker) namedStruct(n *types.Named, path string) (string, bool) {
 	if d.collect {
 		if _, seen := d.found[key]; !seen {
 			d.found[key] = n
-			c.objectProps(n.Underlying().(*types.Struct), path)
+			c.objectProps(n.Underlying().(*types.Struct), path, false)
 		}
 		return key, true
 	}
@@ -303,7 +307,7 @@ func (c *tsChecker) namedStruct(n *types.Named, path string) (string, bool) {
 	// The slot keeps the declarations in the order the structs are first met.
 	slot := len(d.decls)
 	d.decls = append(d.decls, "")
-	props := c.objectProps(n.Underlying().(*types.Struct), path)
+	props := c.objectProps(n.Underlying().(*types.Struct), path, d.dated[key])
 	body := "{}"
 	if len(props) > 0 {
 		body = "{\n  " + strings.Join(props, "\n  ") + "\n}"

@@ -45,6 +45,10 @@ type Source struct {
 	// collection folder without languages). Segments match as in path.Match, and ** matches any
 	// number of folders, such as "*/*/index.md". Most collections need none.
 	Match string
+	// Dated makes a date in the front matter of every entry required: an entry without one fails
+	// the build, and the TypeScript type of its entries has date: string, not an optional date.
+	// Write true or false in place.
+	Dated bool
 }
 
 // Entry holds what tifa knows of an entry. Every schema type embeds it, and tifa fills it.
@@ -184,9 +188,9 @@ func Define[T any](src Source) *Collection[T] {
 			languages = append(languages, l)
 		}
 	}
-	c := &Collection[T]{src: Source{Dir: src.Dir, Languages: languages, Match: src.Match}}
+	c := &Collection[T]{src: Source{Dir: src.Dir, Languages: languages, Match: src.Match, Dated: src.Dated}}
 	err := content.Register(&content.Collection{
-		Source: content.Source{Dir: src.Dir, Languages: slices.Clone(languages), Match: src.Match},
+		Source: content.Source{Dir: src.Dir, Languages: slices.Clone(languages), Match: src.Match, Dated: src.Dated},
 		Value:  c,
 		Schema: reflect.TypeFor[T](),
 		Decode: c.decode,

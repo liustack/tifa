@@ -1163,6 +1163,24 @@ Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the mac
 
 ## Content
 
+### Validate and drafts
+
+**Settled (2026-12-08).** `Validate` runs on every entry, a draft among them, in `tifa dev` and in `tifatest.LoadContent` (so in `go test` and the test step of `tifa check`). The draft is still left out of the collection, and of the program of `tifa build`, so the program does not run `Validate` on it at start.
+
+**Why.** A rule about drafts, such as "`status: draft` goes with `draft: true`", had to be a test that scans the files, because `Validate` never saw a draft in a build or a test, while `tifa dev` did. Now all three agree and a rule relaxes with `p.Draft`. Turned down: a second method `ValidateDraft`, which is a second way to write one thing. Shipping the front matter of drafts in the program so it could check them: a draft must not reach the program.
+
+### Dated collections
+
+**Settled (2026-12-08).** `content.Source` has `Dated bool`. With `true`, an entry without a `date` fails the build with the line to add, and the TypeScript type of the entries has `date: string`. Without it, nothing changes: `date` stays optional.
+
+**Why.** Whether a collection has dates is a fact about the whole collection, so it is said once there. `Entry.Date` has `omitzero` because docs have no date, and the optional `date?` in TypeScript is right for them, but a blog had to repeat the check in `Validate` and write `post.date!` in pages. Turned down: a second embedded type `DatedEntry` that hides `Date`, which makes two ways to write the schema.
+
+### Missing translations are not a warning
+
+**Settled (2026-12-08).** `tifa build` and `tifa dev` no longer warn that entries have no version in a language. `tifa check` prints one line per collection and language, such as `2 entries of docs have no zh-CN version: guide, guide/routing`, with the first three IDs.
+
+**Why.** A missing version is a normal state here: its page is a 404 and the language switch leaves it out, as the i18n guide says. A warning on every build that no one can silence is noise, and the blog that moved to Tifa had 23 of them. The list stays one command away. Turned down: a `Partial` option on `content.Source` or a front matter key that silences it, which are new ways to write the same thing the default now gives.
+
 ### MDX and components inside content
 
 **Turned down (2026-11-04).** MDX, and Markdown compiled to React components or to a JSON tree. Also not done: Markdown at run time, references between collections, collections of JSON or YAML, generated pages for tags, number prefixes for the order, `expiryDate`, `aliases`, a `url` in the front matter, resizing local images, and a search index.

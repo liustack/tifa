@@ -383,7 +383,7 @@ type jsonField struct {
 
 // object writes the properties of s on one line.
 func (c *tsChecker) object(s *types.Struct, path string) string {
-	props := c.objectProps(s, path)
+	props := c.objectProps(s, path, false)
 	if len(props) == 0 {
 		return "{}"
 	}
@@ -392,7 +392,9 @@ func (c *tsChecker) object(s *types.Struct, path string) string {
 
 // objectProps lists the properties of s, as "name: type". It mirrors makeStructFields of json v2:
 // a breadth-first walk over embedded structs, then the dominance rules.
-func (c *tsChecker) objectProps(s *types.Struct, path string) []string {
+// With dated, the date of a content.Entry in s is required: the collection of the type has one on
+// every entry.
+func (c *tsChecker) objectProps(s *types.Struct, path string, dated bool) []string {
 	type level struct {
 		s          *types.Struct
 		key        string
@@ -502,7 +504,7 @@ func (c *tsChecker) objectProps(s *types.Struct, path string) []string {
 					names[name] = sf.Name()
 					fields = append(fields, jsonField{
 						name: name, tagged: tagged, index: index, v: sf, path: fieldPath,
-						optional: omit || f.viaPointer,
+						optional: (omit && !(dated && f.key == contentPkg+".Entry" && sf.Name() == "Date")) || f.viaPointer,
 						quoted:   quoted,
 					})
 					if count[f.key] > 1 { // the same struct embedded twice at this depth: its fields cancel out

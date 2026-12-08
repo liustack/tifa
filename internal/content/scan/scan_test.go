@@ -75,6 +75,9 @@ func golden(t *testing.T, name string, res Result) {
 	for _, w := range res.Warnings {
 		b.WriteString("warning: " + w + "\n")
 	}
+	for _, m := range res.Missing {
+		b.WriteString("missing: " + m + "\n")
+	}
 	if len(res.File) > 0 {
 		data, err := res.File.Marshal()
 		if err != nil {
@@ -272,5 +275,22 @@ func TestDates(t *testing.T) {
 		if len(m.errs) > 0 || !m.date.Equal(c.want) {
 			t.Errorf("%s: date %v, errors %v, want %v", c.src, m.date, m.errs, c.want)
 		}
+	}
+}
+
+func TestDatedCollectionNeedsADate(t *testing.T) {
+	c := collection(t, "notes", note{}, nil, "")
+	root := filepath.Join("testdata", "notes")
+	if res := Scan(root, []Collection{c}, []string{"notes"}, Options{}); len(res.Errors) > 0 {
+		t.Fatalf("a collection that is not dated refused: %v", res.Errors)
+	}
+	c.Dated = true
+	res := Scan(root, []Collection{c}, []string{"notes"}, Options{})
+	if len(res.Errors) == 0 {
+		t.Fatal("entries without a date passed a dated collection")
+	}
+	want := `front matter has no date, which the collection notes needs because its content.Source has Dated: true. Add a line such as date: 2026-11-20`
+	if got := res.Errors[0].Msg; got != want {
+		t.Errorf("message %q, want %q", got, want)
 	}
 }

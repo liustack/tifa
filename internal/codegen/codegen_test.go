@@ -1116,3 +1116,13 @@ func TestSourcesCommentOfAHandlerOnlyRoute(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A collection with Dated: true has a date on every entry, so the type of its entries in the
+// route module has date: string, not an optional date.
+func TestDatedCollectionHasARequiredDateInTheRouteModule(t *testing.T) {
+	files := generate(t, "contentdated", false)
+	src := string(files["app/blog/route.gen.ts"])
+	if !strings.Contains(src, "  date: string\n") || strings.Contains(src, "date?:") {
+		t.Errorf("app/blog/route.gen.ts:\n%s", src)
+	}
+}

@@ -64,6 +64,11 @@ func runCheck(cmd *cobra.Command, root string) error {
 				return err
 			}
 			manifest, err = analyzeApp(cmd, root)
+			if err == nil && manifest.Content != nil {
+				for _, line := range manifest.Content.Missing {
+					fmt.Fprintf(stderr, "tifa: content: %s\n", line)
+				}
+			}
 			return err
 		}},
 		{"generate", func() error {

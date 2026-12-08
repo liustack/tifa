@@ -3,7 +3,7 @@ summary: '应用怎样把文字作为 Markdown 放在 content/ 下：content.go�
 description: '用 Markdown 文件撑起博客、文档或发布说明，构建时按 Go 结构体检查 front matter，在 Load 里像普通数据一样读取。'
 audience: app
 order: 9
-translatedFrom: 7a28db50fc09
+translatedFrom: eebbcdc50c49
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -47,7 +47,7 @@ import (
 )
 
 var (
-	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}})
+	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}, Dated: true})
 	Docs = content.Define[Doc](content.Source{Dir: "docs", Languages: []string{"zh-CN", "en"}})
 )
 
@@ -72,11 +72,12 @@ type Doc struct {
 | `Dir` | 必填。`content/` 下存放这个集合的文件夹，也是它在错误信息和构建里的名字。只能用字母、数字、`-` 和 `_`，不能有 `/`。 |
 | `Languages` | 可选。集合的语言，默认语言排第一：用 `tifa.Languages()` 取站点的语言，或者写一个字符串字面量的列表。设置了它之后，`content/<Dir>/` 下的第一层，每种语言一个文件夹。 |
 | `Match` | 可选。一个只保留部分文件的模式，见[哪些文件是条目](#which-files-are-entries)。 |
+| `Dated` | 可选，就地写 `true` 或 `false`。设为 `true` 时，每个条目的 front matter 都要有 `date`：缺了就让构建失败，条目的 TypeScript 类型里 `date` 是 `string`，不是可选的。草稿也要有：构建先检查日期再去掉草稿，而且 `tifa dev` 会显示草稿。不设时 `date` 是可选的，比如文档集合。 |
 
 构建读取 `content.go` 时不会运行它，所以：
 
 - `content.Define` 只能写成 `content.go` 里某个包级 `var` 的值。写在别处（另一个文件、函数、`init()`、赋值语句）会让构建失败。
-- 参数是就地写出的 `content.Source{...}` 字面量，字段要写上名字。`Dir` 和 `Match` 是字符串字面量，`Languages` 是 `tifa.Languages()` 或由字符串字面量组成的 `[]string{...}`，不能是常量或变量。
+- 参数是就地写出的 `content.Source{...}` 字面量，字段要写上名字。`Dir` 和 `Match` 是字符串字面量，`Dated` 是 `true` 或 `false`，`Languages` 是 `tifa.Languages()` 或由字符串字面量组成的 `[]string{...}`，不能是常量或变量。
 - 类型是应用模块里的一个命名结构体，并且嵌入 `content.Entry`（不是指向它的指针）。
 - 两个集合不能读同一个 `Dir`。
 - `content/` 下的每个文件夹都需要一个集合，没有 `content.go` 的应用也一样。没有任何集合读取的文件夹会让构建失败，这样就能抓出文件夹名里的拼写错误。名字以 `.` 或 `_` 开头的文件夹不管。
@@ -128,10 +129,10 @@ content/
 
 在有多语言的站点上（见[多语言站点](../guides/i18n.zh-CN.md)），写 `Languages: tifa.Languages()`，这个集合就有站点的语言，默认语言排第一。`content/<Dir>/` 下的文件夹就以它们命名。某个语言里没有版本的条目，在那个语言里就没有页面：对那个语言，`Get` 返回 `tifa.ErrNotFound`，所以返回这个错误的 `Load` 会显示 404，也不会回退到别的语言。条目的页面把 `entry.Translations` 传给 `c.SetAlternates`，这样 `hreflang` 链接只列出存在的版本。
 
-某个语言里没有版本的条目是没问题的。构建会为每个集合和每个缺失的语言打印一行：
+某个语言里没有版本的条目是没问题的，`tifa build` 对此不说什么。`tifa check` 会为每个集合和每个缺失的语言打印一行，带上最前面的几个 ID，让你看到还有哪些没翻译：
 
 ```text
-tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing (warning)
+tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing
 ```
 
 ## Front matter {#front-matter}
@@ -192,9 +193,6 @@ front matter 里的 URL，比如 `cover`，只是普通字符串。它们不会�
 const assetOrigin = "https://static.example.com/"
 
 func (p Post) Validate() error {
-	if p.Date.IsZero() {
-		return fmt.Errorf("date: a post needs one")
-	}
 	if p.Cover != "" && !strings.HasPrefix(p.Cover, assetOrigin) {
 		return fmt.Errorf("cover must start with %s", assetOrigin)
 	}
@@ -209,6 +207,8 @@ tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover m
 ```
 
 `tifatest.LoadContent` 也会运行它，所以 `go test` 以及 `tifa check` 的测试步骤，会在部署之前发现问题。
+
+`Validate` 对每个条目运行，草稿也不例外，所以规则可以用 `p.Draft` 放宽，比如「`status: draft` 的文件也要有 `draft: true`」：`if p.Status == "draft" && !p.Draft`。`tifa dev` 和 `tifatest.LoadContent` 会对草稿运行它。草稿不会进入 `tifa build` 的程序，所以程序启动时不对它运行，草稿要靠 `go test` 在部署前检查。
 
 ## 读取集合 {#reading-a-collection}
 
@@ -381,7 +381,7 @@ export function rehypeLazyImages() {
 
 ## 草稿和日期 {#drafts-and-dates}
 
-- `draft: true` 是草稿。`tifa build` 会把它排除在外，所以它的文字不在程序里。
+- `draft: true` 是草稿。`tifa build` 会把它排除在外，所以它的文字不在程序里。`Dated: true` 的集合里，草稿也要有 `date`。
 - `date` 还没到的条目在程序里，但 `All`、`In` 和 `Get` 不会返回它，其他条目的 `Translations` 也不会列出它。到了那个时刻，它会自己出现，不需要重新构建或重启。日期相同的条目会一起出现。
 - 只写日期（`2026-11-20`）表示 UTC 午夜。要给确切的时间，请写带时区的 RFC 3339：`2026-11-20T09:00:00+08:00`。
 - 程序以机器的时钟（`time.Now`）为准，不用 `tifa.WithRenderClock` 的渲染时钟。一个定时器会在下一个日期唤醒它，并且至少每分钟一次，所以当机器的时钟被设置，或机器从睡眠中醒来时，日期已过的条目会在一分钟之内出现。
@@ -463,7 +463,7 @@ func TestTagged(t *testing.T) {
 }
 ```
 
-- `tifatest.LoadContent(t)` 从当前文件夹往上找到 `go.mod` 来定位应用，用和构建相同的扫描和检查来读取 `content/`，排除草稿，隐藏日期未到的条目，并运行 `Validate`。有问题时，测试会以构建给出的消息失败。
+- `tifatest.LoadContent(t)` 从当前文件夹往上找到 `go.mod` 来定位应用，用和构建相同的扫描和检查来读取 `content/`，对每个条目（包括草稿）运行 `Validate`，再把草稿排除，并隐藏日期未到的条目。有问题时，测试会以构建给出的消息失败。
 - `tifatest.SetContent(t, c, entries...)` 把给定的条目设为某个集合的内容。`content.Entry` 的字段由你来写，`Translations` 除外，它会把 ID 相同的条目连起来。日期在未来的条目会被隐藏。不运行 `Validate`。
 - `tifatest.SetContentTime(t, tm)` 让集合按 `tm` 而不是现在，来决定哪些条目可以被看到：条目的日期不晚于 `tm` 时就显示。可以在 `LoadContent` 和 `SetContent` 之前或之后调用它。时间在整个测试里都保持在 `tm`：
 

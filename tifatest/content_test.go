@@ -185,3 +185,13 @@ func (f *fatalTB) Fatalf(format string, args ...any) {
 	f.msg = fmt.Sprintf(format, args...)
 	runtime.Goexit()
 }
+
+// Validate runs on a draft too, so a rule about drafts can be written in it. The draft itself is
+// still left out of the collection.
+func TestLoadContentValidatesDrafts(t *testing.T) {
+	t.Chdir(filepath.Join("testdata", "invaliddraft"))
+	msg := fatal(t, LoadContent)
+	if msg != "tifatest.LoadContent: tifa: content: content/blog/en/a.md: Validate: title is invalid" {
+		t.Errorf("message %q", msg)
+	}
+}

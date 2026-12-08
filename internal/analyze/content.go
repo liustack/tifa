@@ -29,8 +29,10 @@ type Content struct {
 	// File holds the entries of every collection as dist/content.json has them, drafts left out
 	// unless Options.Drafts.
 	File content.File
-	// Warnings are problems that do not stop a build, such as entries without a translation.
+	// Warnings are problems that do not stop a build.
 	Warnings []string
+	// Missing has one line per collection and language that lacks entries, see scan.Result.Missing.
+	Missing []string
 	// Markdown lists the entries of File for the Vite plugin to turn into HTML.
 	Markdown []content.Markdown
 
@@ -55,7 +57,7 @@ func ScanContent(root string, c *Content) (*Content, error) {
 	}
 	res := scan.Scan(root, c.scan, c.declared, c.opts)
 	n := &Content{Collections: c.Collections, scan: c.scan, declared: c.declared, opts: c.opts}
-	n.File, n.Warnings, n.Markdown = res.File, res.Warnings, res.Markdown
+	n.File, n.Warnings, n.Missing, n.Markdown = res.File, res.Warnings, res.Missing, res.Markdown
 	if errs := append(scanErrors(res.Errors), bodyFileErrors(n.File)...); len(errs) > 0 {
 		return nil, errs
 	}
@@ -84,6 +86,7 @@ type Collection struct {
 	Dir       string
 	Languages []string
 	Match     string
+	Dated     bool
 	// Type is T, qualified by its full import path.
 	Type string
 }
@@ -190,6 +193,7 @@ func (a *analyzer) content() *Content {
 	var colls []scan.Collection
 	var declared []string
 	byDir := map[string]*ast.Ident{}
+	byType := map[string]seenType{}
 	for _, d := range decls {
 		coll, schema, languagesAt, ok := a.declaration(d, byDir)
 		if coll.Dir != "" {
@@ -198,16 +202,27 @@ func (a *analyzer) content() *Content {
 		if !ok {
 			continue
 		}
+		// One Go type is one TypeScript type, so its collections cannot differ in Dated.
+		if first, dup := byType[coll.Type]; dup && first.dated != coll.Dated {
+			with, without := first.name, d.name.Name
+			if !first.dated {
+				with, without = without, with
+			}
+			a.errorAtDoc(docContent, d.name.Pos(), "%s and %s use the type %s but only %s has Dated: true: give them separate types, or the same Dated", without, with, shortType(types.Unalias(d.pkg.TypesInfo.Types[typeArg(d.call)].Type)), with)
+			continue
+		} else if !dup {
+			byType[coll.Type] = seenType{d.name.Name, coll.Dated}
+		}
 		c.Collections = append(c.Collections, coll)
 		colls = append(colls, scan.Collection{
-			Name: coll.Dir, Languages: coll.Languages, Match: coll.Match, Schema: schema,
+			Name: coll.Dir, Languages: coll.Languages, Match: coll.Match, Dated: coll.Dated, Schema: schema,
 			Type: shortType(d.pkg.TypesInfo.Types[typeArg(d.call)].Type), LanguagesAt: languagesAt,
 		})
 	}
 	c.scan, c.declared, c.opts = colls, declared, scan.Options{Drafts: a.opts.Drafts}
 	res := scan.Scan(a.root, colls, declared, c.opts)
 	a.errs = append(a.errs, scanErrors(res.Errors)...)
-	c.File, c.Warnings, c.Markdown = res.File, res.Warnings, res.Markdown
+	c.File, c.Warnings, c.Missing, c.Markdown = res.File, res.Warnings, res.Missing, res.Markdown
 	a.errs = append(a.errs, bodyFileErrors(c.File)...)
 	return c
 }
@@ -273,7 +288,7 @@ func (a *analyzer) declaration(d declaration, byDir map[string]*ast.Ident) (coll
 	if index == nil || len(d.call.Args) != 1 {
 		return coll, nil, "", false // the type checker reports it
 	}
-	t := info.Types[index].Type
+	t := types.Unalias(info.Types[index].Type)
 	coll.Type = types.TypeString(t, nil)
 	if !a.schemaType(t) {
 		a.errorAtDoc(docContent, index.Pos(), "%s must be a struct type of this module that embeds content.Entry, not a pointer to it", shortType(t))
@@ -350,6 +365,14 @@ func (a *analyzer) declaration(d declaration, byDir map[string]*ast.Ident) (coll
 				continue
 			}
 			coll.Match = m
+		case "Dated":
+			v, isBool := boolLit(kv.Value, info)
+			if !isBool {
+				a.errorAtDoc(docContent, kv.Value.Pos(), "Dated must be true or false written in place")
+				ok = false
+				continue
+			}
+			coll.Dated = v
 		}
 	}
 	if !hasDir {
@@ -439,4 +462,23 @@ func (a *analyzer) schemaType(t types.Type) bool {
 		}
 	}
 	return false
+}
+
+// boolLit reads the predeclared true or false written in place.
+func boolLit(e ast.Expr, info *types.Info) (v, ok bool) {
+	id, isIdent := ast.Unparen(e).(*ast.Ident)
+	if !isIdent || (id.Name != "true" && id.Name != "false") {
+		return false, false
+	}
+	c, isConst := info.Uses[id].(*types.Const)
+	if !isConst || c.Pkg() != nil {
+		return false, false
+	}
+	return id.Name == "true", true
+}
+
+// seenType is a collection met before, by the type it holds.
+type seenType struct {
+	name  string
+	dated bool
 }

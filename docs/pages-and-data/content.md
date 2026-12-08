@@ -46,7 +46,7 @@ import (
 )
 
 var (
-	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}})
+	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}, Dated: true})
 	Docs = content.Define[Doc](content.Source{Dir: "docs", Languages: []string{"zh-CN", "en"}})
 )
 
@@ -71,11 +71,12 @@ type Doc struct {
 | `Dir` | Required. The folder under `content/` that holds the collection, also its name in errors and in the build. Letters, digits, `-` and `_` only, no `/`. |
 | `Languages` | Optional. The languages of the collection, the default first: `tifa.Languages()` for the languages of the site, or a list of string literals. With it, the first level under `content/<Dir>/` is one folder per language. |
 | `Match` | Optional. A pattern that keeps only some of the files, see [Which files are entries](#which-files-are-entries). |
+| `Dated` | Optional, `true` or `false` written in place. With `true`, every entry needs a `date` in its front matter: one without it fails the build, and in the TypeScript type of the entries `date` is a `string`, not optional. A draft needs one too: the build checks it before it leaves drafts out, and `tifa dev` shows drafts. Without it, a `date` is optional, as for docs. |
 
 The build reads `content.go` without running it, so:
 
 - `content.Define` is written only as the value of a package-level `var` in `content.go`. Anywhere else (another file, a function, `init()`, an assignment) fails the build.
-- The argument is a `content.Source{...}` literal written in place, with its fields named. `Dir` and `Match` are string literals and `Languages` is `tifa.Languages()` or a `[]string{...}` of string literals, not constants or variables.
+- The argument is a `content.Source{...}` literal written in place, with its fields named. `Dir` and `Match` are string literals, `Dated` is `true` or `false`, and `Languages` is `tifa.Languages()` or a `[]string{...}` of string literals, not constants or variables.
 - The type is a named struct of the app's module that embeds `content.Entry` (not a pointer to it).
 - Two collections cannot read the same `Dir`.
 - Every folder under `content/` needs a collection, also in an app without `content.go`. A folder that no collection reads fails the build, which catches a typo in a folder name. Folders whose names start with `.` or `_` are left alone.
@@ -127,10 +128,10 @@ The versions of one entry in different languages share a translation key: the `t
 
 On a site with languages (see [A site in several languages](../guides/i18n.md)), write `Languages: tifa.Languages()` and the collection has the languages of the site, the default first. The folders under `content/<Dir>/` are named after them. An entry with no version in some language has no page in it: `Get` returns `tifa.ErrNotFound` for that language, so a `Load` that returns the error shows a 404, and nothing falls back to another language. A page of an entry passes `entry.Translations` to `c.SetAlternates` so that the `hreflang` links list only the versions that exist.
 
-An entry with no version in some language is fine. The build prints one line per collection and missing language:
+An entry with no version in some language is fine, and `tifa build` says nothing about it. `tifa check` prints one line per collection and missing language, with the first IDs, so you can see what is not translated yet:
 
 ```text
-tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing (warning)
+tifa: content: 2 entries of docs have no zh-CN version: guide, guide/routing
 ```
 
 ## Front matter
@@ -191,9 +192,6 @@ The build does not run the app's code. Rules like a list of allowed values or a 
 const assetOrigin = "https://static.example.com/"
 
 func (p Post) Validate() error {
-	if p.Date.IsZero() {
-		return fmt.Errorf("date: a post needs one")
-	}
 	if p.Cover != "" && !strings.HasPrefix(p.Cover, assetOrigin) {
 		return fmt.Errorf("cover must start with %s", assetOrigin)
 	}
@@ -208,6 +206,8 @@ tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover m
 ```
 
 `tifatest.LoadContent` runs it too, so `go test`, and the test step of `tifa check`, finds it before a deploy.
+
+`Validate` runs on each entry, a draft among them, so a rule can relax with `p.Draft`, such as "a file with `status: draft` also has `draft: true`": `if p.Status == "draft" && !p.Draft`. `tifa dev` and `tifatest.LoadContent` run it on drafts. A draft never reaches the program of `tifa build`, so the program does not run it at start, and `go test` is where a draft is checked before a deploy.
 
 ## Reading a collection
 
@@ -380,7 +380,7 @@ On a site with languages, a root-relative link in an entry that has a language, 
 
 ## Drafts and dates
 
-- `draft: true` is a draft. `tifa build` leaves it out, so its text is not in the program.
+- `draft: true` is a draft. `tifa build` leaves it out, so its text is not in the program. In a collection with `Dated: true` a draft needs a `date` too.
 - An entry whose `date` is still to come is in the program, but `All`, `In` and `Get` do not return it and the `Translations` of other entries do not list it. At that moment it shows up by itself, without a new build or a restart. Entries with the same date come out together.
 - A date alone (`2026-11-20`) is midnight UTC. For an exact time, write RFC 3339 with a zone: `2026-11-20T09:00:00+08:00`.
 - The program goes by the clock of the machine (`time.Now`), not by the render clock of `tifa.WithRenderClock`. A timer wakes it at the next date, and at least once a minute, so when the clock of the machine is set or the machine wakes from sleep, an entry whose date has passed comes out within a minute.
@@ -462,7 +462,7 @@ func TestTagged(t *testing.T) {
 }
 ```
 
-- `tifatest.LoadContent(t)` finds the app by going up from the current folder to `go.mod`, reads `content/` with the same scan and checks as the build, leaves out drafts, hides entries whose date is to come and runs `Validate`. A problem fails the test with the message the build gives.
+- `tifatest.LoadContent(t)` finds the app by going up from the current folder to `go.mod`, reads `content/` with the same scan and checks as the build, runs `Validate` on every entry, drafts included, leaves the drafts out, and hides entries whose date is to come. A problem fails the test with the message the build gives.
 - `tifatest.SetContent(t, c, entries...)` makes the given entries the content of one collection. The fields of `content.Entry` are the ones you write, apart from `Translations`, which links entries with the same ID. Entries dated in the future are hidden. `Validate` does not run.
 - `tifatest.SetContentTime(t, tm)` has the collections decide which entries can be seen at `tm` instead of now: an entry is shown when its date is not after `tm`. Call it before or after `LoadContent` and `SetContent`. The time stays at `tm` for the whole test:
 

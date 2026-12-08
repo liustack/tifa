@@ -1,5 +1,5 @@
-warning: 1 entry of blog has no en version: about
-warning: 3 entries of docs have no zh-CN version: guide, guide/data, guide/routing
+missing: 1 entry of blog has no en version: about
+missing: 3 entries of docs have no zh-CN version: guide, guide/data, guide/routing
 {
   "blog": [
     {
