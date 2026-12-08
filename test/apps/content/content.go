@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}})
+	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}, Dated: true})
 	Docs = content.Define[Doc](content.Source{Dir: "docs", Languages: []string{"zh-CN", "en"}})
 )
 
@@ -27,9 +27,6 @@ type Post struct {
 }
 
 func (p Post) Validate() error {
-	if p.Date.IsZero() {
-		return fmt.Errorf("date: a post needs one")
-	}
 	if p.Cover != "" && !strings.HasPrefix(p.Cover, assetOrigin) {
 		return fmt.Errorf("cover must start with %s", assetOrigin)
 	}

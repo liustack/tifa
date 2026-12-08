@@ -46,7 +46,7 @@ import (
 )
 
 var (
-	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}})
+	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}, Dated: true})
 	Docs = content.Define[Doc](content.Source{Dir: "docs", Languages: []string{"zh-CN", "en"}})
 )
 
@@ -71,7 +71,7 @@ type Doc struct {
 | `Dir` | Required. The folder under `content/` that holds the collection, also its name in errors and in the build. Letters, digits, `-` and `_` only, no `/`. |
 | `Languages` | Optional. The languages of the collection, the default first: `tifa.Languages()` for the languages of the site, or a list of string literals. With it, the first level under `content/<Dir>/` is one folder per language. |
 | `Match` | Optional. A pattern that keeps only some of the files, see [Which files are entries](#which-files-are-entries). |
-| `Dated` | Optional, `true` or `false` written in place. With `true`, every entry needs a `date` in its front matter: one without it fails the build, and in the TypeScript type of the entries `date` is a `string`, not optional. Without it, a `date` is optional, as for docs. |
+| `Dated` | Optional, `true` or `false` written in place. With `true`, every entry needs a `date` in its front matter: one without it fails the build, and in the TypeScript type of the entries `date` is a `string`, not optional. A draft needs one too: the build checks it before it leaves drafts out, and `tifa dev` shows drafts. Without it, a `date` is optional, as for docs. |
 
 The build reads `content.go` without running it, so:
 
@@ -192,9 +192,6 @@ The build does not run the app's code. Rules like a list of allowed values or a 
 const assetOrigin = "https://static.example.com/"
 
 func (p Post) Validate() error {
-	if p.Date.IsZero() {
-		return fmt.Errorf("date: a post needs one")
-	}
 	if p.Cover != "" && !strings.HasPrefix(p.Cover, assetOrigin) {
 		return fmt.Errorf("cover must start with %s", assetOrigin)
 	}
@@ -383,7 +380,7 @@ On a site with languages, a root-relative link in an entry that has a language, 
 
 ## Drafts and dates
 
-- `draft: true` is a draft. `tifa build` leaves it out, so its text is not in the program.
+- `draft: true` is a draft. `tifa build` leaves it out, so its text is not in the program. In a collection with `Dated: true` a draft needs a `date` too.
 - An entry whose `date` is still to come is in the program, but `All`, `In` and `Get` do not return it and the `Translations` of other entries do not list it. At that moment it shows up by itself, without a new build or a restart. Entries with the same date come out together.
 - A date alone (`2026-11-20`) is midnight UTC. For an exact time, write RFC 3339 with a zone: `2026-11-20T09:00:00+08:00`.
 - The program goes by the clock of the machine (`time.Now`), not by the render clock of `tifa.WithRenderClock`. A timer wakes it at the next date, and at least once a minute, so when the clock of the machine is set or the machine wakes from sleep, an entry whose date has passed comes out within a minute.

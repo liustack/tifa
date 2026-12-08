@@ -3,7 +3,7 @@ summary: '应用怎样把文字作为 Markdown 放在 content/ 下：content.go�
 description: '用 Markdown 文件撑起博客、文档或发布说明，构建时按 Go 结构体检查 front matter，在 Load 里像普通数据一样读取。'
 audience: app
 order: 9
-translatedFrom: eecf652629a5
+translatedFrom: eebbcdc50c49
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -47,7 +47,7 @@ import (
 )
 
 var (
-	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}})
+	Blog = content.Define[Post](content.Source{Dir: "blog", Languages: []string{"zh-CN", "en"}, Dated: true})
 	Docs = content.Define[Doc](content.Source{Dir: "docs", Languages: []string{"zh-CN", "en"}})
 )
 
@@ -72,7 +72,7 @@ type Doc struct {
 | `Dir` | 必填。`content/` 下存放这个集合的文件夹，也是它在错误信息和构建里的名字。只能用字母、数字、`-` 和 `_`，不能有 `/`。 |
 | `Languages` | 可选。集合的语言，默认语言排第一：用 `tifa.Languages()` 取站点的语言，或者写一个字符串字面量的列表。设置了它之后，`content/<Dir>/` 下的第一层，每种语言一个文件夹。 |
 | `Match` | 可选。一个只保留部分文件的模式，见[哪些文件是条目](#which-files-are-entries)。 |
-| `Dated` | 可选，就地写 `true` 或 `false`。设为 `true` 时，每个条目的 front matter 都要有 `date`：缺了就让构建失败，条目的 TypeScript 类型里 `date` 是 `string`，不是可选的。不设时 `date` 是可选的，比如文档集合。 |
+| `Dated` | 可选，就地写 `true` 或 `false`。设为 `true` 时，每个条目的 front matter 都要有 `date`：缺了就让构建失败，条目的 TypeScript 类型里 `date` 是 `string`，不是可选的。草稿也要有：构建先检查日期再去掉草稿，而且 `tifa dev` 会显示草稿。不设时 `date` 是可选的，比如文档集合。 |
 
 构建读取 `content.go` 时不会运行它，所以：
 
@@ -193,9 +193,6 @@ front matter 里的 URL，比如 `cover`，只是普通字符串。它们不会�
 const assetOrigin = "https://static.example.com/"
 
 func (p Post) Validate() error {
-	if p.Date.IsZero() {
-		return fmt.Errorf("date: a post needs one")
-	}
 	if p.Cover != "" && !strings.HasPrefix(p.Cover, assetOrigin) {
 		return fmt.Errorf("cover must start with %s", assetOrigin)
 	}
@@ -384,7 +381,7 @@ export function rehypeLazyImages() {
 
 ## 草稿和日期 {#drafts-and-dates}
 
-- `draft: true` 是草稿。`tifa build` 会把它排除在外，所以它的文字不在程序里。
+- `draft: true` 是草稿。`tifa build` 会把它排除在外，所以它的文字不在程序里。`Dated: true` 的集合里，草稿也要有 `date`。
 - `date` 还没到的条目在程序里，但 `All`、`In` 和 `Get` 不会返回它，其他条目的 `Translations` 也不会列出它。到了那个时刻，它会自己出现，不需要重新构建或重启。日期相同的条目会一起出现。
 - 只写日期（`2026-11-20`）表示 UTC 午夜。要给确切的时间，请写带时区的 RFC 3339：`2026-11-20T09:00:00+08:00`。
 - 程序以机器的时钟（`time.Now`）为准，不用 `tifa.WithRenderClock` 的渲染时钟。一个定时器会在下一个日期唤醒它，并且至少每分钟一次，所以当机器的时钟被设置，或机器从睡眠中醒来时，日期已过的条目会在一分钟之内出现。
