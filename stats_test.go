@@ -57,7 +57,9 @@ func TestStatsReadTheRuntimeAndTheProcess(t *testing.T) {
 	if after.GCCycles <= r.GCCycles || after.GCPauses <= r.GCPauses || after.GCPauseMaxTime <= 0 || after.GCPauseP50Time > after.GCPauseP99Time || after.GCPauseP99Time > after.GCPauseMaxTime {
 		t.Errorf("after a GC %+v", after)
 	}
-	if after.CPUTime <= 0 || after.GCCPUTime <= 0 || after.GCCPUTime > after.CPUTime {
+	// The GC share can be 0: the runtime times its work with the clock of the system, and on Windows
+	// a collection of this small heap can end within one tick of it.
+	if after.CPUTime <= 0 || after.GCCPUTime < 0 || after.GCCPUTime > after.CPUTime {
 		t.Errorf("CPU %v, GC %v", after.CPUTime, after.GCCPUTime)
 	}
 	p := s.Process
