@@ -1,6 +1,6 @@
 ---
-summary: 'Start a Tifa app: route.go, page.tsx, layout.tsx, URLs, `public/`, Next.js or Remix code'
-description: 'Know which folder a page, Layout or API route goes in, where images and fonts belong, and what to write in place of your Next.js or Remix habits.'
+summary: 'Project structure of a Tifa app: folders, routes, `route.go`, `page.tsx`, `layout.tsx`, static files in `public/`, Next.js or Remix habits'
+description: 'Know which folder a page, Layout or API route goes in, where static files, images and fonts belong, and what to write in place of your Next.js or Remix habits.'
 audience: app
 order: 2
 read_when:
@@ -11,11 +11,11 @@ read_when:
   - Changing the apps in examples/shop or test/apps
 ---
 
-# Writing an app
+# Folders, routes and static files
 
-This page covers how a Tifa app is laid out: how folders under `app/` become URLs, which files Tifa reads, how static files are served, and what to write in place of habits from other frameworks.
+A Tifa app is a Go program with React pages, and this page shows its folder structure: how folders under `app/` become URLs and routes, which files Tifa reads, where static files, images and fonts live, and what to write in place of habits from Next.js and other frameworks. Where Go code, queries and the database go is in [Project structure](structure.md).
 
-For a complete example, see [examples/shop](../../examples/shop). For the build, the generated files and how to set up go.mod, see [Build the program](../build-and-deploy/build.md) and [Generated files and app setup](../reference/generated-files.md).
+For a complete example, see [examples/shop](../../examples/shop). For the build, the generated files and how to set up go.mod, see [Building and cross-compiling](../build-and-deploy/build.md) and [Generated files and app setup](../reference/generated-files.md).
 
 ## Folders
 
@@ -51,11 +51,11 @@ myapp/
 
 ## URLs come from folders
 
-Every folder below `app/` is one segment of the URL: `orders` is the literal `orders`, `order+` is a parameter and `path++` is the rest of the path. [Routing](../pages-and-data/routing.md) has the rules for folder names and for routes that overlap, and the spelling of a parameter in Go and in TypeScript.
+Every folder below `app/` is one segment of the URL: `orders` is the literal `orders`, `order+` is a parameter and `path++` is the rest of the path. [File-based routing](../pages-and-data/routing.md) has the rules for folder names and for routes that overlap, and the spelling of a parameter in Go and in TypeScript.
 
 ## The files of a folder
 
-A folder has at most three convention files: `route.go`, `page.tsx`, and `layout.tsx` or `layout_.tsx`. [Routing](../pages-and-data/routing.md#the-files-of-a-folder) says what each holds and when a folder with only `route.go` is an API route.
+A folder has at most three convention files: `route.go`, `page.tsx`, and `layout.tsx` or `layout_.tsx`. [File-based routing](../pages-and-data/routing.md#the-files-of-a-folder) says what each holds and when a folder with only `route.go` is an API route.
 
 ## Static files
 
@@ -160,7 +160,7 @@ site:
 
 - The default language has no prefix, any other is the first segment of the URL: `/store/cart` is in `zh-CN` and `/en-US/store/cart` in `en-US`. `/zh-CN/store/cart` answers 308 to `/store/cart`. A route outside every folder with `_locales`, such as `/projects`, has one URL, and a language in front of it is a 404. `i18n.prefix: always` puts the default language in the URL too.
 - A route does not name its language in its folder: no `lang+` folder, no list of languages and no Layout that checks one. `c.Language()` gives the language in Go, in a `Load`, a `Layout` or a handler, and `useLanguage()` from `tifa/client` gives it in React.
-- `<html lang>`, the `hreflang` links, `x-default` and a canonical link are written by Tifa. A site with several languages needs `site.url` for them. With `site.url`, a site of one language gets a canonical link on every page too, and every site gets a sitemap, a `robots.txt` and an `llms.txt` (see [Search engines and language models](../guides/seo.md)).
+- `<html lang>`, the `hreflang` links, `x-default` and a canonical link are written by Tifa. A site with several languages needs `site.url` for them. With `site.url`, a site of one language gets a canonical link on every page too, and every site gets a sitemap, a `robots.txt` and an `llms.txt` (see [SEO, sitemaps and llms.txt](../guides/seo.md)).
 - Links stay as you write them: `<Link to="/store/cart">` becomes `/en-US/store/cart` in an `en-US` page. A link to another language, or to a route outside the folder, loads a new page, since one page holds one language.
 - Translate with the i18next adapter `tifa/i18n`, or any library that takes its language from `useLanguage()`. Load the translations synchronously: bundle them with the app and set the library up without waiting. The server render waits for nothing and reads no files, so messages that arrive later are missing from the HTML, and the browser would hydrate with other text. Format numbers and dates with the language too (see [Formatting so hydration matches](../pages-and-data/server-render.md#formatting-so-hydration-matches)).
 - A shared cache in front of a page with `Cache` keeps each language under its own URL.
@@ -171,18 +171,18 @@ The [guide](../guides/i18n.md) goes through all of it: translating, the language
 
 ## Where to read next
 
-- [Routing](../pages-and-data/routing.md): how folders become URLs, and the files of a folder.
+- [File-based routing](../pages-and-data/routing.md): how folders become URLs, and the files of a folder.
 - [Layouts](../pages-and-data/layouts.md): `layout.tsx` and `Layout`, `layout_.tsx`, and what to write instead of route groups.
 - [Loading data](../pages-and-data/loading-data.md): `Load` in `route.go`, `page.tsx`, `route.gen`, and how `Load` may use `Ctx`.
-- [Method handlers](../pages-and-data/handlers.md): `POST` and the other methods, typed input, files, and calling them from the browser.
+- [POST handlers](../pages-and-data/handlers.md): `POST` and the other methods, typed input, files, and calling them from the browser.
 - [Links and navigation](../pages-and-data/navigation.md): `Link`, `navigate`, `useSearch` and the types of query parameters.
 - [Title and meta tags](../pages-and-data/head.md): the head of a page.
 - [Errors and 404](../pages-and-data/errors.md): what Go returns, `ErrorBoundary` and which one shows.
-- [Ctx](../reference/ctx.md) and [JSON rules](../reference/json.md): the methods of `*tifa.Ctx`, and which Go types `Load` and handlers may take and return.
-- [Render switches and caches](../pages-and-data/ssr-and-cache.md): `SSR`, `Memo`, `Cache`, and query parameters in the server render.
-- [The server render](../pages-and-data/server-render.md): what the server has, components to load only in the browser, Intl and Temporal.
-- [Styles](../pages-and-data/styles.md): CSS, Tailwind CSS and shadcn/ui.
-- [Hooks](../pages-and-data/hooks.md): `app/hooks.go` and `app/setup.ts`.
-- [Testing](../pages-and-data/testing-apps.md): tests with `go test` and `tifatest`.
-- [Testing pages](../pages-and-data/testing-pages.md): page components with Vitest, and pages in a browser with Playwright.
-- [Deploy by hand](../build-and-deploy/deploy-by-hand.md#pages-open-while-you-deploy): what pages open in a browser do when you deploy a new version.
+- [Ctx](../reference/ctx.md) and [Go to TypeScript types](../reference/json.md): the methods of `*tifa.Ctx`, and which Go types `Load` and handlers may take and return.
+- [SSR and page caching](../pages-and-data/ssr-and-cache.md): `SSR`, `Memo`, `Cache`, and query parameters in the server render.
+- [Server rendering and hydration errors](../pages-and-data/server-render.md): what the server has, components to load only in the browser, Intl and Temporal.
+- [CSS, Tailwind and shadcn/ui](../pages-and-data/styles.md): CSS, Tailwind CSS and shadcn/ui.
+- [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md): `app/hooks.go` and `app/setup.ts`.
+- [Testing Go handlers](../pages-and-data/testing-apps.md): tests with `go test` and `tifatest`.
+- [Testing React pages](../pages-and-data/testing-pages.md): page components with Vitest, and pages in a browser with Playwright.
+- [Deploy manually with systemd](../build-and-deploy/deploy-by-hand.md#pages-open-while-you-deploy): what pages open in a browser do when you deploy a new version.

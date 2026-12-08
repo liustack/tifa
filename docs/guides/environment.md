@@ -1,6 +1,6 @@
 ---
-summary: 'How an environment value reaches a page: Load, `import.meta.env.VITE_*`, `process.env`'
-description: 'Get a value that differs per environment, such as an API URL or a public key, into a page on purpose, while secrets stay on the server.'
+summary: 'Environment variables in a Tifa app: how a value reaches a page, `import.meta.env.VITE_*`, `process.env`, secrets'
+description: 'Get an environment variable such as an API URL or a public key into a page on purpose, while secrets stay on the server.'
 audience: app
 order: 10
 read_when:
@@ -10,9 +10,9 @@ read_when:
   - Deciding where a secret lives
 ---
 
-# Values from the environment
+# Environment variables
 
-In Tifa the environment and the secrets stay in the Go process. The program reads its settings when it starts: flags, environment variables, `.env` and the file of `-c`, and for the settings of Tifa itself `tifa.yaml` (see [Configuration](../build-and-deploy/config.md)). The front-end build never sees them. Vite does not read `.env` (`envDir: false`), and the build of one app runs in every environment.
+In Tifa the environment variables and the secrets stay in the Go process, so a page does not read them from `process.env` or `import.meta.env.VITE_*`. The program reads its settings when it starts: flags, environment variables, `.env` and the file of `-c`, and for the settings of Tifa itself `tifa.yaml` (see [Configuration](../build-and-deploy/config.md)). The front-end build never sees them. Vite does not read `.env` (`envDir: false`), and the build of one app runs in every environment.
 
 To give a value to the browser, return it from `Load`, or from a `Layout` for every page below it. That line of Go is the only way a value reaches a page, so it is always written on purpose and easy to find.
 

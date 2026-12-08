@@ -13,11 +13,11 @@ read_when:
 
 # Deploy to Kubernetes
 
-A Tifa app is one static program, so its image holds that program and nothing else. This page has the manifests around the image of [Run on a container platform](containers.md) and the choices that are Tifa's: the probe, the stop time, the migrations and where the data lives.
+A Tifa app is one static program, so its image holds that program and nothing else. This page has the manifests around the image of [Docker and container platforms](containers.md) and the choices that are Tifa's: the probe, the stop time, the migrations and where the data lives.
 
 ## When to use it
 
-[`tifa deploy`](deploy.md#deploy-with-tifa-deploy) is the shorter way for one app on one server, and it needs no container. Use Kubernetes when your team already runs a cluster, when several copies of the app must serve at once, or when a platform rule says everything ships as an image. Nothing in Tifa needs it.
+[`tifa deploy`](deploy.md#deploy-to-a-vps) is the shorter way for one app on one server, and it needs no container. Use Kubernetes when your team already runs a cluster, when several copies of the app must serve at once, or when a platform rule says everything ships as an image. Nothing in Tifa needs it.
 
 ## The image
 
@@ -87,7 +87,7 @@ spec:
 - **Stop time.** On SIGTERM the program stops listening, gives requests in flight `server.shutdown_timeout`, cancels the ones left and waits as long again, then runs `OnShutdown` for as long once more (see [Run it](deploy-by-hand.md#run-it)). That is up to 3 times the setting: 30 seconds with the default of 10. `terminationGracePeriodSeconds` must be longer than that plus the `preStop` pause, or the kubelet sends SIGKILL in the middle of it. The `preStop` pause (Kubernetes 1.30 and later) keeps the pod in the Service for 5 more seconds, so that the proxies that still send it requests have dropped it by the time the program stops listening.
 - **CPU and memory.** The program sizes `ssr.vms` and `GOMEMLIMIT` from the CPU limit and the memory limit of the pod. The example sets a memory limit and no CPU limit, so the pod is not throttled, and so it sees every CPU of the node: `SSR_VMS` gives it as many VMs as the CPUs it requests. Size the memory by [Memory](../reference/performance.md#memory): about 50 MiB for the process, up to 40 MiB for each VM and `ssr.memo_size` (64 MiB, 32 MiB below 768 MiB of memory) for the render memo.
 - **Several pods.** Each pod has its own render memo in memory, and sessions kept in the default in-memory store would not be shared. The store of a new app is the database, which every pod shares.
-- A loop that the app starts in `OnStart` (see [Background work](../guides/jobs.md)) runs in each pod. Write it so that two pods can run it at the same time.
+- A loop that the app starts in `OnStart` (see [Background jobs and cron](../guides/jobs.md)) runs in each pod. Write it so that two pods can run it at the same time.
 
 ## A Service and an Ingress
 
@@ -163,7 +163,7 @@ kubectl wait --for=condition=complete --timeout=10m job/notes-migrate-1-4-0
 kubectl set image deployment/notes notes=registry.example.com/notes:1.4.0
 ```
 
-A Job is not changed once it exists, so give it a name for the release. With Helm, make the same Job a `pre-upgrade` hook (`helm.sh/hook: pre-install,pre-upgrade`) and Helm waits for it before it touches the Deployment. When the Job fails, nothing rolls out and the old pods keep serving. The `migrate` command of a new app opens the SQLite file. For Postgres, change it as in [Postgres](../guides/database.md#postgres), and it stays the same command (see [Commands of the app](../guides/commands.md)).
+A Job is not changed once it exists, so give it a name for the release. With Helm, make the same Job a `pre-upgrade` hook (`helm.sh/hook: pre-install,pre-upgrade`) and Helm waits for it before it touches the Deployment. When the Job fails, nothing rolls out and the old pods keep serving. The `migrate` command of a new app opens the SQLite file. For Postgres, change it as in [Postgres](../guides/database.md#postgres), and it stays the same command (see [CLI commands and seeding](../guides/commands.md)).
 
 Keep `OnStart` running the migrations as well: it finds nothing to do after the Job, and a pod started by hand or by an old manifest still gets its tables.
 
@@ -171,7 +171,7 @@ Keep `OnStart` running the migrations as well: it finds nothing to do after the 
 
 What works depends on the database, and the choice is yours.
 
-**Postgres.** Pods hold no state, so any number of replicas works, with the Deployment above. Uploads that handlers write to a folder need a volume that all pods mount for writing (`ReadWriteMany`), or object storage (see [Uploads](../guides/uploads.md)).
+**Postgres.** Pods hold no state, so any number of replicas works, with the Deployment above. Uploads that handlers write to a folder need a volume that all pods mount for writing (`ReadWriteMany`), or object storage (see [File uploads](../guides/uploads.md)).
 
 **SQLite.** The file belongs to one pod. Use one replica, a `PersistentVolumeClaim` on `/data`, and the `Recreate` strategy, which stops the old pod before it starts the new one. A rolling update would run two pods on one SQLite file, which is not what SQLite is made for, and a `ReadWriteOnce` volume often cannot be mounted by both anyway. The price is a short pause on each update. Visitors get errors from the Service for as long as the new pod needs to start.
 

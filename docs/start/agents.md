@@ -1,6 +1,6 @@
 ---
-summary: 'Working on a Tifa app with a coding agent: AGENTS.md, Tifa skill, Claude Code, Cursor, Codex, `tifa agents`'
-description: 'Give Claude Code, Cursor, Codex or another coding agent the conventions and docs of the Tifa version your app uses, and keep them current.'
+summary: 'AGENTS.md and the Tifa skill for coding agents: Claude Code, Cursor, Codex, GitHub Copilot, `tifa agents`'
+description: 'Give Claude Code, Cursor, Codex or another coding agent the AGENTS.md and the docs of the Tifa version your app uses, and keep them up to date.'
 audience: app
 order: 5
 read_when:
@@ -9,7 +9,9 @@ read_when:
   - Using Codex or Gemini CLI on a Tifa app
 ---
 
-# Use Tifa with a coding agent
+# AGENTS.md and coding agents
+
+Coding agents such as Claude Code, Cursor and Codex read an `AGENTS.md` file in your project, and some read skills too. Tifa writes both for your app, from the Tifa version it uses, so the agent knows the conventions and where the docs are.
 
 ## Start an app
 

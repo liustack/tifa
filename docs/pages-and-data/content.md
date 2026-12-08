@@ -1,6 +1,6 @@
 ---
-summary: 'Keep writing as Markdown under content/: content.go, front matter, slugs, drafts, remark'
-description: 'Run a blog, docs or release notes from Markdown files whose front matter the build checks against a Go struct, and read them in Load like any data.'
+summary: 'Markdown and front matter in a Tifa app: collections under content/, content.go, slugs, drafts, remark'
+description: 'Run a Markdown blog, docs or release notes from files under content/, with front matter checked against a Go struct, and read the entries in Load like any data.'
 audience: app
 order: 9
 read_when:
@@ -14,7 +14,9 @@ read_when:
   - Changing the content package, internal/content, the content checks in internal/analyze or the Markdown steps of js/vite/plugin.js
 ---
 
-# Content
+# Markdown and front matter
+
+To run a blog or a docs site from Markdown files, put them under `content/` with front matter that the build checks against a Go struct.
 
 A collection is a folder of Markdown files under `content/` that the app reads in Go as typed values: a blog, a set of docs, release notes. The build reads the files, checks every front matter against a Go struct, turns each body into HTML and puts the result into the program. At run time a `Load` or a handler reads the entries like any other data, and nothing is parsed.
 
@@ -126,7 +128,7 @@ With `Languages`, every entry is in a language folder, the default language too.
 
 The versions of one entry in different languages share a translation key: the `translationKey` of the front matter, or the ID. So files with the same path are translations of each other, and `translationKey` links files with different paths, such as `launch` in the test app. One language has each key once. `Entry.Translations` lists the versions that can be seen now, in the order of `Languages`, the entry itself included, each as `{Language, ID, Slug, Path}`. Links between languages and `hreflang` come from there.
 
-On a site with languages (see [A site in several languages](../guides/i18n.md)), write `Languages: tifa.Languages()` and the collection has the languages of the site, the default first. The folders under `content/<Dir>/` are named after them. An entry with no version in some language has no page in it: `Get` returns `tifa.ErrNotFound` for that language, so a `Load` that returns the error shows a 404, and nothing falls back to another language. A page of an entry passes `entry.Translations` to `c.SetAlternates` so that the `hreflang` links list only the versions that exist.
+On a site with languages (see [Internationalization (i18n)](../guides/i18n.md)), write `Languages: tifa.Languages()` and the collection has the languages of the site, the default first. The folders under `content/<Dir>/` are named after them. An entry with no version in some language has no page in it: `Get` returns `tifa.ErrNotFound` for that language, so a `Load` that returns the error shows a 404, and nothing falls back to another language. A page of an entry passes `entry.Translations` to `c.SetAlternates` so that the `hreflang` links list only the versions that exist.
 
 An entry with no version in some language is fine, and `tifa build` says nothing about it. `tifa check` prints one line per collection and missing language, with the first IDs, so you can see what is not translated yet:
 
@@ -148,7 +150,7 @@ tags: [search]
 ---
 ```
 
-Its keys are the `json` names of the fields of the schema struct, and the build checks them with the same JSON rules as `Load` results and handler inputs ([JSON rules](../reference/json.md)).
+Its keys are the `json` names of the fields of the schema struct, and the build checks them with the same JSON rules as `Load` results and handler inputs ([Go to TypeScript types](../reference/json.md)).
 
 - A field may be a string, number, bool, `time.Time`, pointer, slice, map with string keys or nested struct. `time.Time` takes `2006-01-02` (midnight UTC) and RFC 3339, quoted or not. Types that read their own JSON, `[]byte`, `time.Duration`, interfaces and the json options other than `omitempty` and `omitzero` (such as `,string`) fail the build.
 - A field is required unless it is a pointer, slice or map, or has `omitempty` or `omitzero`. This is the same rule as for optional fields in the TypeScript types of the page.

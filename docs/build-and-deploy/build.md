@@ -1,6 +1,6 @@
 ---
-summary: 'Build the program with `tifa build`: the steps, languages, debug info, building for another system, notices to ship, go.mod'
-description: 'Turn your app into one executable for your own system or a server''s, with debug info when you need it and the notices to ship with it.'
+summary: 'Build a Tifa app into one executable with `tifa build` and cross-compile it for another system: the steps, languages, debug info, notices to ship, go.mod'
+description: 'Turn your app into one executable, cross-compile it for a Linux server from your own machine, add debug info when you need it, and ship the notices with it.'
 audience: app
 order: 8
 read_when:
@@ -9,9 +9,9 @@ read_when:
   - Debugging the built program with Delve, or passing your own -ldflags
 ---
 
-# Build the program
+# Building and cross-compiling
 
-`tifa build` turns an app into one executable. This page covers what it does, what it stops on, how to build for another system and what goes in `go.mod`.
+`tifa build` turns an app into one executable. It is pure Go, so you can cross-compile it for a Linux server from your Mac or Windows machine. This page covers what it does, what it stops on, how to build for another system and what goes in `go.mod`.
 
 ## `tifa build`
 
@@ -21,10 +21,10 @@ tifa build [--dir app-root] [-o output-path] [--debug-info]
 
 1. Statically analyzes `app/`, `app/hooks.go` included, and the root package. If a convention is broken, it prints `file:line: reason` for each problem and exits.
 2. Writes the generated code into `.tifa/`. Only files whose content changed are rewritten, and files no longer generated are deleted.
-3. Bundles with the app's own Vite, which runs on Node, and writes the output to `.tifa/dist/`. See [Frontend output](../reference/build-output.md#frontend-output). Tifa runs one Node process for the whole build, with `NODE_ENV=production` whatever the shell sets, so the build always uses the production build of React. It also reads the exports of `page.tsx` and `layout.tsx` with Vite's parser for step 2. An app without pages builds without Node, unless its content collections have entries (see [Content](../pages-and-data/content.md#markdown-to-html)). The executable never needs Node.
+3. Bundles with the app's own Vite, which runs on Node, and writes the output to `.tifa/dist/`. See [Frontend output](../reference/build-output.md#frontend-output). Tifa runs one Node process for the whole build, with `NODE_ENV=production` whatever the shell sets, so the build always uses the production build of React. It also reads the exports of `page.tsx` and `layout.tsx` with Vite's parser for step 2. An app without pages builds without Node, unless its content collections have entries (see [Markdown and front matter](../pages-and-data/content.md#markdown-to-html)). The executable never needs Node.
 4. Runs `CGO_ENABLED=0 go build -o <output> -trimpath -ldflags=-w ./.tifa`. The default output is `bin/<last segment of the module path>`, not counting a major version suffix such as `/v2`, with `.exe` added when the build is for Windows (the `GOOS` of the environment, see below). A build for any other system writes the bare name, and `-o` is used as given. The generated main embeds `.tifa/dist/` into the executable with `//go:embed all:dist`. `-trimpath` and `-w` leave out the folders of the build machine and the debug info, see "Debug info" below.
 
-The analysis also reads `content.go` and the `content/` folder, and prints their problems in the same form (see [Content](../pages-and-data/content.md#errors)). It prints a warning for each collection and language with entries that have no translation, and lists the entries that wait for their date.
+The analysis also reads `content.go` and the `content/` folder, and prints their problems in the same form (see [Markdown and front matter](../pages-and-data/content.md#errors)). It prints a warning for each collection and language with entries that have no translation, and lists the entries that wait for their date.
 
 The analysis also checks the session of the app (see [Sessions](../pages-and-data/sessions.md)). `tifa build` and `tifa check` stop on each of these:
 
@@ -47,7 +47,7 @@ The analysis finds the areas of the app: each folder of `app/` with a `_locales`
 - A `lang` in `htmlAttributes`, in the `documentHead` of the root Layout or in a `head`, on a site with languages. Tifa writes the `lang` of `<html>`.
 - A `Languages` of a content collection that is neither `tifa.Languages()` nor a list of string literals.
 
-`tifa.Languages()` gives the same list under `tifa build`, `tifa dev`, `go test` and `go run`. The two Tifa commands build it into the program with `-ldflags -X`, next to your own `-ldflags`. The other two read the `_locales` folders and `tifa.yaml` of the module. Under `tifa dev`, adding, removing or renaming a `_locales/<language>.json` (a draft too) runs all the steps again: the analysis, the code generation, the bundle, go build and the conversion of the Markdown. See [A site in several languages](../guides/i18n.md).
+`tifa.Languages()` gives the same list under `tifa build`, `tifa dev`, `go test` and `go run`. The two Tifa commands build it into the program with `-ldflags -X`, next to your own `-ldflags`. The other two read the `_locales` folders and `tifa.yaml` of the module. Under `tifa dev`, adding, removing or renaming a `_locales/<language>.json` (a draft too) runs all the steps again: the analysis, the code generation, the bundle, go build and the conversion of the Markdown. See [Internationalization (i18n)](../guides/i18n.md).
 
 ### Debug info
 
@@ -82,7 +82,7 @@ GOOS=linux GOARCH=amd64 $(go tool -n tifa) build -o bin/myapp-linux
 
 `go tool -n tifa` prints the path of the Tifa command for this machine without running it. `GOOS=linux go tool tifa build` does not work: `GOOS` then also applies to building the Tifa command itself, which fails to start with `exec format error`.
 
-`go tool tifa deploy` does this for you: it asks the server for its system and builds for it (see [Deploy with tifa deploy](deploy.md#deploy-with-tifa-deploy)).
+`go tool tifa deploy` does this for you: it asks the server for its system and builds for it (see [Deploy to a VPS](deploy.md#deploy-to-a-vps)).
 
 ### Notices to ship with the program
 

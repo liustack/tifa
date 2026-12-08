@@ -1,6 +1,6 @@
 ---
-summary: 'What an error you return becomes, who sees its text, 404 and ErrorBoundary'
-description: 'Return any error without leaking its details to visitors, give them a clear sentence when you choose to, and show 404s and errors where they belong.'
+summary: 'Errors and 404 pages: what an error you return becomes, who sees its text, the 404 page and ErrorBoundary'
+description: 'Show your own 404 page, return an error without leaking details to visitors, give them a clear sentence when you choose to, and show errors where they belong.'
 audience: app
 order: 7
 read_when:
@@ -10,6 +10,8 @@ read_when:
 ---
 
 # Errors and 404
+
+A page that does not exist shows a 404, and an error you return never leaks its text to visitors. This page shows how to change both, with your own 404 page.
 
 ## What an error you return becomes
 
@@ -43,13 +45,13 @@ func POST(c *tifa.Ctx, in ShipInput) (Shipment, error) {
 ```
 
 - Wrapping does not change this. Tifa looks for these types with `errors.Is` and `errors.As`, so `fmt.Errorf("ship: %w", tifa.Fields{...})` is still a 422. A wrapped `tifa.Error` shows only its `Message`, not the text around it.
-- `tifa.Fields` is a map with an `Error` method, so an empty `tifa.Fields{}` returned as an `error` is not nil. End a validator with `return fields.Err()` (see [Method handlers](handlers.md#method-handlers-with-input-and-result)).
+- `tifa.Fields` is a map with an `Error` method, so an empty `tifa.Fields{}` returned as an `error` is not nil. End a validator with `return fields.Err()` (see [POST handlers](handlers.md#method-handlers-with-input-and-result)).
 - A plain error from a `Validate` method is unexpected, like one from the handler. Only `tifa.Error` and `tifa.Fields` reach the visitor.
-- When the request body or the query string cannot be decoded, the handler does not run. Tifa answers with a fixed short message (400, 413, 415 or 408), with no Go type names in it (see [Method handlers](handlers.md#method-handlers-with-input-and-result)).
+- When the request body or the query string cannot be decoded, the handler does not run. Tifa answers with a fixed short message (400, 413, 415 or 408), with no Go type names in it (see [POST handlers](handlers.md#method-handlers-with-input-and-result)).
 
 ### OnError
 
-`OnError` in `app/hooks.go` gets every unexpected error once, a panic in `Load`, a handler or `OnRequest` included. It returns the `tifa.Error` the visitor sees. Report to your error tracker and write the log there (see [Hooks](hooks.md#hooksgo)). Without it, Tifa logs the error and answers 500. When `OnError` returns a status outside 400 to 599, the answer is 500, and an empty `Message` becomes the status text.
+`OnError` in `app/hooks.go` gets every unexpected error once, a panic in `Load`, a handler or `OnRequest` included. It returns the `tifa.Error` the visitor sees. Report to your error tracker and write the log there (see [Middleware, startup and graceful shutdown](hooks.md#hooksgo)). Without it, Tifa logs the error and answers 500. When `OnError` returns a status outside 400 to 599, the answer is 500, and an empty `Message` becomes the status text.
 
 ### What the browser gets
 

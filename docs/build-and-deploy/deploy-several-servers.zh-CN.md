@@ -3,7 +3,7 @@ summary: '把一个应用放在你的负载均衡器后面的几台服务器上�
 description: '把应用放到几台服务器上，一台宕机网站照样在线，部署一台接一台进行，并知道应用该把什么放到共享位置。'
 audience: app
 order: 23
-translatedFrom: d2b09e8ca542
+translatedFrom: d3a8e1d8f7a1
 read_when:
   - '一台服务器不够用了，或者一台服务器宕机不能让整个站点停掉'
   - '在 TIFA_DEPLOY_HOST 或 --host 里写几台服务器，或者命令因为 deploy.front 是 none、nginx 或 cloudflare 而拒绝了几台服务器'
@@ -30,7 +30,7 @@ deploy:
 
 有几台服务器时，`server.addr` 只接受 `":port"` 这种写法，因为适合某一台的地址不是其他几台的地址。setup 会拒绝 `10.0.0.5:9527` 和默认的 `127.0.0.1:9527`，并说明原因。每台服务器都监听这个端口，所以它必须在每台上都空着。
 
-服务器的写法和一台时一样，几台之间用逗号隔开，按[用 tifa deploy 部署](deploy.zh-CN.md#deploy-with-tifa-deploy)里的顺序，先找到的为准：
+服务器的写法和一台时一样，几台之间用逗号隔开，按[部署到 VPS](deploy.zh-CN.md#deploy-to-a-vps)里的顺序，先找到的为准：
 
 ```sh
 # .env
@@ -85,7 +85,7 @@ setup 最后列出要填进负载均衡器的目标和健康检查，`~/.tifa/co
 
 - **会话。** 默认的存储把会话放在程序的内存里，所以访客在一台服务器上登录了，到下一台就是未登录。给应用一个每台服务器都能访问的[自己的存储](../pages-and-data/sessions.zh-CN.md#where-to-store-sessions)，比如 Postgres 或 Redis。
 - **数据。** SQLite 是一台机器上的一个文件。每台服务器会有自己的一份，订单和用户各不相同。用一个每台服务器都能通过网络访问的数据库，比如 Postgres（见 [Postgres](../guides/database.zh-CN.md#postgres)）。
-- **上传的文件。** 写在一台服务器磁盘上的文件，其他服务器上没有。把文件放在对象存储里，比如 S3 或 R2（见[上传文件](../guides/uploads.zh-CN.md#uploads)）。
-- **后台任务。** 在 `OnStart` 里启动的循环会在每台服务器上运行。只能运行一次的工作，比如每天一封邮件，需要在共享的数据库里加锁。[后台任务](../guides/jobs.zh-CN.md#limits)里的队列在 SQLite 文件里，所以只有一台机器上的程序够得着它。
+- **上传的文件。** 写在一台服务器磁盘上的文件，其他服务器上没有。把文件放在对象存储里，比如 S3 或 R2（见[文件上传](../guides/uploads.zh-CN.md#file-uploads)）。
+- **后台任务。** 在 `OnStart` 里启动的循环会在每台服务器上运行。只能运行一次的工作，比如每天一封邮件，需要在共享的数据库里加锁。[后台任务和定时任务（cron）](../guides/jobs.zh-CN.md#limits)里的队列在 SQLite 文件里，所以只有一台机器上的程序够得着它。
 - **迁移。** 迁移放在 `OnStart` 里时，第一台启动的服务器做迁移，其他服务器看到的表已经改好了。有几台服务器时，用 `release_command: migrate` 在切换之前运行一次更清楚。
 - **`.env` 里的设置。** `tifa deploy env` 把同一个值写到每台服务器。在一台服务器上手动设的值只留在那台。

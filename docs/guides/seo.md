@@ -1,6 +1,6 @@
 ---
-summary: 'How search engines and language models find a Tifa site: site.url, sitemap.xml, robots.txt, llms.txt, og tags'
-description: 'Let search engines find every public page through a sitemap, let ChatGPT and Claude read your posts as Markdown, and make shared links show a card.'
+summary: 'SEO for a Tifa site: sitemap.xml, robots.txt, llms.txt, share cards, `site.url`'
+description: 'Let search engines find every public page through a sitemap, let ChatGPT and Claude read your posts through llms.txt, and make shared links show a card.'
 audience: app
 order: 8
 read_when:
@@ -12,9 +12,9 @@ read_when:
   - Keeping pages that need sign-in, a cart or a checkout out of the sitemap
 ---
 
-# Search engines and language models
+# SEO, sitemaps and llms.txt
 
-You want people to find your site in search results and in the answers of ChatGPT, Claude and the like. By the end, search engines get a sitemap of every public page with its date and its versions in other languages, and language models get a short index of the site and the text of your posts as Markdown.
+You want people to find your site in search results and in the answers of ChatGPT, Claude and the like. By the end, search engines get a sitemap of every public page with its date and its versions in other languages, and language models get a short index of the site (llms.txt) and the text of your posts as Markdown.
 
 It all comes from one setting and one function. The code below is from [test/apps/i18n](../../test/apps/i18n) and [examples/shop](../../examples/shop/app/sitemap.go).
 

@@ -3,7 +3,7 @@ summary: '调整渲染队列、长请求和虚拟机栈：被拒绝的渲染是�
 description: '不让上传和流在 10 秒后被切断，决定渲染排队太多时访客看到什么，并让嵌套很深的页面也能渲染。'
 audience: app
 order: 18
-translatedFrom: 494f1b240f17
+translatedFrom: ba0071a9657e
 read_when:
   - '上传、下载或流在大约 10 秒后被切断，或者某个处理函数需要比读写超时更长的时间'
   - '修改渲染队列，或者决定它拒绝一次渲染时访客看到什么'
@@ -18,7 +18,7 @@ read_when:
 
 当每个 VM 都忙时，最多有 `ssr.queue_limit` 个渲染等待，最长等 `ssr.wait_timeout`。先到的那个限制会拒绝这次渲染。默认是 32 个等待的渲染和 3 秒的等待。程序的 VM 还没到 `ssr.vms` 个时，一个发现所有 VM 都在忙的渲染还会让它再加载一个（见 [`ssr.vms`](../reference/settings.zh-CN.md#settings)），这个 VM 加载期间，等待的渲染可以比 `ssr.queue_limit` 多一个：等它的那个渲染，假如程序启动时就加载了这个 VM，本来会直接用上它。`ssr.timeout` 仍然只限制在 VM 里执行的时间，默认 3 秒。客户端取消或池关闭也会结束等待。一次渲染的最坏情况是两个限制相加：最多 3 秒等 VM，然后最多 3 秒运行（`ssr.timeout`），SSR 部分一共 6 秒，在 10 秒的 `server.write_timeout` 之内。`OnRequest`、`Load`、编码、压缩和写响应共用同一个写超时，所以调高任何一个值时，要给它们留出余地。
 
-要看渲染是否在等待或被拒绝，请看 `tifa.Stats()` 里的 `Queued` 和 `Rejected`：[观察运行中的应用](monitoring.zh-CN.md)说了怎样读它们。
+要看渲染是否在等待或被拒绝，请看 `tifa.Stats()` 里的 `Queued` 和 `Rejected`：[监控和 Prometheus 指标](monitoring.zh-CN.md)说了怎样读它们。
 
 过载的响应用 Go 写的一个小 HTML 页面，状态 503，带 `Retry-After: 1` 和 `Cache-Control: no-store`，没有 ETag。它们不会被缓存、重新渲染，也不会发给 `OnError`。`OnRequest` 可以处理 `next(c)` 返回的错误。渲染 404 或错误页面用的是同样的限制。真正的渲染失败或渲染超时仍然交给 `OnError`。
 
@@ -127,7 +127,7 @@ func OnRequest(c *tifa.Ctx, next func(*tifa.Ctx) error) error {
 - 这个请求的每个 `Load` 和处理函数，从 `c.Context()` 拿到的都是这个 context。
 - 跑过截止时间的调用返回 `context.DeadlineExceeded`，它和别的错误一样交给 `OnError`。不接收 context 的调用不会被停下。
 - 只想限制某一个慢调用，就在调用它的地方同样包一层：`context.WithTimeout(c.Context(), 2*time.Second)`。
-- SQLite 的 `busy_timeout`（默认 5 秒）自己就限制了等写锁的时间，见[在 SQLite 里保存数据](../guides/database.zh-CN.md)。
+- SQLite 的 `busy_timeout`（默认 5 秒）自己就限制了等写锁的时间，见[生产环境里的 SQLite](../guides/database.zh-CN.md)。
 
 ## 栈深度 {#stack-depth}
 

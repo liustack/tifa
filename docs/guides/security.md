@@ -44,7 +44,7 @@ Pages, JSON, errors and static files all carry them. They are set before `OnRequ
 
 ### Data in a page cannot close its script
 
-What `Load` returns is written into the page's HTML. Tifa escapes `<`, `>`, `&` and two line separators there, so no text of your data can end the script element that carries it. See [JSON rules](../reference/json.md).
+What `Load` returns is written into the page's HTML. Tifa escapes `<`, `>`, `&` and two line separators there, so no text of your data can end the script element that carries it. See [Go to TypeScript types](../reference/json.md).
 
 ### Pages with `Cache` are anonymous
 
@@ -56,7 +56,7 @@ An error that `Load`, a handler or a `Validate` method returns, other than `tifa
 
 ### Every way in is a folder
 
-Code runs for a request only as the `Load`, `Layout` or method handler of a `route.go`. There is no function the browser calls by name. `tifa routes` prints every route and every address Tifa answers on its own, such as `/sitemap.xml`, and `OnRequest` is the one place every request to a route passes: pages, navigation data, API routes and unmatched URLs. It does not run for static files or for a write refused as cross-site. See [Philosophy](../start/philosophy.md#one-address-for-each-write) and [Hooks](../pages-and-data/hooks.md#hooksgo).
+Code runs for a request only as the `Load`, `Layout` or method handler of a `route.go`. There is no function the browser calls by name. `tifa routes` prints every route and every address Tifa answers on its own, such as `/sitemap.xml`, and `OnRequest` is the one place every request to a route passes: pages, navigation data, API routes and unmatched URLs. It does not run for static files or for a write refused as cross-site. See [Philosophy](../start/philosophy.md#one-address-for-each-write) and [Middleware, startup and graceful shutdown](../pages-and-data/hooks.md#hooksgo).
 
 ### Building needs no secrets
 
@@ -80,7 +80,7 @@ Every answer already carries a base policy that stops framing by other sites, an
 
 ### Keep secrets out of what `Load` returns
 
-Everything a `Load` or `Layout` returns is in the page, and every visitor can read it. Never return a `tifa.Secret`, a token or a password. Keep secrets in the environment or `.env` on the server, and `.env` out of git. Vite does not read `.env`, but a variable that starts with `VITE_` in the shell that runs `tifa build` goes into the browser bundle. See [Values from the environment](environment.md).
+Everything a `Load` or `Layout` returns is in the page, and every visitor can read it. Never return a `tifa.Secret`, a token or a password. Keep secrets in the environment or `.env` on the server, and `.env` out of git. Vite does not read `.env`, but a variable that starts with `VITE_` in the shell that runs `tifa build` goes into the browser bundle. See [Environment variables](environment.md).
 
 ### Clean HTML that visitors write
 
@@ -88,7 +88,7 @@ Everything a `Load` or `Layout` returns is in the page, and every visitor can re
 
 ### Check uploads
 
-The body limit caps one request. The name, the size and the `Content-Type` of an uploaded file come from the client. Decide what a file is from its bytes and accept a short list. Make the file name yourself and never join a client's name into a path. Serve files with `X-Content-Type-Options: nosniff`, and check `tifa.Session` before serving a file that only its owner may see. See [Uploads](uploads.md).
+The body limit caps one request. The name, the size and the `Content-Type` of an uploaded file come from the client. Decide what a file is from its bytes and accept a short list. Make the file name yourself and never join a client's name into a path. Serve files with `X-Content-Type-Options: nosniff`, and check `tifa.Session` before serving a file that only its owner may see. See [File uploads](uploads.md).
 
 ### Keep redirects on your site
 
@@ -163,7 +163,7 @@ The table is capped at 10,000 addresses, so a flood from many addresses cannot g
 
 ### Write queries with parameters
 
-Tifa has no database layer. Your app uses `database/sql`, so pass values as arguments and never build SQL by joining text. See [Keeping data in SQLite](database.md).
+Tifa has no database layer. Your app uses `database/sql`, so pass values as arguments and never build SQL by joining text. See [SQLite in production](database.md).
 
 ### Guard what Tifa does not reach
 

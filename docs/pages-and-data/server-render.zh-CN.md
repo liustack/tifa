@@ -1,10 +1,11 @@
 ---
-summary: '服务端渲染有什么、缺什么：beastjs 的 API、Node 模块、Intl、Temporal、水合'
-description: '知道页面在 Go 里渲染时有哪些浏览器和 Node 的 API，并修好渲染失败或日期水合对不上的页面。'
+summary: '服务端渲染：服务器渲染有什么、缺什么（beastjs）、`window is not defined`、水合错误、Intl 和 Temporal'
+description: '修好服务端渲染页面里的 window is not defined 和 Hydration failed，并知道 Go 的服务端渲染有哪些 API。'
 audience: app
 order: 12
-translatedFrom: d121027dccde
+translatedFrom: 4950d8732e27
 read_when:
+  - '页面报 `window is not defined` 或 `document is not defined`，或者浏览器记录 `Hydration failed because the initial UI does not match`'
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
   - '某个组件在浏览器画出来之前什么都不显示（比如图表或地图），想知道要不要在服务端渲染它'
   - '在页面里格式化数字或日期，或者 `tifa dev` 对某个 Intl 调用发出警告'
@@ -14,7 +15,17 @@ read_when:
   - '在模块顶层保存状态，或者某个 store 或缓存看到了另一位访客的数据'
 ---
 
-# 服务端渲染 {#the-server-render}
+# 服务端渲染和水合错误 {#server-rendering-and-hydration-errors}
+
+页面在服务器上渲染时用了 `window` 或 `document`，会失败并报 `window is not defined` 或 `document is not defined`（在 Tifa 里，引擎写成 `ReferenceError: 'window' is not defined`）。页面在浏览器里的第一次渲染和服务器写出的 HTML 不一样时，React 会报 "Hydration failed because the initial UI does not match what was rendered on the server"（React 19 的写法是 "Hydration failed because the server rendered HTML didn't match the client"）。下面说明服务端渲染有什么、缺什么，以及怎样修好这两个错误。
+
+## 修好 `window is not defined` 和 `document is not defined` {#fix-window-is-not-defined-and-document-is-not-defined}
+
+服务端渲染在没有浏览器的 VM 里运行，所以 `window`、`document`、`navigator` 和 `localStorage` 在那里都不存在。组件在渲染时读了其中一个，渲染就会失败。在 `tifa dev` 下，500 页面会显示这个错误和你源码里的那一行，构建出的程序则只答一个简单的 500 页面，不带错误文字。把它们放到 `useEffect` 或事件处理函数里用，或者用 `clientOnly` 或 `.client.tsx` 文件加载这个组件（见[只在浏览器里绘制的组件](#components-that-draw-only-in-the-browser)）。VM 有什么、缺什么的完整清单见[服务端渲染有什么](#what-the-server-render-has)。
+
+## Hydration failed because the initial UI does not match {#hydration-failed-because-the-initial-ui-does-not-match}
+
+浏览器里的第一次渲染给出的 HTML 和服务器写出的不一样时，React 会在浏览器里报这个错。Tifa 页面里常见的原因有：文字取决于浏览器的时区或语言，当前时间，随机值，以及在浏览器里画出别的东西的组件。[让水合一致的格式化方式](#formatting-so-hydration-matches)讲怎样让日期和数字一致，[只在浏览器里绘制的组件](#components-that-draw-only-in-the-browser)讲怎样让只在浏览器里用的组件不进服务端渲染。`tifa dev` 也会对会造成不一致的调用发出警告（见[`tifa dev` 里的警告](#warnings-in-tifa-dev)）。浏览器扩展在 React 加载前改了 HTML，也会得到同样的信息。
 
 ## 服务端渲染有什么 {#what-the-server-render-has}
 
@@ -149,7 +160,7 @@ export default function ReceiptPage() {
 
 ### `tifa dev` 里的 console {#console-in-tifa-dev}
 
-在 [`tifa dev`](../build-and-deploy/dev.zh-CN.md) 下，页面在服务器上渲染时打印的内容会进入应用的日志，也就是 `tifa dev` 的终端，以及 `tifa dev logs` 打印的内容。每一行都带着页面和这次调用在你源码中的位置：
+在 [开发服务器和热重载](../build-and-deploy/dev.zh-CN.md) 下，页面在服务器上渲染时打印的内容会进入应用的日志，也就是 `tifa dev` 的终端，以及 `tifa dev logs` 打印的内容。每一行都带着页面和这次调用在你源码中的位置：
 
 ```text
 2026/11/26 08:00:00 INFO console.log: cart {"items":3} path=/store/cart at=app/store/cart/page.tsx:14:5
@@ -161,7 +172,7 @@ export default function ReceiptPage() {
 
 ### `tifa dev` 里的警告 {#warnings-in-tifa-dev}
 
-在 [`tifa dev`](../build-and-deploy/dev.zh-CN.md) 下，如果某次渲染调用了不带语言区域的 Intl 构造函数或 `toLocale*` 方法，或者不带 `timeZone` 的日期相关调用，就会记录一条警告，里面有这次调用在你源码中的位置和它的调用栈：
+在 [开发服务器和热重载](../build-and-deploy/dev.zh-CN.md) 下，如果某次渲染调用了不带语言区域的 Intl 构造函数或 `toLocale*` 方法，或者不带 `timeZone` 的日期相关调用，就会记录一条警告，里面有这次调用在你源码中的位置和它的调用栈：
 
 ```text
 2026/10/16 08:00:00 tifa: ssr: Number.prototype.toLocaleString without a locale at app/orders/order+/items.tsx:12:7. The server formats in en-US and UTC, a browser in the language and time zone of its user, so the text can differ from the HTML and React reports a hydration mismatch. Pass the locale and, for a date, the timeZone, from data Load returns, as in toLocaleDateString('zh-CN', {timeZone: 'Asia/Shanghai'}), or format in a useEffect.

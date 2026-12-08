@@ -1,4 +1,4 @@
-# Structuring an app
+# Project structure
 
 Contents: where code goes, which way packages may import, shared resources, app/hooks.go.
 

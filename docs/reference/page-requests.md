@@ -15,7 +15,7 @@ A GET for a page URL, after `OnRequest`:
 
 | Request | Answer |
 | --- | --- |
-| No `_tifa` | Runs every `Load` on the matched chain concurrently. Then the render memo and the ETag decide whether the VM runs: a matching `If-None-Match` gets 304, a memo hit sends the kept page, and a miss renders once for all requests that miss the same key at the same time (see [The render memo](memo.md), and [Query parameters](memo.md#query-parameters) for the URL the VM renders) |
+| No `_tifa` | Runs every `Load` on the matched chain concurrently. Then the render memo and the ETag decide whether the VM runs: a matching `If-None-Match` gets 304, a memo hit sends the kept page, and a miss renders once for all requests that miss the same key at the same time (see [render memo](memo.md), and [Query parameters](memo.md#query-parameters) for the URL the VM renders) |
 | As above, with `SSR = false` on the matched chain | Skips the VM and returns a minimal document: asset tags and the injected data (the results of the `Load`s, each with its JSON text in `json`, and the session of the visitor in `session`), in `<script type="application/json" id="tifa-data">`. The browser renders it without requesting data again |
 | Has `_tifa=<build ID>.<digits>[.p]` | Runs only the `Load` or `Layout` of the routes with a `1` (`tifa.Use` is deduplicated within the request) and answers 200 with `{"routes": {route ID: result}, "session": ...}`, each route with its own status. Answers 409 when the build ID is not the current build, and 400 when the value is not of this form or the digits are not as many as the `Load`s on the matched chain. Errors and redirects are described below |
 

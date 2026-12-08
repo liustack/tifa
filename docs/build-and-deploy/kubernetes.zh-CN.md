@@ -3,7 +3,7 @@ summary: '在 Kubernetes 上运行 Tifa 应用：带探针和停止时间的 Dep
 description: '在 Kubernetes 上运行应用，配好适合 Tifa 的探针、停止时间、迁移和存储，也先判断你是否真的需要集群。'
 audience: app
 order: 21
-translatedFrom: 861b42d6d6ad
+translatedFrom: d26b7c95a197
 read_when:
   - '把 Tifa 应用打进容器镜像，或者在 Kubernetes、k3s、托管集群上运行它'
   - '在 `tifa deploy` 和 Kubernetes 之间做选择'
@@ -18,7 +18,7 @@ Tifa 应用是一个静态程序，所以它的镜像里只有这个程序。这
 
 ## 什么时候用它 {#when-to-use-it}
 
-一个应用放在一台服务器上，[`tifa deploy`](deploy.zh-CN.md#deploy-with-tifa-deploy) 更省事，也不需要容器。你的团队已经在运行集群、需要几份应用同时提供服务，或者平台规定一切都以镜像发布时，才用 Kubernetes。Tifa 本身不需要它。
+一个应用放在一台服务器上，[`tifa deploy`](deploy.zh-CN.md#deploy-to-a-vps) 更省事，也不需要容器。你的团队已经在运行集群、需要几份应用同时提供服务，或者平台规定一切都以镜像发布时，才用 Kubernetes。Tifa 本身不需要它。
 
 ## 镜像 {#the-image}
 
@@ -88,7 +88,7 @@ spec:
 - **停止时间。** 收到 SIGTERM 后，程序停止监听，给正在处理的请求 `server.shutdown_timeout` 的时间，取消剩下的请求并再等同样长的时间，然后再用同样长的时间运行 `OnShutdown`（见[运行它](deploy-by-hand.zh-CN.md#run-it)）。这最多是该设置的 3 倍：默认的 10 秒就是 30 秒。`terminationGracePeriodSeconds` 必须比这个时间加上 `preStop` 的停顿更长，否则 kubelet 会在中途发 SIGKILL。`preStop` 的停顿（Kubernetes 1.30 及以上）让 pod 在 Service 里再留 5 秒，这样仍在给它发请求的代理，在程序停止监听时已经把它移除了。
 - **CPU 和内存。** 程序按 pod 的 CPU 限制和内存限制来定 `ssr.vms` 和 `GOMEMLIMIT`。示例设置了内存限制，没有设 CPU 限制，所以 pod 不会被限速，也因此能看到节点的每个 CPU：`SSR_VMS` 让它的 VM 数等于它请求的 CPU 数。内存按[内存](../reference/performance.zh-CN.md#memory)来定：进程约 50 MiB，每个 VM 最多 40 MiB，再加上渲染记忆的 `ssr.memo_size`（64 MiB，内存少于 768 MiB 时是 32 MiB）。
 - **多个 pod。** 每个 pod 在内存里有自己的渲染记忆，放在默认内存存储里的会话不会在 pod 之间共享。新应用的存储就是数据库，所有 pod 共用它。
-- 应用在 `OnStart` 里启动的循环（见[后台任务](../guides/jobs.zh-CN.md)）会在每个 pod 里运行。请把它写成两个 pod 同时运行也没问题。
+- 应用在 `OnStart` 里启动的循环（见[后台任务和定时任务（cron）](../guides/jobs.zh-CN.md)）会在每个 pod 里运行。请把它写成两个 pod 同时运行也没问题。
 
 ## Service 和 Ingress {#a-service-and-an-ingress}
 
@@ -164,7 +164,7 @@ kubectl wait --for=condition=complete --timeout=10m job/notes-migrate-1-4-0
 kubectl set image deployment/notes notes=registry.example.com/notes:1.4.0
 ```
 
-Job 创建之后就不能改，所以请给它起一个带版本的名字。用 Helm 时，把同一个 Job 做成 `pre-upgrade` 钩子（`helm.sh/hook: pre-install,pre-upgrade`），Helm 会等它完成才动 Deployment。Job 失败时什么都不会发布，旧 pod 继续提供服务。新应用的 `migrate` 命令打开的是 SQLite 文件。用 Postgres 时，按 [Postgres](../guides/database.zh-CN.md#postgres) 改它，它仍然是同一个命令（见[应用的命令](../guides/commands.zh-CN.md)）。
+Job 创建之后就不能改，所以请给它起一个带版本的名字。用 Helm 时，把同一个 Job 做成 `pre-upgrade` 钩子（`helm.sh/hook: pre-install,pre-upgrade`），Helm 会等它完成才动 Deployment。Job 失败时什么都不会发布，旧 pod 继续提供服务。新应用的 `migrate` 命令打开的是 SQLite 文件。用 Postgres 时，按 [Postgres](../guides/database.zh-CN.md#postgres) 改它，它仍然是同一个命令（见[命令行命令和填充数据](../guides/commands.zh-CN.md)）。
 
 请让 `OnStart` 也继续运行迁移：Job 之后它没有事可做，而手动启动的 pod 或用旧清单启动的 pod 仍然能拿到它们的表。
 

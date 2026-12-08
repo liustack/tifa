@@ -1,9 +1,9 @@
 ---
-summary: '在 Tifa 应用里用 golang.org/x/oauth2 做 Google 或 GitHub 登录：放在短 cookie 里的 state 和 PKCE，调用 SetSession 的回调，按已验证邮箱关联账号，以及用 POST 回调的服务商'
-description: '加上用 Google 或 GitHub 登录，决定什么时候可以关联已有账号，并在不连服务商的情况下测试回调。'
+summary: '在 Tifa 应用里用 golang.org/x/oauth2 实现 Google 或 GitHub 登录（OAuth 2.0）：放在短 cookie 里的 state 和 PKCE、调用 SetSession 的回调、按已验证的邮箱关联账号、用 POST 发回调的服务商'
+description: '加上基于 OAuth 2.0 的 Google 或 GitHub 登录，决定什么时候可以并入已有账号，并在没有服务商的情况下测试回调。'
 audience: app
 order: 15
-translatedFrom: 776b120b8f83
+translatedFrom: a2cbb16998b3
 read_when:
   - '加「用 Google 登录」「用 GitHub 登录」，或其他 OAuth 2 或 OpenID Connect 登录'
   - '服务商用 POST 把访客送回来（用 Apple 登录），回调得到 403 `cross-origin request detected`'
@@ -13,7 +13,7 @@ read_when:
 
 # 用 Google 或 GitHub 登录 {#sign-in-with-google-or-github}
 
-访客点一个按钮，在服务商那里同意，然后回来时已经登录了。Tifa 保存会话（[会话](../pages-and-data/sessions.zh-CN.md)），访客是谁由服务商说了算。你的代码把访客送出去，检查他回来的路，再调用 `tifa.SetSession`，就像 [登录与退出](sign-in.zh-CN.md) 在密码通过之后做的那样。Tifa 自己没有 OAuth。用的库是 `golang.org/x/oauth2`。
+Google 或 GitHub 登录走的是 OAuth 2.0：访客点一个按钮，在服务商那里同意，然后回来时已经登录了。Tifa 保存会话（[会话](../pages-and-data/sessions.zh-CN.md)），访客是谁由服务商说了算。你的代码把访客送出去，检查他回来的路，再调用 `tifa.SetSession`，就像 [登录与退出](sign-in.zh-CN.md) 在密码通过之后做的那样。Tifa 自己没有 OAuth。用的库是 `golang.org/x/oauth2`。
 
 端点来自 `oauth2` 的 `google` 和 `github` 包。每个服务商请你用真实账号亲手试一次。
 

@@ -1,6 +1,6 @@
 ---
-summary: 'Sign users in and out with Tifa sessions: argon2id, SetSession, guarding pages, signing out'
-description: 'Add e-mail and password sign-in, keep private pages from signed-out visitors, and send people back to the page they asked for once signed in.'
+summary: 'Login with email and password in a Tifa app: password hashing with argon2id, SetSession, the session cookie, guarding pages, signing out'
+description: 'Add email and password login with hashed passwords, keep private pages from signed-out visitors, and send people back to the page they asked for once signed in.'
 audience: app
 order: 3
 read_when:
@@ -12,7 +12,7 @@ read_when:
 
 # Sign in and sign out
 
-Visitors sign in with an e-mail and a password, see an account page that only they can open, and sign out. Tifa keeps the session: the random token, the cookie and the expiry. Your code does three things: keep and check the passwords, say when someone is signed in or out, and decide who may see what.
+Login with email and password: visitors sign in, see an account page that only they can open, and sign out. Passwords are hashed with argon2id. Tifa keeps the session: the random token, the session cookie and the expiry. Your code does three things: keep and check the passwords, say when someone is signed in or out, and decide who may see what.
 
 The code was run as written (with `go tool tifa check` and in a browser). What each session call does, and what the cookie is, is in [Sessions](../pages-and-data/sessions.md). This guide does not repeat it.
 
@@ -106,7 +106,7 @@ func CheckHash(password, hash string) (bool, error) {
 }
 ```
 
-The text it makes looks like `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>`, which is the usual way to write an argon2 hash. The parameters travel with the hash, so you can raise them later and old hashes still check. Run `HashPassword` when someone registers or changes their password, and keep the result in your users table. [Sign up and confirm an e-mail address](sign-up.md) shows the registration page and [Reset a password](password-reset.md) the reset.
+The text it makes looks like `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>`, which is the usual way to write an argon2 hash. The parameters travel with the hash, so you can raise them later and old hashes still check. Run `HashPassword` when someone registers or changes their password, and keep the result in your users table. [Sign up and verify an email address](sign-up.md) shows the registration page and [Reset a password](password-reset.md) the reset.
 
 ## Checking the sign-in
 
@@ -519,7 +519,7 @@ export default function SignIn() {
 }
 ```
 
-`autoComplete="username"` and `"current-password"` let password managers fill the form. The field errors work as in [Forms](forms.md). A form library works here too, as in `examples/shop/app/login/page.tsx`.
+`autoComplete="username"` and `"current-password"` let password managers fill the form. The field errors work as in [Forms and validation](forms.md). A form library works here too, as in `examples/shop/app/login/page.tsx`.
 
 ## Using the user
 
@@ -816,7 +816,7 @@ func TestSignInAndOut(t *testing.T) {
 
 **OAuth, magic links, two-step codes.** They replace the password check, not the rest. When the check succeeds, call `tifa.SetSession` as above. [Sign in with Google or GitHub](oauth.md) shows the OAuth flow. The temporary state of those flows goes in a short cookie of the library's own (see [Sign-in libraries](../pages-and-data/sessions.md#sign-in-libraries)).
 
-**Registration, e-mail confirmation and password reset.** See [Sign up and confirm an e-mail address](sign-up.md) and [Reset a password](password-reset.md). Both end in `HashPassword` and a write to your users table.
+**Registration, e-mail confirmation and password reset.** See [Sign up and verify an email address](sign-up.md) and [Reset a password](password-reset.md). Both end in `HashPassword` and a write to your users table.
 
 ## Check it
 

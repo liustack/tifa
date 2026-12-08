@@ -1,9 +1,9 @@
 ---
-summary: '把 Tifa 应用放到服务器上：`tifa deploy`、tifa.yaml 的 `deploy` 块、指定服务器、部署、回滚、更多开发者'
-description: '用 tifa deploy 把应用放到自己的 Linux 服务器上，重启不拒绝请求，新版本没通过检查时自动退回上一版。'
+summary: '用 `tifa deploy` 把 Tifa 应用部署到 VPS：tifa.yaml 的 `deploy` 部分、给服务器起名、部署、回滚、更多开发者'
+description: '用 tifa deploy 把 Go 应用部署到你自己的 Linux VPS，重启时不拒绝请求，新版本检查不通过时自动回滚。'
 audience: app
 order: 10
-translatedFrom: 2178530314c7
+translatedFrom: 6f0fcb2da336
 read_when:
   - '第一次把 Tifa 应用放到 VPS 或容器里'
   - '运行 tifa deploy、tifa deploy setup 或 tifa deploy rollback，或者某次部署没通过健康检查而回退了'
@@ -15,7 +15,9 @@ read_when:
   - '让第二台开发机有权部署'
 ---
 
-# 用 tifa deploy 部署 {#deploy-with-tifa-deploy}
+# 部署到 VPS {#deploy-to-a-vps}
+
+要把 Go Web 应用部署到 VPS，运行 `tifa deploy`：它通过 ssh 把应用放到你自己的 Linux 服务器上，重启时不拒绝任何请求，新版本的健康检查不通过时自动回滚。
 
 Tifa 应用就是一个可执行文件。服务器需要这个文件、环境里的设置，以及一个可以写数据的文件夹。它不需要 Node、进程管理器和 Redis。应用没有设置存储时，Tifa 把会话放在内存里。用 `tifa new` 做出来的应用把会话放在它的 SQLite 数据库里，所以重启不会让人退出登录。同一台机器上的多份程序可以共用这个数据库文件。多台机器上的程序需要[大家共用的存储](../pages-and-data/sessions.zh-CN.md#where-to-store-sessions)，比如 Redis 或数据库服务器。
 
@@ -166,7 +168,7 @@ go tool tifa deploy
 
 它打印的计划和 `tifa deploy setup` 的一样，前面加一行说缺了什么，询问的方式也一样：在终端里问 `Apply this plan? [y/N]`。没有终端时，它打印计划后停下，等你运行 `tifa deploy --yes` 来执行。你同意之前什么都不会改。
 
-只运行服务器这一部分：用户，应用的文件夹、端口和单元，自己接待访客的应用所需端口的 ufw，以及 `front: nginx` 的 nginx 和证书。Cloudflare、GitHub Actions 和 `connect: cloudflare` 的 ssh 主机名留给 `go tool tifa deploy setup`，它们需要 cf、gh 或令牌。`tifa.yaml` 里有这些时，服务器准备好后部署会提醒你。`tifa deploy harden` 绝不会自己运行：服务器上可能还跑着别的东西，所以由你决定什么时候运行（见[加固服务器](deploy-harden.zh-CN.md)）。
+只运行服务器这一部分：用户，应用的文件夹、端口和单元，自己接待访客的应用所需端口的 ufw，以及 `front: nginx` 的 nginx 和证书。Cloudflare、GitHub Actions 和 `connect: cloudflare` 的 ssh 主机名留给 `go tool tifa deploy setup`，它们需要 cf、gh 或令牌。`tifa.yaml` 里有这些时，服务器准备好后部署会提醒你。`tifa deploy harden` 绝不会自己运行：服务器上可能还跑着别的东西，所以由你决定什么时候运行（见[加固 VPS](deploy-harden.zh-CN.md)）。
 
 在 CI 里，`tifa deploy` 不改任何服务器：它和以前一样停下，并说明要运行 `go tool tifa deploy setup`。
 
@@ -192,7 +194,7 @@ deploy:
   release_command: migrate
 ```
 
-`migrate` 是 `tifa new` 写在 `db.go` 里、并在 `app/hooks.go` 的 `OnCommand` 里加上的命令。它运行的迁移和 `OpenDB` 一样，数据库文件还不存在时什么也不做，因为服务第一次启动时会创建它，或者用 `db.backup` 恢复它。任何[应用的命令](../guides/commands.zh-CN.md)都可以，带上它的参数。
+`migrate` 是 `tifa new` 写在 `db.go` 里、并在 `app/hooks.go` 的 `OnCommand` 里加上的命令。它运行的迁移和 `OpenDB` 一样，数据库文件还不存在时什么也不做，因为服务第一次启动时会创建它，或者用 `db.backup` 恢复它。任何[命令行命令和填充数据](../guides/commands.zh-CN.md)都可以，带上它的参数。
 
 每次部署运行一次，在上传之后、`current` 指向新发布之前：
 

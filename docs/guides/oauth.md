@@ -1,6 +1,6 @@
 ---
-summary: 'Sign in with Google or GitHub in a Tifa app with golang.org/x/oauth2: state and PKCE in a short cookie, a callback that calls SetSession, linking by verified e-mail, providers that post the callback'
-description: 'Add sign-in with Google or GitHub, decide when it may join an account that already exists, and test the callback without the provider.'
+summary: 'Sign in with Google or GitHub (OAuth 2.0) in a Tifa app with golang.org/x/oauth2: state and PKCE in a short cookie, a callback that calls SetSession, linking by verified email, providers that post the callback'
+description: 'Add sign-in with Google or GitHub over OAuth 2.0, decide when it may join an account that already exists, and test the callback without the provider.'
 audience: app
 order: 15
 read_when:
@@ -12,7 +12,7 @@ read_when:
 
 # Sign in with Google or GitHub
 
-A visitor presses a button, agrees at the provider, and comes back signed in. Tifa keeps the session ([Sessions](../pages-and-data/sessions.md)) and the provider says who the visitor is. Your code sends the visitor out, checks the way back, and calls `tifa.SetSession`, as [Sign in and sign out](sign-in.md) does after a password. Tifa has no OAuth of its own. The library is `golang.org/x/oauth2`.
+Sign in with Google or GitHub works through OAuth 2.0: a visitor presses a button, agrees at the provider, and comes back signed in. Tifa keeps the session ([Sessions](../pages-and-data/sessions.md)) and the provider says who the visitor is. Your code sends the visitor out, checks the way back, and calls `tifa.SetSession`, as [Sign in and sign out](sign-in.md) does after a password. Tifa has no OAuth of its own. The library is `golang.org/x/oauth2`.
 
 The endpoints come from the `google` and `github` packages of `oauth2`. Try each provider once with a real account.
 

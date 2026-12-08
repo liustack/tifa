@@ -1,6 +1,6 @@
 ---
-summary: 'Test an app with go test: tifatest.NewCtx, tifatest.Start, tifatest.Command, Load, OnRequest, clock'
-description: 'Test a Load, a handler or a whole sign-in with its redirect using plain go test, with no server to start by hand.'
+summary: 'Testing Go handlers and whole requests with go test: tifatest.NewCtx, tifatest.Start, tifatest.Command, Load, OnRequest, the render clock'
+description: 'Test a Go handler, a Load function or a whole sign-in with its redirect using plain go test, with no server to start by hand.'
 audience: app
 order: 14
 read_when:
@@ -12,9 +12,9 @@ read_when:
   - A test needs a fixed time in the render, with `tifa.WithRenderClock`
 ---
 
-# Testing
+# Testing Go handlers
 
-Tests run with `go test`, next to the code, in two ways. A test of one function calls `Load`, a method handler or `OnRequest` with a `Ctx` from `tifatest.NewCtx`. A test of a whole request starts the app with `tifatest.Start` and sends it HTTP requests, so it can sign in, post a form, follow the redirect and read the page. The components of the pages and the pages in a browser are in [Testing pages](testing-pages.md).
+You test Go handlers, `Load` functions and whole requests with plain `go test`, next to the code, in two ways. A test of one function calls `Load`, a method handler or `OnRequest` with a `Ctx` from `tifatest.NewCtx`. A test of a whole request starts the app with `tifatest.Start` and sends it HTTP requests, so it can sign in, post a form, follow the redirect and read the page. The components of the pages and the pages in a browser are in [Testing React pages](testing-pages.md).
 
 ## Testing a function
 
@@ -84,7 +84,7 @@ func TestSignInLeadsBackToTheWorkbench(t *testing.T) {
 - The server listens on HTTPS on this machine. The settings of Tifa are those of the program, from the defaults and `tifa.yaml`, apart from the address and HTTPS. Options of the app keep their defaults, as flags and environment variables do not reach a test: set a variable before `Start` when the test needs another value.
 - The app runs in an empty folder of the test (`t.TempDir()`), which is the current directory until the test ends. A relative path such as the default `app.db` is a new file for each test and never lands in the package. A path the test itself needs relative to its package, such as `testdata/` or the folder of `package.json`, it takes with `filepath.Abs` before `Start`.
 - Without a front end, a page answers the results of its `Load` and `Layout` functions as JSON, by route ID: `{"app/layout": …, "app/projects/project+/stats/route": …}`. Method handlers answer as in the program.
-- A number above 2^53 is refused only where a page reads it (see [JSON rules](../reference/json.md)). With `Start`, a `Load` answer is checked as for a page, and a handler is checked only for a request that sets the header `X-Tifa-Call: 1`, as the generated function of a page does. To pin that a result reaches the browser whole, post to the handler with that header and expect 200 and the string. A test with `StartPages` gets the check for pages.
+- A number above 2^53 is refused only where a page reads it (see [Go to TypeScript types](../reference/json.md)). With `Start`, a `Load` answer is checked as for a page, and a handler is checked only for a request that sets the header `X-Tifa-Call: 1`, as the generated function of a page does. To pin that a result reaches the browser whole, post to the handler with that header and expect 200 and the string. A test with `StartPages` gets the check for pages.
 - Each `Start` makes a new server, with sessions of its own unless `OnStart` sets a store. The app is one per test binary at a time, as the session store, `SetHTTPHandler` and the content belong to the process, so a test that calls `Start` cannot call `t.Parallel`.
 - `Start` fails the test when `.tifa/tifaapp` was made from other routes than the code has now. Run `go tool tifa check` again, or keep `tifa dev` running. In a fresh checkout `.tifa` is missing, and `go vet`, `go test` and `go mod tidy` fail on the import until `tifa check` writes it. `tifa check` generates before it runs `go vet` and `go test`, so it needs nothing first.
 

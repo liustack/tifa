@@ -1,6 +1,6 @@
 ---
-summary: 'Make a server harder to get into with `tifa deploy harden`: ssh keys only, ufw, automatic security updates, what it never touches, how it avoids locking you out, and how to undo it'
-description: 'Turn off ssh passwords, add a firewall and get security updates on a new VPS without locking yourself out, and undo it any time.'
+summary: 'Harden a VPS with `tifa deploy harden`: ssh keys only, ufw, automatic security updates, what it never touches, how it avoids locking you out, and how to undo it'
+description: 'Harden a new VPS: turn off ssh passwords, add a firewall and get automatic security updates without locking yourself out, and undo it any time.'
 audience: app
 order: 22
 read_when:
@@ -11,9 +11,9 @@ read_when:
   - Docker is installed on the server and you want to know what ufw does for it
 ---
 
-# Harden the server
+# Harden a VPS
 
-`tifa deploy harden` closes the doors most attacks on a new VPS come through: it turns off ssh passwords, turns on a firewall when nothing else guards the server, and makes security updates install by themselves. It works on the server, not on an app, so run it once per server.
+`tifa deploy harden` hardens a new VPS. It closes the doors most attacks come through: it turns off ssh passwords (ssh keys only), turns on a firewall when nothing else guards the server, and makes security updates install by themselves. It works on the server, not on an app, so run it once per server.
 
 ```sh
 go tool tifa deploy harden --host vps

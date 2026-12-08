@@ -1,6 +1,6 @@
 ---
-summary: 'Getting started: `tifa new`, `tifa dev`, a page, a form, tests, one executable'
-description: 'Go from tifa new to a todo app of your own, with a new page, a form with field errors and tests, then build it into one executable and run it, in under an hour.'
+summary: 'Tutorial: build a todo app with Go and React, from `tifa new` and `tifa dev` to a page, a form with field errors, tests and one executable'
+description: 'Build a todo app with Go and React in under an hour: add a page, a form with field errors and tests, then build one executable and run it.'
 audience: app
 order: 1
 read_when:
@@ -9,9 +9,9 @@ read_when:
   - Changing the template of `tifa new` and checking that the tutorial still matches it
 ---
 
-# Tutorial: a todo list in one executable
+# Tutorial: build a todo app
 
-You start from the todo list that `tifa new` writes and make it your own: a page for finished todos, a form that renames a todo and shows field errors from Go, counts in the header, and tests. At the end you build one executable and run it. It takes 30 to 45 minutes. Each step teaches one thing, and the details live in the reference docs it links to.
+In this tutorial you build a todo app with Go and React, starting from the todo list that `tifa new` writes: a page for finished todos, a form that renames a todo and shows field errors from Go, counts in the header, and tests. At the end you build one executable and run it. It takes 30 to 45 minutes. Each step teaches one thing, and the details live in the reference docs it links to.
 
 You need Go 1.27, Node 20.19 or 22.12 and later, and [pnpm](https://pnpm.io). Node only builds the front end. The executable you ship never needs it. `tifa new`, `tifa dev`, `tifa check` and `tifa build` run on Windows too.
 
@@ -66,7 +66,7 @@ Every folder under `app/` is a URL, and the files in it say what the URL does:
 | `db.go`, `sessions.go`, `options.go` | At the root: what the whole app shares, such as the database and the store that keeps sessions in it |
 | `app/hooks.go` | Opens the database when the app starts and closes it when it stops |
 
-See [Writing an app](app.md#folders) and [Structuring an app](structure.md).
+See [Folders, routes and static files](app.md#folders) and [Project structure](structure.md).
 
 ### A write does not refresh the page
 
@@ -458,7 +458,7 @@ ok  	tutorial-app/app/todos	1.611s
 ok  	tutorial-app/app/todos/todo+	1.302s
 ```
 
-These tests check what a function returns. The 422 for a blank title, the JSON and the redirects come from the server, so you see them in the browser or against the built app. See [Testing](../pages-and-data/testing-apps.md#testing).
+These tests check what a function returns. The 422 for a blank title, the JSON and the redirects come from the server, so you see them in the browser or against the built app. See [Testing Go handlers](../pages-and-data/testing-apps.md#testing-go-handlers).
 
 ## 7. Check, build and run one file
 
@@ -502,10 +502,10 @@ The program keeps its data in `app.db` in the folder it runs in, so run from the
 
 ## Where to go next
 
-- Put it on a server: [Deploy with tifa deploy](../build-and-deploy/deploy.md), or [Deploy by hand](../build-and-deploy/deploy-by-hand.md), which covers building for Linux, running the program, containers, ports and HTTPS. What to set behind a proxy or CDN: [Put nginx or a CDN in front](../build-and-deploy/deploy-proxy.md).
+- Put it on a server: [Deploy to a VPS](../build-and-deploy/deploy.md), or [Deploy manually with systemd](../build-and-deploy/deploy-by-hand.md), which covers building for Linux, running the program, containers, ports and HTTPS. What to set behind a proxy or CDN: [Put nginx or a CDN in front](../build-and-deploy/deploy-proxy.md).
 - Settings, HTTPS, the cache of rendered pages: [Configuration](../build-and-deploy/config.md).
 - Sign users in: [Sessions](../pages-and-data/sessions.md). The app keeps sessions in `app.db` (`sessions.go`), so a restart signs nobody out.
-- Styles and shadcn/ui: [Styles](../pages-and-data/styles.md). A site in several languages: [Writing an app](app.md#a-site-in-several-languages). Caching a page: [Render switches and caches](../pages-and-data/ssr-and-cache.md#cache-for-cdns).
+- Styles and shadcn/ui: [CSS, Tailwind and shadcn/ui](../pages-and-data/styles.md). A site in several languages: [Folders, routes and static files](app.md#a-site-in-several-languages). Caching a page: [SSR and page caching](../pages-and-data/ssr-and-cache.md#cache-for-cdns).
 - A bigger app to read: [examples/shop](../../examples/shop).
 - How `tifa dev` reacts to each change: [What each change triggers](../build-and-deploy/dev-reloads.md). How to read its log: [Log](../build-and-deploy/dev-errors.md#log).
-- Why the folders look the way they do: [Structuring an app](structure.md) and [Philosophy](philosophy.md).
+- Why the folders look the way they do: [Project structure](structure.md) and [Philosophy](philosophy.md).

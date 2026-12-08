@@ -25,7 +25,7 @@ read_when:
 | `c.IsDataRequest()` | Whether this is a navigation data request of the browser router rather than a page load |
 | `c.SetHeader(key, value)`, `c.SetCookie(cookie)` | A response header, a response cookie. Allowed in `Load` too |
 | `c.JSON(code, v)`, `c.Text(code, s)`, `c.NoContent(code)` | Writes the response. Not allowed in `Load` |
-| `c.Bind(&v)`, `c.BindQuery(&v)` | Decodes the body or the query string into a struct, see [Method handlers](../pages-and-data/handlers.md). Not allowed in `Load` and `Layout` |
+| `c.Bind(&v)`, `c.BindQuery(&v)` | Decodes the body or the query string into a struct, see [POST handlers](../pages-and-data/handlers.md). Not allowed in `Load` and `Layout` |
 | `c.SetBodyLimit(n)` | Changes the body limit of this request (`server.body_limit` by default, see [Body limit and read time of a route](../pages-and-data/handlers.md#body-limit-and-read-time-of-a-route)). Call it before anything reads the body, usually in `OnRequest`. Once reading has started it returns an error |
 | `c.SetReadTimeout(d)` | Gives the body of this request `d` to arrive, in place of `server.read_timeout`, and the answer `server.write_timeout` after it. Call it before anything reads the body, usually in `OnRequest`. Once reading has started it returns an error |
 | `c.Request()`, `c.Writer()` | The raw `*http.Request` and `http.ResponseWriter`. In `Load` and `Layout` the request is a copy with only the declared query parameters and no body, and writing to the response breaks the page, see [The raw request in Load](../pages-and-data/loading-data.md#the-raw-request-in-load) |

@@ -1,6 +1,6 @@
 ---
-summary: 'Add commands to the program of an app with OnCommand in app/hooks.go, such as seeding sample data or making a user an admin, and run them on your machine, in tests with tifatest.Command and on the server with tifa deploy run'
-description: 'Turn one-off jobs such as seeding sample data or making a user an admin into commands of your program, and run them locally, in tests or on the server.'
+summary: 'CLI commands for the program of an app with OnCommand in app/hooks.go, such as seeding sample data or making a user an admin, run locally, in tests with tifatest.Command and on the server with tifa deploy run'
+description: 'Turn one-off jobs such as seeding a database or making a user an admin into CLI commands of your program, and run them locally, in tests or on the server.'
 audience: app
 order: 19
 read_when:
@@ -11,11 +11,13 @@ read_when:
   - A command writes the SQLite database while the app serves, or the app backs its database up with db.backup
 ---
 
-# Commands of the app
+# CLI commands and seeding
+
+To seed a database or make a user an admin in a Tifa app, add a CLI command to the program with `OnCommand`, and run it on your machine, in a test or on the server.
 
 Some work runs once, when you ask for it: fill a new database with sample data, make the first user an admin, fix a row a bug wrote. In a Tifa app that work is a command of the app's own program, next to `serve`, `config` and `version`. You write it in Go with [Cobra](https://github.com/spf13/cobra), the command line library Tifa already uses, and the program runs it with the same settings as the service: the same `tifa.yaml`, `.env`, environment and flags, and so the same database file.
 
-The code is from an app made with `tifa new` (module `example.com/notes`) that keeps its data as in [Keeping data in SQLite](database.md) and has the `users` table of [Sign up](sign-up.md#two-tables).
+The code is from an app made with `tifa new` (module `example.com/notes`) that keeps its data as in [SQLite in production](database.md) and has the `users` table of [Sign up](sign-up.md#two-tables).
 
 ## Add a command
 

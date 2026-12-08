@@ -1,20 +1,20 @@
 ---
-summary: 'Add sign-up and e-mail confirmation to a Tifa app: single-use tokens kept as hashes, an answer that does not tell which addresses have an account, a link that opens a page and a button that spends it'
-description: 'Let people register and confirm their e-mail address without telling strangers who has an account, with links mail scanners cannot use up.'
+summary: 'Sign up and verify an email address in a Tifa app: single-use tokens kept as hashes, an answer that does not tell which addresses have an account, a link that opens a page and a button that spends it'
+description: 'Let people register and verify their email address without telling strangers who has an account, with links that email scanners cannot use up.'
 audience: app
 order: 13
 read_when:
-  - Adding a registration page, or a link in a mail that confirms an e-mail address
+  - Adding a registration page, or a link in a mail that confirms an email address
   - Making a link that works once and expires, such as a confirmation or an invitation
   - A sign-up form tells strangers which addresses have an account
   - A confirmation link is already used when the person opens it, because a mail scanner opened it first
 ---
 
-# Sign up and confirm an e-mail address
+# Sign up and verify an email address
 
-[Sign in and sign out](sign-in.md) starts with a user who already exists. This guide makes the user and proves that the address is the visitor's. [Reset a password](password-reset.md) uses the same tokens. Tifa has no users and no passwords of its own, so this is your code and your table, a few functions.
+[Sign in and sign out](sign-in.md) starts with a user who already exists. This guide makes the user and verifies the email address: a link sent by email proves that the address is the visitor's. [Reset a password](password-reset.md) uses the same tokens. Tifa has no users and no passwords of its own, so this is your code and your table, a few functions.
 
-It builds on `HashPassword` and `CheckHash` from [Sign in and sign out](sign-in.md#passwords), `QueueMail` from [Sending email](email.md) and the database of [Keeping data in SQLite](database.md).
+It builds on `HashPassword` and `CheckHash` from [Sign in and sign out](sign-in.md#passwords), `QueueMail` from [Sending email](email.md) and the database of [SQLite in production](database.md).
 
 ## Two tables
 
@@ -136,7 +136,7 @@ const verifyTTL = 24 * time.Hour
 // hashing limits how many argon2 runs happen at once, as in the sign-in guide.
 var hashing = make(chan struct{}, 4)
 
-// dummyHash is checked when an e-mail is unknown, as in the sign-in guide.
+// dummyHash is checked when an email is unknown, as in the sign-in guide.
 var dummyHash string
 
 // hashPassword hashes under the same limit as a sign-in.
@@ -236,7 +236,7 @@ func VerifyEmail(ctx context.Context, token string) error {
 - **The password of a second sign-up is dropped** when the address already has an account. Otherwise anyone could set the password of an account that is not theirs by signing up for it.
 - **The mail is queued in the transaction**, so the account and its mail exist together or not at all ([Sending email](email.md#queue-a-mail-from-a-handler)).
 
-The route (`app/signup/route.go`) validates the form as in [Forms](forms.md), with an e-mail that `net/mail` parses and a password of 8 to 256 characters, calls `SignUp` and answers `tifa.Redirect("/signup/sent", 303)` whatever `SignUp` found. The form is like the sign-in page.
+The route (`app/signup/route.go`) validates the form as in [Forms and validation](forms.md), with an email that `net/mail` parses and a password of 8 to 256 characters, calls `SignUp` and answers `tifa.Redirect("/signup/sent", 303)` whatever `SignUp` found. The form is like the sign-in page.
 
 ## Confirm the address
 
@@ -312,10 +312,10 @@ An account that never confirmed holds nothing: no mail sent from it, nothing pos
 
 ## Traps
 
-- **The token in a log.** With `smtp.host` empty the mail is written to the log with its link ([Sending email](email.md#settings)). Fine on your machine, not in production. A proxy, a CDN or an analytics script may keep the address of the page too, so log the route and not the whole address (see [Logs](logs.md)). A single use and a short life make a leaked link of little use.
+- **The token in a log.** With `smtp.host` empty the mail is written to the log with its link ([Sending email](email.md#settings)). Fine on your machine, not in production. A proxy, a CDN or an analytics script may keep the address of the page too, so log the route and not the whole address (see [Logging with log/slog](logs.md)). A single use and a short life make a leaked link of little use.
 - **A link built from the `Host` header.** Take the address in links from an option of the app (`app.url` above), never from the request. A forged `Host` would put the attacker's address in a mail that comes from you.
 - **A different answer for a taken address.** It is the most common leak of a sign-up form. The same goes for the "forgot your password" form and for the sign-in ([Reset a password](password-reset.md)).
-- **Old rows.** Spent tokens are deleted, and expired ones stay. Delete them now and then with a timer ([Background work](jobs.md#start-the-queue-in-onstart)): `DELETE FROM email_tokens WHERE expires < ?`.
+- **Old rows.** Spent tokens are deleted, and expired ones stay. Delete them now and then with a timer ([Background jobs and cron](jobs.md#start-the-queue-in-onstart)): `DELETE FROM email_tokens WHERE expires < ?`.
 
 ## Test it
 

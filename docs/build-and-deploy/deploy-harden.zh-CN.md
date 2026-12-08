@@ -1,9 +1,9 @@
 ---
-summary: '用 `tifa deploy harden` 加固服务器：只许密钥登录 ssh、ufw、自动安装安全更新，它绝不碰什么，怎样避免把你锁在门外，以及怎样撤销'
-description: '给新 VPS 关掉 ssh 密码登录、开启防火墙、自动装安全更新，不会把自己锁在门外，随时可以撤销。'
+summary: '用 `tifa deploy harden` 加固 VPS：只允许 ssh 密钥、ufw、自动安全更新、它绝不碰什么、怎样避免把你锁在外面、怎样撤销'
+description: '加固一台新 VPS：关掉 ssh 密码登录，加防火墙，自动安装安全更新，不把你锁在外面，随时可以撤销。'
 audience: app
 order: 22
-translatedFrom: dfe105aa5078
+translatedFrom: 351dc6eac512
 read_when:
   - '加固 Tifa 应用所在的服务器，或者服务器还接受 ssh 密码登录而你想把它关掉'
   - '运行 `tifa deploy harden`，或者在看它的计划或报告'
@@ -12,9 +12,9 @@ read_when:
   - '服务器上装了 Docker，你想知道 ufw 对它起什么作用'
 ---
 
-# 加固服务器 {#harden-the-server}
+# 加固 VPS {#harden-a-vps}
 
-`tifa deploy harden` 关上新 VPS 上大多数攻击走的几扇门：关掉 ssh 密码登录，在没有别的东西把守服务器时打开防火墙，并让安全更新自己安装。它管的是服务器，不是某个应用，所以每台服务器运行一次就够。
+`tifa deploy harden` 给新 VPS 加固。它关上大多数攻击走的几扇门：关掉 ssh 密码登录（只允许 ssh 密钥），在没有别的东西把守服务器时打开防火墙，并让安全更新自己安装。它管的是服务器，不是某个应用，所以每台服务器运行一次就够。
 
 ```sh
 go tool tifa deploy harden --host vps

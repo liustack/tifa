@@ -1,6 +1,6 @@
 ---
-summary: 'Deploy through a Cloudflare Tunnel with `connect: cloudflare`, from your machine with a service token of its own or from CI, and keep the CDN cache clear after a deploy'
-description: 'Deploy through a Cloudflare Tunnel so your server needs no open ssh port, and clear the CDN cache of your site after each deploy.'
+summary: 'Deploy over a Cloudflare Tunnel with `connect: cloudflare`, from your machine with a service token of its own or from CI, and keep the CDN cache clear after a deploy'
+description: 'Deploy over a Cloudflare Tunnel so your server needs no open ssh port, and clear the CDN cache of your site after each deploy.'
 audience: app
 order: 13
 read_when:
@@ -10,9 +10,9 @@ read_when:
   - Finding the Access service token of a machine, the file `~/.tifa/ssh/<ssh host>.conf` that holds its secret, or the block setup writes in `~/.ssh/config`
 ---
 
-# Deploy through Cloudflare
+# Deploy over Cloudflare Tunnel
 
-With Cloudflare the server needs no open ssh port, and a deploy can clear the cache of your host name. This page covers both.
+With a Cloudflare Tunnel the server needs no open ssh port, and a deploy can clear the cache of your host name. This page covers both.
 
 ## connect: cloudflare
 

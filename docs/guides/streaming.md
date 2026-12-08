@@ -1,6 +1,6 @@
 ---
-summary: 'Send an answer while it is being made: server-sent events, streamed replies, Memo, Cache'
-description: 'Push live updates to open pages or show a language model''s reply word by word, and know what happens to open streams when the app restarts.'
+summary: 'Streaming and server-sent events in a Tifa app: send an answer while it is being made, streamed replies, Memo, Cache'
+description: 'Push live updates to open pages with server-sent events, or show a language model''s reply word by word, and know what happens to open streams on a restart.'
 audience: app
 order: 9
 read_when:
@@ -9,11 +9,11 @@ read_when:
   - A stream stops after about 10 seconds, arrives all at once, or holds the program when it stops
 ---
 
-# Streaming
+# Streaming and server-sent events
 
-A page that shows the time of the server, updated every second, and answers a question word by word, the way a language model writes. The first is a stream of server-sent events that stays open. The second is an answer that is sent while it is being made, and ends.
+A page that shows the time of the server, updated every second with server-sent events, and answers a question word by word, the way a language model writes. The first is a stream of server-sent events that stays open. The second is an answer that is sent while it is being made, and ends.
 
-The code was run as written, in an app made with `tifa new`. The reference docs for the calls used here: [method handlers](../pages-and-data/handlers.md#method-handlers-with-input-and-result), [Long requests](../build-and-deploy/tuning.md#long-requests).
+The code was run as written, in an app made with `tifa new`. The reference docs for the calls used here: [POST handlers](../pages-and-data/handlers.md#method-handlers-with-input-and-result), [Long requests](../build-and-deploy/tuning.md#long-requests).
 
 ## What Tifa does for a stream
 
@@ -234,7 +234,7 @@ function Ask() {
 
 ## When the program stops
 
-On SIGTERM or SIGINT the program closes the channel of `tifa.ShuttingDown`, stops taking connections and gives the requests in flight [`server.shutdown_timeout`](../reference/settings.md#settings) to finish (see [Background work](jobs.md#what-tifa-does-when-it-stops)).
+On SIGTERM or SIGINT the program closes the channel of `tifa.ShuttingDown`, stops taking connections and gives the requests in flight [`server.shutdown_timeout`](../reference/settings.md#settings) to finish (see [Background jobs and cron](jobs.md#what-tifa-does-when-it-stops)).
 
 - **A stream with no end**, like the clock, returns when the channel closes. The browser connects again after its `retry` time, to the next program. Without that `case`, the stream holds the stop for the whole `shutdown_timeout`, is canceled then, and the program exits with status 1. With it the example app stopped in 19 ms with a clock open.
 - **An answer that ends by itself**, like the model's reply, can ignore it. It gets `shutdown_timeout` to finish, and a reply that takes longer is canceled and cut off. The page then shows what came and says it was cut off. Raise `server.shutdown_timeout` if your replies take longer.
@@ -242,7 +242,7 @@ On SIGTERM or SIGINT the program closes the channel of `tifa.ShuttingDown`, stop
 
 ## Test it
 
-Call the handler with the `Ctx` of `tifatest.NewCtx`, as any handler (see [Testing](../pages-and-data/testing-apps.md#testing)). It takes the flushes as the server does, but never runs out of time. `tifa.ShuttingDown` is nil outside a server, so the loop runs until the context of the request ends: give it a timeout. `app/clock/route_test.go`:
+Call the handler with the `Ctx` of `tifatest.NewCtx`, as any handler (see [Testing Go handlers](../pages-and-data/testing-apps.md#testing-go-handlers)). It takes the flushes as the server does, but never runs out of time. `tifa.ShuttingDown` is nil outside a server, so the loop runs until the context of the request ends: give it a timeout. `app/clock/route_test.go`:
 
 ```go
 package clock

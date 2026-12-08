@@ -1,9 +1,9 @@
 ---
-summary: '在 Fly.io、Railway、Render、Kubernetes 等平台上把 Tifa 应用当容器运行：镜像、端口、健康检查、发布前迁移、SQLite 还是 Postgres，以及哪些平台跑不了'
-description: '把应用做成容器部署到 Fly.io、Railway、Render 等平台，端口、健康检查、迁移和数据存放都配对。'
+summary: '在 Fly.io、Railway、Render、Kubernetes 等平台上用 Docker 容器运行 Tifa 应用：镜像、端口、健康检查、发布前的迁移、SQLite 或 Postgres，以及哪些不能用'
+description: '把应用打成 Docker 镜像，部署到 Fly.io、Railway、Render 或类似的容器平台，端口、健康检查、迁移和数据位置都设对。'
 audience: app
 order: 24
-translatedFrom: f495c567ba78
+translatedFrom: ecd4e6e2233e
 read_when:
   - '把 Tifa 应用打进容器镜像，或者用 Fly.io、Railway、Render 等容器平台自己的工具部署它'
   - '平台说没有东西在监听它的端口，或者部署后上线的端口不对'
@@ -12,9 +12,9 @@ read_when:
   - '想知道 Vercel functions 这类无服务器平台能不能跑 Tifa'
 ---
 
-# 在容器平台上运行 {#run-on-a-container-platform}
+# Docker 和容器平台 {#docker-and-container-platforms}
 
-Tifa 应用是一个程序，所以它的镜像里只有这个程序。这一篇写给把你的镜像当作长期运行的容器、并用自己的工具部署的平台：Fly.io、Railway、Render、Kubernetes 等。[`tifa deploy`](deploy.zh-CN.md#deploy-with-tifa-deploy) 用于你自己的 Linux 服务器，在这些平台上不用它。Kubernetes 的清单见[部署到 Kubernetes](kubernetes.zh-CN.md)。
+Tifa 应用是一个程序，所以它的 Docker 镜像里只有这个程序。这一篇写给把你的镜像当作长期运行的容器、并用自己的工具部署的容器平台：Fly.io、Railway、Render、Kubernetes 等。[`tifa deploy`](deploy.zh-CN.md#deploy-to-a-vps) 用于你自己的 Linux 服务器，在这些平台上不用它。Kubernetes 的清单见[部署到 Kubernetes](kubernetes.zh-CN.md)。
 
 ## 镜像 {#the-image}
 
@@ -58,7 +58,7 @@ node_modules
 ```
 
 - `pnpm install --ignore-scripts` 跳过 `prepare` 脚本，`tifa new` 写的 CI 也是这样：`tifa build` 自己会写 `.tifa/`。
-- `go tool tifa build` 运行[构建程序](build.zh-CN.md#tifa-build)里说的 Go 和 Node 步骤，写出一个文件。请在运行它的系统上构建镜像，或者用 `docker buildx --platform`。在 ARM Mac 上不带 `--platform` 为 x86 平台构建，得到的镜像启动不了。
+- `go tool tifa build` 运行[构建和交叉编译](build.zh-CN.md#tifa-build)里说的 Go 和 Node 步骤，写出一个文件。请在运行它的系统上构建镜像，或者用 `docker buildx --platform`。在 ARM Mac 上不带 `--platform` 为 x86 平台构建，得到的镜像启动不了。
 - 程序是静态的（`CGO_ENABLED=0`），所以 distroless 镜像就够了。`distroless/static` 带着程序对外发 HTTPS 请求所需的 CA 证书，还有编号 65532 的用户 `nonroot`。`FROM scratch` 也行，只要你自己从构建阶段复制 `/etc/ssl/certs/ca-certificates.crt`。
 - `HOST=0.0.0.0` 让程序监听所有网卡，因为默认的 `127.0.0.1` 从容器外面连不上。为什么这里不用 `SERVER_ADDR`，见[端口](#the-port)。
 - `/data` 是工作文件夹，所以相对路径的 `db.path`（比如新应用的 `app.db`）会落在这里。应用要保存文件时，在它上面挂一个卷。

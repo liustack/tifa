@@ -1,6 +1,6 @@
 ---
-summary: 'How a page is rendered and kept: SSR, Memo, Cache, Cache-Control, CDN, private pages'
-description: 'Decide for each page whether it renders on the server and whether a CDN may keep it, without showing one visitor''s private data to another.'
+summary: 'SSR and page caching: turn server rendering off for a page, Memo, Cache, Cache-Control, CDN, private pages'
+description: 'Choose for each page whether it renders on the server and whether a CDN may cache it, without showing one visitor''s private page to another.'
 audience: app
 order: 13
 read_when:
@@ -10,7 +10,9 @@ read_when:
   - Setting Cache-Control on an answer, or showing private data on a page that a CDN keeps
 ---
 
-# Render switches and caches
+# SSR and page caching
+
+This page covers SSR and page caching: whether a page is rendered on the server, and whether a CDN or a proxy may keep it. The constants `SSR`, `Memo` and `Cache` in `route.go` decide it, and used the right way they never show one visitor's private page to another.
 
 ## SSR and cache
 
@@ -24,7 +26,7 @@ const Cache = true             // the page, the same for everyone, a CDN may kee
 `SSR`, `Memo` and `Cache` apply to the page of `page.tsx`. In a `route.go` without one they fail the build. `Memo = false` turns the render memo off for the page. The memo is on by default, so `Memo = true` says what is already so and changes nothing. `Cache` is `true`, `false` or a `time.Duration` constant of at least a second, see [Cache for CDNs](#cache-for-cdns). Write the names with the capitals shown. A constant named `ssr`, `cache` or `memo` fails the build, since it would be skipped. A Layout has no switch of its own: to render the pages under a Layout in the browser only, write `const SSR = false` in the `route.go` of each of those pages.
 
 - `SSR = false`: middleware and every `Load` run as usual, but beastjs is skipped. The response is a minimal document with the data, and the browser renders it.
-- The render memo is on for every page. Each request runs its middleware, its `Load`s and its Layouts, and the HTML is reused only when nothing it is made from changed (see [The render memo](../reference/memo.md) for the key, what it does not cover, requests that wait for one render and the ETag). `X-Tifa-Render` says how an answer was made, see [Seeing it work](../reference/memo.md#seeing-it-work). `ssr.memo_size` is the size of the memo, 0 turns it off, and shared renders stay (see [Settings](../reference/settings.md)).
+- The render memo is on for every page. Each request runs its middleware, its `Load`s and its Layouts, and the HTML is reused only when nothing it is made from changed (see [render memo](../reference/memo.md) for the key, what it does not cover, requests that wait for one render and the ETag). `X-Tifa-Render` says how an answer was made, see [Seeing it work](../reference/memo.md#seeing-it-work). `ssr.memo_size` is the size of the memo, 0 turns it off, and shared renders stay (see [Settings](../reference/settings.md)).
 - `const Memo = false` turns the memo off for one page, which then renders for every request and gets no ETag. Use it for a page that shows a value that changes on every render on purpose, such as the time of the server. A component must not put such a value into the HTML otherwise: hydration needs this too, and the memo would freeze it, see [Limits](../reference/memo.md#limits).
 - A page does not carry the time its data was loaded, so the same data always gives the same HTML. Instead the answer of a page (a render, a 304, a 404 page of the app) carries `Server-Timing: tifa-age;dur=<ms>`, how old its data may be, from the start of its first `Load`. Only an answer that no cache may reuse without asking the server again carries it: its `Cache-Control` has `no-cache` or `no-store`, as the default `private, no-cache` does. A page with `Cache`, or one whose `Cache-Control` you set to let caches keep it (such as `public, max-age=60`), does not carry it, since a cache would hand out the same age later. The browser router takes the time the browser sent the request, less that age, as the time the data was loaded, which `staleTime` and `gcTime` count from. It sets that time on the matches of the page just before it first loads or preloads, so until then their `updatedAt` is 0, as the server rendered it, and a component that shows it hydrates without a mismatch. Where the answer has no age or the browser cannot read it (Firefox over plain HTTP, a page from the back and forward history), the data counts as old and loads again when you come back to the page. Navigation data does not carry it: the router dates what it fetches itself.
 

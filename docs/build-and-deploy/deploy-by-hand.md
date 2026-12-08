@@ -1,6 +1,6 @@
 ---
-summary: 'Deploy without `tifa deploy`: build for the server, run the program, restart without dropping requests, health checks and metrics'
-description: 'Run the program under your own systemd unit or container, and deploy without refused connections, signed-out visitors or pages missing scripts.'
+summary: 'Deploy manually with systemd, without `tifa deploy`: build for the server, run the program, restart without dropping requests, health checks and metrics'
+description: 'Deploy a Go binary manually under your own systemd unit or container, and restart it without refused connections, signed-out visitors or pages missing scripts.'
 audience: app
 order: 16
 read_when:
@@ -11,9 +11,9 @@ read_when:
   - Adding a health check for a load balancer, a container or Kubernetes
 ---
 
-# Deploy by hand
+# Deploy manually with systemd
 
-The way to put a Tifa program on a server yourself, in a container or under your own process manager, and what `tifa deploy` does underneath.
+How to deploy a Tifa program manually with systemd, in a container or under your own process manager, and what `tifa deploy` does underneath.
 
 ## Build for the server
 
@@ -35,7 +35,7 @@ SERVER_ADDR=0.0.0.0:9527 ./myapp
 - Every setting has a flag and an environment variable, and the program also reads a `.env` file of its working folder and a file given with `-c`. [Configuration](config.md) says which source wins and [Settings](../reference/settings.md) has the list. `./myapp config` prints every setting with its value and where it came from, and `./myapp version` prints the versions.
 - Platforms that tell the program its port in `PORT`, such as Cloud Run or Fly, work without more settings (see [PORT and HOST](config.md#port-and-host)).
 - Run it from the folder it keeps data in. A relative path such as the `app.db` of the `tifa new` template (the setting `db.path`) is resolved against the working directory. Back that folder up, or mount it in a container.
-- SIGINT and SIGTERM stop it gracefully: new connections stop, requests in flight get `server.shutdown_timeout` to finish, then `OnShutdown` runs. A stream with no end of its own, such as server-sent events, returns at once when it watches `tifa.ShuttingDown` (see [Streaming](../guides/streaming.md#when-the-program-stops)). A systemd unit or a container needs nothing more than the executable, the environment and a writable data folder.
+- SIGINT and SIGTERM stop it gracefully: new connections stop, requests in flight get `server.shutdown_timeout` to finish, then `OnShutdown` runs. A stream with no end of its own, such as server-sent events, returns at once when it watches `tifa.ShuttingDown` (see [Streaming and server-sent events](../guides/streaming.md#when-the-program-stops)). A systemd unit or a container needs nothing more than the executable, the environment and a writable data folder.
 - A `FROM scratch` container works. The program holds the time zone data its renders need. A Dockerfile and the manifests for Kubernetes are in [Deploy to Kubernetes](kubernetes.md).
 - Size the machine with [Performance](../reference/performance.md#sizing-a-machine). The program sizes `ssr.vms`, `GOMEMLIMIT` and `GOMAXPROCS` for the CPUs and the memory it may use, the limits of a container or a systemd unit (`MemoryMax`) included. Two apps on one server each size themselves for the whole server: set `GOMEMLIMIT` and `ssr.vms` for each (see [Memory and CPUs of the Go runtime](../reference/settings.md#memory-and-cpus-of-the-go-runtime)).
 
@@ -175,4 +175,4 @@ func GET(c *tifa.Ctx) error {
 
 ### Metrics
 
-`tifa.Stats()` returns the state of the VM pool and the render memo. [Watching a running app](monitoring.md) says what each count means, what to do when one looks wrong, and has a route that writes them for Prometheus.
+`tifa.Stats()` returns the state of the VM pool and the render memo. [Monitoring and Prometheus metrics](monitoring.md) says what each count means, what to do when one looks wrong, and has a route that writes them for Prometheus.

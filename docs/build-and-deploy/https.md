@@ -1,6 +1,6 @@
 ---
-summary: 'Serve HTTPS from the program itself: automatic certificates, your own certificate, port 80 and HSTS, ports below 1024, HTTP/2'
-description: 'Serve HTTPS straight from the program, with free automatic certificates or your own, when no proxy or CDN sits in front of it.'
+summary: 'Serve HTTPS from the program itself with automatic Let''s Encrypt certificates or your own, port 80 and HSTS, ports below 1024, HTTP/2'
+description: 'Serve HTTPS straight from the program, with free automatic Let''s Encrypt certificates or your own, when no proxy or CDN sits in front of it.'
 audience: app
 order: 19
 read_when:
@@ -9,6 +9,8 @@ read_when:
 ---
 
 # HTTPS
+
+A Tifa program can serve HTTPS itself, with automatic Let's Encrypt certificates and no nginx or certbot in front of it.
 
 HTTPS is off by default, and the program serves plain HTTP on `server.addr` as it always did. Leave it off behind a CDN or a proxy that ends TLS, such as Cloudflare, nginx or Caddy: they already speak HTTPS and HTTP/2 to browsers, and they would be the only ones to see a certificate of the program. With `tifa deploy`, `front: none` turns HTTPS on for you, and `cloudflare`, `external` and `nginx` leave it off.
 

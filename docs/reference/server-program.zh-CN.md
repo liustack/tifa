@@ -3,7 +3,7 @@ summary: '生成的程序：它的命令（`serve`、`config`、`version`、`sta
 description: '知道构建出的程序有哪些命令（serve、config、stats 等），从哪里读设置，以及怎样压缩答复。'
 audience: app
 order: 14
-translatedFrom: 9a6ae74696f1
+translatedFrom: 6a05b1521622
 read_when:
   - '想知道构建出的程序有哪些命令，或者它怎样压缩答复'
 ---
@@ -18,7 +18,7 @@ read_when:
 | `config` | 打印每一个设置，包括 Tifa 的和应用的，带它的值和这个值的来源，输出为带注释的 YAML 文件，部署时可以用 `-c` 传入 |
 | `version` | 打印应用模块、Tifa 模块和 Go 的版本 |
 | `stats` | 打印这台机器上正在运行的程序在它的调试 socket（`server.debug_socket`）上的回答：`tifa.Stats()` 的 JSON。它像 `serve` 一样读取设置，所以能找到服务用的那个 socket。设置为空或没有程序回答时，它会说明并以 1 退出。见[在程序所在的机器上读它](../build-and-deploy/monitoring.zh-CN.md#reading-a-running-program-on-its-machine) |
-| 应用的命令 | [`OnCommand`](../pages-and-data/hooks.zh-CN.md#hooksgo) 加上的命令。像 `serve` 一样加载设置，接受同样的设置参数，运行时没有 `OnStart`、`OnShutdown`、服务器和 VM。它的 context 在收到 SIGINT 或 SIGTERM 时结束，再收到一次就结束程序。它返回的错误只打印一次，程序以 1 退出。见[应用的命令](../guides/commands.zh-CN.md) |
+| 应用的命令 | [`OnCommand`](../pages-and-data/hooks.zh-CN.md#hooksgo) 加上的命令。像 `serve` 一样加载设置，接受同样的设置参数，运行时没有 `OnStart`、`OnShutdown`、服务器和 VM。它的 context 在收到 SIGINT 或 SIGTERM 时结束，再收到一次就结束程序。它返回的错误只打印一次，程序以 1 退出。见[命令行命令和填充数据](../guides/commands.zh-CN.md) |
 
 `help` 和 `completion` 来自 Cobra。`--help` 会把应用的命令和这些命令列在一起。应用的命令用了这六个命令之一的名字或别名，或者带了某个设置参数，程序会在启动时停下并说明原因。
 
@@ -26,7 +26,7 @@ read_when:
 
 在 VM 里，`Date` 的本地时间总是 UTC，不管程序是在哪个时区启动的，所以页面在每台机器上渲染的结果都相同。进程的时区不动：应用的 Go 代码里的 `time.Local` 是机器的时区或 `TZ`，和任何 Go 程序一样。VM 里的 Intl 和 Temporal 使用 beastjs 内置的时区数据，从不读系统的 zoneinfo。生成的 `main.go` 导入了 `time/tzdata`，所以应用的 Go 代码里的 `time.LoadLocation` 即使在系统没有 zoneinfo 的地方，比如 `scratch` 容器里，也能找到每个时区。它让程序大了约 450 KB。
 
-`serve` 还有一个开发用的参数 `--dist <dir>`：它从那个文件夹读取前端输出，而不是嵌入的 `dist/`。[`tifa dev`](../build-and-deploy/dev.zh-CN.md) 把它指向 `.tifa/dist`。只重新构建 SSR 包之后，开发用的程序（`server.DevMain`）会从那里重新加载这个包，不用重启，在其他的重新构建之后，`tifa dev` 会重启它。它不是设置，也没有环境变量。启动时，程序读取 `ssr.js`，编译它并预热 VM 池，并读取 `build.json` 来得到构建 ID 和 head 标签。
+`serve` 还有一个开发用的参数 `--dist <dir>`：它从那个文件夹读取前端输出，而不是嵌入的 `dist/`。[开发服务器和热重载](../build-and-deploy/dev.zh-CN.md) 把它指向 `.tifa/dist`。只重新构建 SSR 包之后，开发用的程序（`server.DevMain`）会从那里重新加载这个包，不用重启，在其他的重新构建之后，`tifa dev` 会重启它。它不是设置，也没有环境变量。启动时，程序读取 `ssr.js`，编译它并预热 VM 池，并读取 `build.json` 来得到构建 ID 和 head 标签。
 
 ## 压缩 {#compression}
 

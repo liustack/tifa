@@ -1,9 +1,9 @@
 ---
-summary: '让另一个网站上的页面调用 Tifa 应用的 API：在 OnRequest 里回答 OPTIONS 预检，设置 Access-Control-Allow-*，以及它和 server.trusted_origins 的关系'
-description: '让另一个源上的前端或合作网站在浏览器里调用你的 API，并分清 CORS 报错和 Tifa 的跨站 403。'
+summary: '修好 CORS 错误：让另一个站点上的页面调用 Tifa 应用的 API，在 OnRequest 里回答 OPTIONS 预检请求，设置 Access-Control-Allow-*，以及它怎样和 server.trusted_origins 配合'
+description: '让另一个源上的前端或合作方站点在浏览器里调用你的 API，修好 CORS 错误和 OPTIONS 预检，并和 Tifa 的跨站 403 区分开。'
 audience: app
 order: 17
-translatedFrom: 2ee8f50a5f23
+translatedFrom: fb63517dbe2c
 read_when:
   - '另一个前端或合作方网站在浏览器里调用应用的 API 路由，控制台说「blocked by CORS policy」，或者调用以「Failed to fetch」失败'
   - '回答 OPTIONS 请求，或者设置 `Access-Control-Allow-Origin`'
@@ -11,6 +11,8 @@ read_when:
 ---
 
 # 来自另一个网站的调用（CORS） {#calls-from-another-site-cors}
+
+浏览器因 CORS 错误挡住了另一个站点的调用，或者预检的 `OPTIONS` 请求失败时，API 要来回答它。这一篇讲怎么做，以及 CORS 和 Tifa 自己发出的跨站 403 有什么不同。
 
 你自己的页面调用你自己的路由，是同源的，这里的内容都用不上。这篇讲的是**另一个源**上的页面，比如 `https://app.example.com` 在浏览器里调用 `https://api.example.com/api/items`。来自服务器、curl 或 App 的调用不受 CORS 限制。
 

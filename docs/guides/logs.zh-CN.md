@@ -1,9 +1,9 @@
 ---
-summary: 'Tifa 应用的日志在哪里，以及怎样写日志：`tifa dev`、`log/slog`、格式、级别'
-description: '在 tifa dev、服务器或容器里找到应用的日志，用 log/slog 写自己的日志，并选好格式和级别。'
+summary: '在 Tifa 应用里用 log/slog 记日志：日志在哪里、`tifa dev`、格式、级别'
+description: '在 tifa dev、服务器或容器里找到应用的日志，用 log/slog 加上自己的日志行，并选好日志格式和级别。'
 audience: app
 order: 11
-translatedFrom: 3664146bc401
+translatedFrom: 8b04da66eda6
 read_when:
   - '想找应用的日志，在 `tifa dev`、服务器或容器里'
   - '想知道 Tifa 自己记了什么，或者为什么一个请求没留下日志行'
@@ -11,9 +11,9 @@ read_when:
   - '记录每个请求的路由、状态和耗时，或者关掉请求行、改请求行'
 ---
 
-# 日志 {#logs}
+# 用 log/slog 记日志 {#logging-with-logslog}
 
-Tifa 用 `log/slog` 写自己的消息，你的代码用同一个 logger。在 `OnStart` 里调用一次 `slog.SetDefault`，就能改变所有日志的去向、格式和起始级别。构建出的程序给每个请求记一行，见[请求行](#the-request-line)，Tifa 自己没有日志级别的设置。在 `tifa dev` 下，应用会给每个请求写它自己的一行，见[日志](../build-and-deploy/dev-errors.zh-CN.md#log)。
+Tifa 应用里的日志用 `log/slog`：Tifa 用它写自己的消息，你的代码用同一个 logger。在 `OnStart` 里调用一次 `slog.SetDefault`，就能改变所有日志的去向、格式和起始级别。构建出的程序给每个请求记一行，见[请求行](#the-request-line)，Tifa 自己没有日志级别的设置。在 `tifa dev` 下，应用会给每个请求写它自己的一行，见[日志](../build-and-deploy/dev-errors.zh-CN.md#log)。
 
 ## Tifa 记了什么 {#what-tifa-logs}
 

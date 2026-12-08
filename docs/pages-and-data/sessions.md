@@ -1,6 +1,6 @@
 ---
-summary: 'How sessions work in a Tifa app: cookie, memory store, Redis or SQL store, `tifa.SetSessionStore`'
-description: 'Know who is signed in on every request, keep sessions through restarts in SQL or Redis, and show the user''s name in the header from the first paint.'
+summary: 'How sessions work in a Tifa app: the session cookie, the memory, Redis or SQL store, `tifa.SetSessionStore`'
+description: 'Know who is signed in on every request with a session cookie, keep sessions through restarts in SQL or Redis, and show the user''s name at first paint.'
 audience: app
 order: 10
 read_when:
@@ -16,7 +16,7 @@ read_when:
 
 # Sessions
 
-A session is the record of who is signed in, kept on the server and found by a cookie. Tifa keeps the record, the token, the cookie and the expiry. Your code checks the password and says when someone is signed in or out.
+A session is the record of who is signed in, kept on the server and found by a session cookie. Tifa keeps the record, the token, the cookie and the expiry, in memory, in SQL or in Redis. Your code checks the password and says when someone is signed in or out.
 
 ```go
 // auth/session.go
@@ -213,7 +213,7 @@ A page the server answers for every visitor alike, such as one with `Cache` (see
 
 Calling a handler function from the browser updates the copy when the call changed the session. The data requests of later navigations bring the session too. This holds for every shape of handler, also one with no input and no result (`func POST(c *tifa.Ctx) error { return tifa.ClearSession(c) }`): when it wrote nothing, the answer is the session alone. A handler that writes its own response with `c.JSON` or `c.Text` cannot carry the session in its answer, so sign in and out in a handler that does not.
 
-An answer that carries the session must say `Cache-Control: no-store`, or `private` and `no-cache` together, both without a list of fields (`private="Set-Cookie"` does not count), and no `must-understand`. Leave the header alone and it is `private, no-cache`. For how this fits with the render memo and a CDN, see [The render memo](../reference/memo.md#signed-in-and-private-pages). If `OnRequest`, a `Load` or a handler sets anything else on a page, a page's boot data or the envelope of a call, the request fails as an unexpected error through `OnError`, and the error answer is `no-store` without `ETag` or `Last-Modified`. A navigation redirect, and a navigation answer that is already reporting an error, are not raised again: the server logs it, clears the validators and sends `no-store`. `/__tifa/session` is always `private, no-store` without validators, also when a middleware answers it itself. Handlers that write their own response are not checked.
+An answer that carries the session must say `Cache-Control: no-store`, or `private` and `no-cache` together, both without a list of fields (`private="Set-Cookie"` does not count), and no `must-understand`. Leave the header alone and it is `private, no-cache`. For how this fits with the render memo and a CDN, see [render memo](../reference/memo.md#signed-in-and-private-pages). If `OnRequest`, a `Load` or a handler sets anything else on a page, a page's boot data or the envelope of a call, the request fails as an unexpected error through `OnError`, and the error answer is `no-store` without `ETag` or `Last-Modified`. A navigation redirect, and a navigation answer that is already reporting an error, are not raised again: the server logs it, clears the validators and sends `no-store`. `/__tifa/session` is always `private, no-store` without validators, also when a middleware answers it itself. Handlers that write their own response are not checked.
 
 `data-session` is an attribute Tifa keeps on `<html>`. A root Layout whose `documentHead.htmlAttributes` sets it stops the server when it starts (the VMs fail to prewarm, and `tifa dev` shows the error), and a route whose `htmlAttributes` sets it fails the render.
 

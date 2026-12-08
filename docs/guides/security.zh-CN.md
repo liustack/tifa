@@ -3,7 +3,7 @@ summary: 'Tifa 默认替你防住了什么（跨站写入、会话 cookie、上�
 description: '上线之前，看清 Tifa 已经替你挡住了哪些攻击，再逐项做完剩下要你自己负责的事。'
 audience: app
 order: 12
-translatedFrom: b42ff56bbdd5
+translatedFrom: d21dca11cccb
 read_when:
   - '准备上线，想知道 Tifa 已经防了什么、还有什么留给你'
   - '检查一个应用，或者 coding agent 写的代码，看有没有安全漏洞'
@@ -45,7 +45,7 @@ Tifa 默认打开的，是它不用懂你的业务就能做的检查，其余的
 
 ### 页面里的数据关不掉它的 script {#data-in-a-page-cannot-close-its-script}
 
-`Load` 返回的内容会写进页面的 HTML。Tifa 在那里转义 `<`、`>`、`&` 和两个行分隔符，所以你的数据里没有任何文本能结束装着它的 script 元素。详见 [JSON 规则](../reference/json.zh-CN.md)。
+`Load` 返回的内容会写进页面的 HTML。Tifa 在那里转义 `<`、`>`、`&` 和两个行分隔符，所以你的数据里没有任何文本能结束装着它的 script 元素。详见 [Go 到 TypeScript 的类型](../reference/json.zh-CN.md)。
 
 ### 带 `Cache` 的页面是匿名的 {#pages-with-cache-are-anonymous}
 
@@ -81,7 +81,7 @@ Tifa 存会话。它不认识你的用户、角色和所有者。访问检查写
 
 ### 别让密钥出现在 `Load` 的返回值里 {#keep-secrets-out-of-what-load-returns}
 
-`Load` 或 `Layout` 返回的所有内容都在页面里，每个访客都能读到。绝不要返回 `tifa.Secret`、令牌或密码。密钥放在服务器的环境变量或 `.env` 里，`.env` 不要进 git。Vite 不读 `.env`，但运行 `tifa build` 的 shell 里以 `VITE_` 开头的变量会进入浏览器的包。详见[来自环境的值](environment.zh-CN.md)。
+`Load` 或 `Layout` 返回的所有内容都在页面里，每个访客都能读到。绝不要返回 `tifa.Secret`、令牌或密码。密钥放在服务器的环境变量或 `.env` 里，`.env` 不要进 git。Vite 不读 `.env`，但运行 `tifa build` 的 shell 里以 `VITE_` 开头的变量会进入浏览器的包。详见[环境变量](environment.zh-CN.md)。
 
 ### 清理访客写的 HTML {#clean-html-that-visitors-write}
 
@@ -89,7 +89,7 @@ Tifa 存会话。它不认识你的用户、角色和所有者。访问检查写
 
 ### 检查上传 {#check-uploads}
 
-请求体上限只限制一次请求。上传文件的名字、大小和 `Content-Type` 都来自客户端。要根据文件的字节判断它是什么，只接受一小份清单。文件名自己生成，绝不要把客户端给的名字拼进路径。提供文件时带上 `X-Content-Type-Options: nosniff`，只有所有者能看的文件，在提供之前先检查 `tifa.Session`。详见[上传文件](uploads.zh-CN.md)。
+请求体上限只限制一次请求。上传文件的名字、大小和 `Content-Type` 都来自客户端。要根据文件的字节判断它是什么，只接受一小份清单。文件名自己生成，绝不要把客户端给的名字拼进路径。提供文件时带上 `X-Content-Type-Options: nosniff`，只有所有者能看的文件，在提供之前先检查 `tifa.Session`。详见[文件上传](uploads.zh-CN.md)。
 
 ### 让重定向留在你的站点内 {#keep-redirects-on-your-site}
 

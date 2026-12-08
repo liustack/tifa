@@ -1,6 +1,6 @@
 ---
-summary: 'Run `tifa dev`: what it starts, how Vite fits in, the port, the files it writes, big apps and Windows'
-description: 'Run your app locally with tifa dev, know what it starts and which files it writes, and keep it working on Windows and in large apps.'
+summary: 'Dev server and hot reload for a Go and React app: what `tifa dev` starts, how Vite fits in, the port, the files it writes, big apps and Windows'
+description: 'Run your app locally with a dev server that hot reloads React components and restarts on a Go change, in large apps and on Windows too.'
 audience: app
 order: 2
 read_when:
@@ -9,7 +9,9 @@ read_when:
   - Running `tifa dev` on Windows, or changing how it starts, stops or ends its children there
 ---
 
-# `tifa dev`
+# Dev server and hot reload
+
+`tifa dev` is the dev server of a Tifa app, with hot reload: a change to a React component reaches the open page through Vite without losing its state, and a change to Go code rebuilds and restarts the program.
 
 ```sh
 tifa dev [--dir app-root] [--addr 127.0.0.1:9527] [--background] [--debug-info] [--ssr runner|bundle]

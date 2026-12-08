@@ -1,6 +1,6 @@
 ---
-summary: 'Set security headers, a Content-Security-Policy and allow cross-site writes: `server.csp`, framing, `cross-origin request detected`'
-description: 'Fix a 403 cross-origin request detected, let another site frame a page, or turn on a Content-Security-Policy without blocking your own scripts.'
+summary: 'Fix `403 cross-origin request detected`, set security headers and a Content-Security-Policy (CSP): `server.csp`, framing, cross-site writes'
+description: 'Fix a 403 cross-origin request detected, let another site frame a page, or turn on a Content-Security-Policy (CSP) without blocking your own scripts.'
 audience: app
 order: 20
 read_when:
@@ -9,9 +9,9 @@ read_when:
   - Turning on a Content-Security-Policy, or a script or style of a page is blocked by one
 ---
 
-# Headers and cross-site writes
+# Security headers, CSP and cross-origin 403
 
-Tifa sends security headers and refuses writes that come from another site. This page covers how to change them.
+Tifa sends security headers and refuses a write that comes from another site with a 403 and `cross-origin request detected`. This page covers how to change the security headers, how to set a Content-Security-Policy (CSP) and how to allow a cross-origin write.
 
 ## Security headers
 

@@ -1,9 +1,9 @@
 ---
-summary: '环境里的值怎样到达页面：Load、`import.meta.env.VITE_*`、`process.env`'
-description: '把每个环境不同的值（比如 API 地址或公钥）有意识地送进页面，同时让密钥留在服务器上。'
+summary: 'Tifa 应用里的环境变量：一个值怎样到达页面、`import.meta.env.VITE_*`、`process.env`、密钥'
+description: '把 API 地址或公钥这样的环境变量有意地放进页面，而密钥留在服务器上。'
 audience: app
 order: 10
-translatedFrom: 4cbcaddbf299
+translatedFrom: c902d64c0a90
 read_when:
   - '你来自 Next.js 或 Vite，在页面里习惯性地用 `import.meta.env.VITE_*`、`NEXT_PUBLIC_*` 或 `process.env`'
   - '构建警告说 `import.meta.env.VITE_*` 在构建时就固定了'
@@ -11,9 +11,9 @@ read_when:
   - '决定密钥放在哪里'
 ---
 
-# 来自环境的值 {#values-from-the-environment}
+# 环境变量 {#environment-variables}
 
-在 Tifa 里，环境和密钥都留在 Go 进程里。程序启动时读取它的设置：命令行参数、环境变量、`.env` 和 `-c` 指定的文件，Tifa 自己的设置还可以写在 `tifa.yaml` 里（见[配置](../build-and-deploy/config.zh-CN.md)）。前端构建看不到这些。Vite 不读 `.env`（`envDir: false`），而且同一个应用的构建要能在每个环境里运行。
+在 Tifa 里，环境变量和密钥都留在 Go 进程里，所以页面不是从 `process.env` 或 `import.meta.env.VITE_*` 读到它们的。程序启动时读取它的设置：命令行参数、环境变量、`.env` 和 `-c` 指定的文件，Tifa 自己的设置还可以写在 `tifa.yaml` 里（见[配置](../build-and-deploy/config.zh-CN.md)）。前端构建看不到这些。Vite 不读 `.env`（`envDir: false`），而且同一个应用的构建要能在每个环境里运行。
 
 想把一个值交给浏览器，就从 `Load` 返回它，或者从 `Layout` 返回，这样它下面的每个页面都能拿到。这行 Go 是值到达页面的唯一途径，所以一定是你有意写的，也很容易找到。
 

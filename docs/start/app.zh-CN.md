@@ -1,9 +1,9 @@
 ---
-summary: '怎样开始写一个 Tifa 应用：route.go、page.tsx、layout.tsx、URL、`public/`、Next.js 或 Remix 代码'
-description: '知道页面、Layout 和 API 路由该放进哪个文件夹，图片和字体放哪里，以及 Next.js 或 Remix 的老写法在 Tifa 里怎么写。'
+summary: 'Tifa 应用的项目结构：文件夹、路由、`route.go`、`page.tsx`、`layout.tsx`、`public/` 里的静态文件，以及 Next.js 或 Remix 的老习惯'
+description: '知道页面、Layout 和 API 路由该放进哪个文件夹，静态文件、图片和字体放哪里，以及 Next.js 或 Remix 的老写法在 Tifa 里怎么写。'
 audience: app
 order: 2
-translatedFrom: a342022130ce
+translatedFrom: baf04a34db41
 read_when:
   - '新建 Tifa 应用，或给应用加页面、布局或 API 路由'
   - '往应用里放图片、字体或图标，或者在导入和 `public/` 里的文件之间做选择'
@@ -12,11 +12,11 @@ read_when:
   - '修改 examples/shop 或 test/apps 里的应用'
 ---
 
-# 写一个应用 {#writing-an-app}
+# 文件夹、路由和静态文件 {#folders-routes-and-static-files}
 
-这一篇讲 Tifa 应用怎么组织：`app/` 下的文件夹怎样变成 URL，Tifa 读哪些文件，静态文件怎么提供，以及其他框架的习惯在 Tifa 里该怎么写。
+Tifa 应用是一个带 React 页面的 Go 程序，这一篇讲它的文件夹结构：`app/` 下的文件夹怎样变成 URL 和路由，Tifa 读哪些文件，静态文件、图片和字体放哪里，以及 Next.js 等框架的习惯在 Tifa 里该怎么写。Go 代码、查询和数据库放哪里，见[项目结构](structure.zh-CN.md)。
 
-完整的例子见 [examples/shop](../../examples/shop)。构建、生成的文件和怎么设置 go.mod，见[构建程序](../build-and-deploy/build.zh-CN.md)和[生成的文件和应用的配置](../reference/generated-files.zh-CN.md)。
+完整的例子见 [examples/shop](../../examples/shop)。构建、生成的文件和怎么设置 go.mod，见[构建和交叉编译](../build-and-deploy/build.zh-CN.md)和[生成的文件和应用的配置](../reference/generated-files.zh-CN.md)。
 
 ## 文件夹 {#folders}
 
@@ -52,11 +52,11 @@ myapp/
 
 ## URL 来自文件夹 {#urls-come-from-folders}
 
-`app/` 下的每个文件夹是 URL 的一段：`orders` 是字面的 `orders`，`order+` 是参数，`path++` 是路径的其余部分。文件夹名的规则、重叠路由的规则，以及参数在 Go 和 TypeScript 里的写法，见[路由](../pages-and-data/routing.zh-CN.md)。
+`app/` 下的每个文件夹是 URL 的一段：`orders` 是字面的 `orders`，`order+` 是参数，`path++` 是路径的其余部分。文件夹名的规则、重叠路由的规则，以及参数在 Go 和 TypeScript 里的写法，见[基于文件的路由](../pages-and-data/routing.zh-CN.md)。
 
 ## 一个文件夹里的文件 {#the-files-of-a-folder}
 
-一个文件夹最多有三个约定文件：`route.go`、`page.tsx`，以及 `layout.tsx` 或 `layout_.tsx`。每个文件放什么，以及只有 `route.go` 的文件夹什么时候是 API 路由，见[路由](../pages-and-data/routing.zh-CN.md#the-files-of-a-folder)。
+一个文件夹最多有三个约定文件：`route.go`、`page.tsx`，以及 `layout.tsx` 或 `layout_.tsx`。每个文件放什么，以及只有 `route.go` 的文件夹什么时候是 API 路由，见[基于文件的路由](../pages-and-data/routing.zh-CN.md#the-files-of-a-folder)。
 
 ## 静态文件 {#static-files}
 
@@ -117,7 +117,7 @@ Tifa 允许的写法不会被报告。`@tanstack/react-router` 和 `@tanstack/re
 
 ### 没有静态生成 {#no-static-generation}
 
-Tifa 没有静态生成、预渲染或导出：构建时什么都不渲染，也没有要构建的页面列表。每个请求都运行它的 `Load`，所以页面永远不会旧，而且数据和上次一样时，[渲染记忆 memo](../reference/memo.zh-CN.md) 会跳过渲染。对所有人都一样的页面，`const Cache = 10 * time.Minute` 让 CDN 保存它（见 [给 CDN 用的缓存](../pages-and-data/ssr-and-cache.zh-CN.md#cache-for-cdns)）。这样 CDN 不经过程序就能响应大多数请求，也没有要加的构建步骤。完全不需要服务端渲染的页面写 `const SSR = false`。
+Tifa 没有静态生成、预渲染或导出：构建时什么都不渲染，也没有要构建的页面列表。每个请求都运行它的 `Load`，所以页面永远不会旧，而且数据和上次一样时，[复用渲染好的页面（渲染记忆 memo）](../reference/memo.zh-CN.md) 会跳过渲染。对所有人都一样的页面，`const Cache = 10 * time.Minute` 让 CDN 保存它（见 [给 CDN 用的缓存](../pages-and-data/ssr-and-cache.zh-CN.md#cache-for-cdns)）。这样 CDN 不经过程序就能响应大多数请求，也没有要加的构建步骤。完全不需要服务端渲染的页面写 `const SSR = false`。
 
 ### 图片和字体 {#images-and-fonts}
 
@@ -161,7 +161,7 @@ site:
 
 - 默认语言没有前缀，其他语言是 URL 的第一段：`/store/cart` 是 `zh-CN`，`/en-US/store/cart` 是 `en-US`。`/zh-CN/store/cart` 会以 308 响应并跳到 `/store/cart`。在所有带 `_locales` 的文件夹之外的路由，比如 `/projects`，只有一个 URL，前面加语言就是 404。`i18n.prefix: always` 会让默认语言也出现在 URL 里。
 - 路由不在它的文件夹里写出自己的语言：没有 `lang+` 文件夹，没有语言列表，也没有检查语言的布局。在 Go 里，`Load`、`Layout` 或处理函数中用 `c.Language()` 得到语言，在 React 里用 `tifa/client` 的 `useLanguage()` 得到。
-- `<html lang>`、`hreflang` 链接、`x-default` 和 canonical 链接由 Tifa 写出。多语言站点要有 `site.url` 才能生成它们。有了 `site.url`，单语言站点的每个页面也会得到 canonical 链接，每个站点还会得到 sitemap、`robots.txt` 和 `llms.txt`（见 [搜索引擎和语言模型](../guides/seo.zh-CN.md)）。
+- `<html lang>`、`hreflang` 链接、`x-default` 和 canonical 链接由 Tifa 写出。多语言站点要有 `site.url` 才能生成它们。有了 `site.url`，单语言站点的每个页面也会得到 canonical 链接，每个站点还会得到 sitemap、`robots.txt` 和 `llms.txt`（见 [SEO、站点地图和 llms.txt](../guides/seo.zh-CN.md)）。
 - 链接保持你写的样子：`<Link to="/store/cart">` 在 `en-US` 页面里会变成 `/en-US/store/cart`。链到另一种语言，或链到文件夹之外的路由，会加载一个新页面，因为一个页面只含一种语言。
 - 翻译用 i18next 适配器 `tifa/i18n`，或任何从 `useLanguage()` 取语言的库。要同步加载翻译：把它们和应用一起打包，设置库时不要等待。服务端渲染不等任何东西，也不读文件，所以之后才到的消息不会出现在 HTML 里，浏览器水合时的文字也会不一样。数字和日期也要按语言来格式化（见 [格式化要让水合一致](../pages-and-data/server-render.zh-CN.md#formatting-so-hydration-matches)）。
 - 带 `Cache` 的页面前面的共享缓存，会把每种语言保存在它自己的 URL 下。
@@ -172,18 +172,18 @@ site:
 
 ## 接下来读什么 {#where-to-read-next}
 
-- [路由](../pages-and-data/routing.zh-CN.md)：文件夹怎样变成 URL，以及一个文件夹里的文件。
+- [基于文件的路由](../pages-and-data/routing.zh-CN.md)：文件夹怎样变成 URL，以及一个文件夹里的文件。
 - [布局](../pages-and-data/layouts.zh-CN.md)：`layout.tsx` 和 `Layout`、`layout_.tsx`，以及代替路由分组的写法。
 - [加载数据](../pages-and-data/loading-data.zh-CN.md)：`route.go` 里的 `Load`、`page.tsx`、`route.gen`，以及 `Load` 怎样使用 `Ctx`。
-- [方法处理函数](../pages-and-data/handlers.zh-CN.md)：`POST` 等方法、带类型的输入、文件，以及从浏览器调用它们。
+- [POST 处理函数](../pages-and-data/handlers.zh-CN.md)：`POST` 等方法、带类型的输入、文件，以及从浏览器调用它们。
 - [链接和导航](../pages-and-data/navigation.zh-CN.md)：`Link`、`navigate`、`useSearch` 和查询参数的类型。
 - [标题和 meta 标签](../pages-and-data/head.zh-CN.md)：页面的 head。
 - [错误和 404](../pages-and-data/errors.zh-CN.md)：Go 返回什么、`ErrorBoundary` 和哪一个会显示。
-- [Ctx](../reference/ctx.zh-CN.md) 和 [JSON 规则](../reference/json.zh-CN.md)：`*tifa.Ctx` 的方法，以及 `Load` 和处理函数可以接收和返回哪些 Go 类型。
-- [渲染开关与缓存](../pages-and-data/ssr-and-cache.zh-CN.md)：`SSR`、`Memo`、`Cache`，以及服务端渲染里的查询参数。
-- [服务端渲染](../pages-and-data/server-render.zh-CN.md)：服务器上有什么，只在浏览器里加载的组件，Intl 和 Temporal。
-- [样式](../pages-and-data/styles.zh-CN.md)：CSS、Tailwind CSS 和 shadcn/ui。
-- [Hooks](../pages-and-data/hooks.zh-CN.md)：`app/hooks.go` 和 `app/setup.ts`。
-- [测试](../pages-and-data/testing-apps.zh-CN.md)：用 `go test` 和 `tifatest` 写测试。
-- [测试页面](../pages-and-data/testing-pages.zh-CN.md)：用 Vitest 测页面组件，用 Playwright 在浏览器里测页面。
-- [手动部署](../build-and-deploy/deploy-by-hand.zh-CN.md#pages-open-while-you-deploy)：你部署新版本时，在浏览器里打开的页面会怎么做。
+- [Ctx](../reference/ctx.zh-CN.md) 和 [Go 到 TypeScript 的类型](../reference/json.zh-CN.md)：`*tifa.Ctx` 的方法，以及 `Load` 和处理函数可以接收和返回哪些 Go 类型。
+- [SSR 和页面缓存](../pages-and-data/ssr-and-cache.zh-CN.md)：`SSR`、`Memo`、`Cache`，以及服务端渲染里的查询参数。
+- [服务端渲染和水合错误](../pages-and-data/server-render.zh-CN.md)：服务器上有什么，只在浏览器里加载的组件，Intl 和 Temporal。
+- [CSS、Tailwind 和 shadcn/ui](../pages-and-data/styles.zh-CN.md)：CSS、Tailwind CSS 和 shadcn/ui。
+- [中间件、启动和优雅关闭](../pages-and-data/hooks.zh-CN.md)：`app/hooks.go` 和 `app/setup.ts`。
+- [测试 Go 处理函数](../pages-and-data/testing-apps.zh-CN.md)：用 `go test` 和 `tifatest` 写测试。
+- [测试 React 页面](../pages-and-data/testing-pages.zh-CN.md)：用 Vitest 测页面组件，用 Playwright 在浏览器里测页面。
+- [用 systemd 手动部署](../build-and-deploy/deploy-by-hand.zh-CN.md#pages-open-while-you-deploy)：你部署新版本时，在浏览器里打开的页面会怎么做。

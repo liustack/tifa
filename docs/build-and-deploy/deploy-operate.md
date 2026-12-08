@@ -65,7 +65,7 @@ go tool tifa deploy remove
 
 They log in over ssh as `tifa` and find the server the way `tifa deploy` does.
 
-`logs` prints the journal of `tifa-<app>.service` and `tifa-<app>.socket`: what the app printed, and what systemd said about it, such as a start, an exit or a failure. journald keeps these lines in a journal file of the user `tifa` when it keeps the journal on disk, the default of Ubuntu and Debian. A server that keeps its journal in memory only shows `tifa` no lines. What the app logs, how to set the format and level, and how long journald keeps the lines are in [Logs](../guides/logs.md).
+`logs` prints the journal of `tifa-<app>.service` and `tifa-<app>.socket`: what the app printed, and what systemd said about it, such as a start, an exit or a failure. journald keeps these lines in a journal file of the user `tifa` when it keeps the journal on disk, the default of Ubuntu and Debian. A server that keeps its journal in memory only shows `tifa` no lines. What the app logs, how to set the format and level, and how long journald keeps the lines are in [Logging with log/slog](../guides/logs.md).
 
 `status` prints the release that runs and its commit, the other releases kept and whether each passed its health check, since when the service runs, what `GET /healthz` answers now, the memory of the program, and the [checks](#what-the-program-says-about-itself) of what the program says about itself:
 
@@ -103,7 +103,7 @@ Only the servers this machine has set up or deployed to, the ones in ~/.tifa/con
 - Servers are asked in parallel and printed in the order of the file, the apps of a server by name. A server that does not answer prints its error, and the others still print. A host that now answers as another machine is reported as that, and its apps are not shown.
 - The exit status is 0 when every server answers and every deployed app is active with a passing health check. Otherwise everything is printed and the command exits with 1, and its message says how many servers could not be checked and how many apps are not well. A script or an agent can rely on that.
 - `--json` prints the same as one JSON document on stdout: a list of servers. A server has `name`, `id`, `host`, `reached`, `error` (when it was not reached) and `apps`, and `facts` when it was reached: `os`, `arch`, `cpus`, `memoryTotalKiB`, `memoryAvailableKiB`, `diskTotalKiB`, `diskUsedKiB` (the disk of the home of `tifa`), `uptimeSeconds`, `load1`, `load5` and `load15`. A number the server did not say is 0. An app has `name`, `host`, `deployed`, `release`, `commit`, `checkPassed`, `service`, `activeSince`, `restarts`, `health` (the status of `GET /healthz`, empty while the service does not run, `000` for no answer), `memoryKiB`, `ok` and `error`.
-- It is a look at one moment, not monitoring: it does not refresh, alert or keep a history. It covers only the servers in that file, which are the ones this machine has set up or deployed to. For alerts, use a probe outside the server, such as UptimeRobot or the health checks of Cloudflare, since a probe on the server dies with the server. For what the program itself does, its renders and its render memo, see [Watching a running app](monitoring.md).
+- It is a look at one moment, not monitoring: it does not refresh, alert or keep a history. It covers only the servers in that file, which are the ones this machine has set up or deployed to. For alerts, use a probe outside the server, such as UptimeRobot or the health checks of Cloudflare, since a probe on the server dies with the server. For what the program itself does, its renders and its render memo, see [Monitoring and Prometheus metrics](monitoring.md).
 - `--all` takes no `--host` and no `--dir`.
 
 `status --json` without `--all` prints one JSON object for the app of the folder, for a script or an agent. It has the fields of an app above (`name`, `host`, `deployed`, `release`, `commit`, `checkPassed`, `service`, `activeSince`, `restarts`, `health`, `memoryKiB` and `ok`), the server it asked as `server` (`host`, and `name` and `id` when the host comes from `~/.tifa/config.yaml`), `releases`: the releases kept, the current one first and then the newest first, each with `id`, `commit` and `checkPassed`, and `checks`, see [What the program says about itself](#what-the-program-says-about-itself). It exits as the text does: with an error when the app is not on the server or the server cannot be reached, else 0, also when the service is down, so read `ok`.
@@ -244,7 +244,7 @@ In [GitHub Actions](deploy-github-actions.md), add a step after the step `Deploy
 
 With `auto.connect: cloudflare`, copy the two `TUNNEL_SERVICE_TOKEN_` variables of the step `Deploy` into its `env` too.
 
-The commands an app adds, and what they can rely on while the service runs, are in [Commands of the app](../guides/commands.md).
+The commands an app adds, and what they can rely on while the service runs, are in [CLI commands and seeding](../guides/commands.md).
 
 ## On the server
 
@@ -253,4 +253,4 @@ The commands an app adds, and what they can rely on while the service runs, are 
 - The apps start at boot, before the first visitor.
 - Several apps: each has its own folder, port and units. Run `tifa deploy` in each, after one `tifa deploy setup`. Only one of them can serve visitors itself on ports 80 and 443: the others go behind the Cloudflare Tunnel or nginx.
 
-[Deploy by hand](deploy-by-hand.md) is the way to do it by hand, and what `tifa deploy` does underneath.
+[Deploy manually with systemd](deploy-by-hand.md) is the way to do it by hand, and what `tifa deploy` does underneath.

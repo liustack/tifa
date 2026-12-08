@@ -1,9 +1,9 @@
 ---
-summary: '怎样用 SQLite 保存数据：用 goose 做迁移和让回滚一直能用的规则、`database is locked`、把 `db.backup` 备份到 R2 或 S3、Postgres'
-description: '把数据放进 SQLite，迁移能回滚，处理 database is locked，备份到 R2 或 S3，需要时也能换成 Postgres。'
+summary: '在生产环境用 Go 跑 SQLite：用 goose 做迁移、`database is locked`、用 `db.backup` 备份到 R2 或 S3、Postgres'
+description: '在生产环境里用 Go 跑 SQLite：迁移可以回滚，解决 database is locked，备份到 R2 或 S3，或者换成 Postgres。'
 audience: app
 order: 2
-translatedFrom: 868ca2c0918e
+translatedFrom: 5e3557883f39
 read_when:
   - '给 Tifa 应用加数据库，或者扩充 `tifa new` 写出的那个'
   - '修改一个已经在运行的应用的表'
@@ -15,11 +15,13 @@ read_when:
   - '备份数据库、把它搬到新机器，或者回到更早的时间来撤销一次错误的部署'
 ---
 
-# 在 SQLite 里保存数据 {#keeping-data-in-sqlite}
+# 生产环境里的 SQLite {#sqlite-in-production}
+
+SQLite 对很多应用来说在生产环境里够用，这篇指南就按这个目标来配置：能回滚的迁移，`database is locked` 的解决办法，以及备份到 R2 或 S3。
 
 Tifa 没有数据库层。你的应用在 `OnStart` 里打开一个数据库，像任何 Go 程序一样用 `database/sql` 使用它。这篇指南从 [`tifa new`](../build-and-deploy/create-app.zh-CN.md#tifa-new) 写出的 SQLite 配置出发，加上真实应用接下来需要的东西：文件路径的设置、迁移、事务、备份和测试。
 
-代码来自一个用 `tifa new` 建的临时应用，模块是 `example.com/notes`。文件放在哪里，见 [组织一个应用](../start/structure.zh-CN.md#2-shared-resources-and-other-dependencies)。
+代码来自一个用 `tifa new` 建的临时应用，模块是 `example.com/notes`。文件放在哪里，见 [项目结构](../start/structure.zh-CN.md#2-shared-resources-and-other-dependencies)。
 
 ## 驱动 {#the-driver}
 
@@ -140,7 +142,7 @@ go test -run TestSchema -update
 
 `schema.sql` 是唯一一个能看到每张表当前样子的文件。不要编辑它：`TestSchema` 从迁移文件写出它，它和迁移文件对不上时，`go test` 和 `go tool tifa check` 都会失败。在 `schema.sql` 里手改的表，永远到不了已经存在的数据库。
 
-迁移文件只写 SQL。需要 Go 的数据处理，比如对每一行调用一个服务，放进应用的 Go 代码里：一个只运行一次的[应用的命令](commands.zh-CN.md)，或者一个[后台任务](jobs.zh-CN.md)。
+迁移文件只写 SQL。需要 Go 的数据处理，比如对每一行调用一个服务，放进应用的 Go 代码里：一个只运行一次的[命令行命令和填充数据](commands.zh-CN.md)，或者一个[后台任务和定时任务（cron）](jobs.zh-CN.md)。
 
 ### 启动时发生什么 {#what-happens-at-start}
 
@@ -636,7 +638,7 @@ _, err := notes.DB.ExecContext(ctx, `VACUUM INTO ?`, "/var/backups/notes/2026-11
 
 ## 在临时数据库上测试 {#test-on-a-temporary-database}
 
-测试替换这个变量（[组织一个应用](../start/structure.zh-CN.md#2-shared-resources-and-other-dependencies)）。`go test` 里设置保持默认值，所以测试在临时文件夹里打开它自己的数据库。把这个辅助函数放进一个小包里，让每个域都能用，并且只从测试文件里导入它：
+测试替换这个变量（[项目结构](../start/structure.zh-CN.md#2-shared-resources-and-other-dependencies)）。`go test` 里设置保持默认值，所以测试在临时文件夹里打开它自己的数据库。把这个辅助函数放进一个小包里，让每个域都能用，并且只从测试文件里导入它：
 
 ```go
 // testdb/testdb.go
@@ -677,7 +679,7 @@ func TestGetAndSetDone(t *testing.T) {
 
 测试数据库运行真实的迁移，所以一个有问题的迁移会让整个测试套件失败。`tifa new` 写的 `migrate_test.go` 还有两个测试：`TestSchema` 检查 `schema.sql`，`TestDropsSayWhy` 检查删除或改名的文件的第一行。
 
-根包在它自己的测试里不能导入 `testdb`（这个导入会绕回来），所以它的测试自己带一个三行的辅助函数。路由代码用 `tifatest.NewCtx` 测试，见 [测试](../pages-and-data/testing-apps.zh-CN.md#testing)。
+根包在它自己的测试里不能导入 `testdb`（这个导入会绕回来），所以它的测试自己带一个三行的辅助函数。路由代码用 `tifatest.NewCtx` 测试，见 [测试 Go 处理函数](../pages-and-data/testing-apps.zh-CN.md#testing-go-handlers)。
 
 ## 什么时候用 Postgres {#when-to-use-postgres}
 

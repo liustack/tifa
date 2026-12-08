@@ -1,9 +1,9 @@
 ---
-summary: 'layout.tsx 和 Layout、嵌套、tifa.Use、检查访问权限、面包屑和当前位置、layout_.tsx、代替路由分组的写法'
-description: '用共享的框架和数据包住一组页面，挡住未登录的访客，显示面包屑，并让网站的某一部分有自己的框架。'
+summary: 'Tifa 应用里的布局（layouts）：layout.tsx 和 Layout、嵌套、tifa.Use、检查访问权限、面包屑和当前页面、layout_.tsx、代替路由分组的办法'
+description: '用共用的布局和它的数据包住页面，不让未登录的访客进入，显示面包屑，并在没有路由分组的情况下给站点的一部分单独的布局。'
 audience: app
 order: 2
-translatedFrom: dc69e1330320
+translatedFrom: 986e5f64097f
 read_when:
   - '编写 layout.tsx 或 route.go 里的 `Layout` 函数，或者用 `tifa.Use` 共享它的数据'
   - '在布局里拒绝访客，比如没登录的访客，或者构建因 "Layout turns visitors away by their session" 失败'
@@ -15,6 +15,8 @@ read_when:
 ---
 
 # 布局 {#layouts}
+
+Layout 是一个文件夹共用的外框：页眉、侧栏和它们显示的数据，和 Next.js 里的 `layout.tsx` 很像。它包住下面的每个页面，也是你把未登录的访客挡在外面的地方。Tifa 没有路由分组，[代替路由分组](#instead-of-route-groups)说明了该怎么写。
 
 ## 文件夹的布局 {#the-layout-of-a-folder}
 

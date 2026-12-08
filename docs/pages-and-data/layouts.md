@@ -1,6 +1,6 @@
 ---
-summary: 'layout.tsx and Layout, nesting, tifa.Use, checking access, breadcrumbs and the current page, layout_.tsx, instead of route groups'
-description: 'Wrap pages in a shared frame and its data, keep signed-out visitors out, show breadcrumbs, and give one part of the site a frame of its own.'
+summary: 'Layouts in a Tifa app: layout.tsx and Layout, nesting, tifa.Use, checking access, breadcrumbs and the current page, layout_.tsx, instead of route groups'
+description: 'Wrap pages in a shared layout and its data, keep signed-out visitors out, show breadcrumbs, and give one part of the site its own layout without route groups.'
 audience: app
 order: 2
 read_when:
@@ -14,6 +14,8 @@ read_when:
 ---
 
 # Layouts
+
+A Layout is the shared frame of a folder: a header, a sidebar and the data they show, much like a `layout.tsx` in Next.js. It wraps every page below it, and it is where you keep signed-out visitors out. Tifa has no route groups, and [Instead of route groups](#instead-of-route-groups) says what to write in their place.
 
 ## The Layout of a folder
 
