@@ -51,19 +51,7 @@ for (let c = 0; c < 0x250; c++) texts.push('a' + String.fromCharCode(c) + 'b', S
 // digits and -._~) does not go through encodeURIComponent and the three replacements.
 func TestStringifySearchLeavesPlainTextAlone(t *testing.T) {
 	root := prefixLinksRoot(t)
-	files := map[string]string{}
-	err := fs.WalkDir(js.Runtime, "runtime", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(js.Runtime, path)
-		files[".tifa/"+path] = string(data)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeTree(t, root, files)
+	writeTree(t, root, runtimeTree(t))
 	code, printed := i18nextApp(t, root, searchTextPage, `{}`)
 	var result struct {
 		Wrong        []string `json:"wrong"`
@@ -83,4 +71,23 @@ func TestStringifySearchLeavesPlainTextAlone(t *testing.T) {
 	if result.PlainEscapes != 0 {
 		t.Errorf("%d calls of encodeURIComponent for %d texts with nothing to escape, want none", result.PlainEscapes, result.Plain)
 	}
+}
+
+// runtimeTree is the runtime of .tifa/ as tifa gen writes it for an app without languages: the
+// runtime files and the table of languages they read.
+func runtimeTree(t *testing.T) map[string]string {
+	t.Helper()
+	files := map[string]string{".tifa/i18n.gen.ts": "export const i18n = undefined\n"}
+	err := fs.WalkDir(js.Runtime, "runtime", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(js.Runtime, path)
+		files[".tifa/"+path] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }

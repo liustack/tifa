@@ -2,10 +2,7 @@ package bundle
 
 import (
 	"encoding/json/v2"
-	"io/fs"
 	"testing"
-
-	"github.com/liustack/tifa/js"
 )
 
 // searchWritePage writes queries with stringifySearch of the runtime and with a copy of the way
@@ -96,22 +93,7 @@ const cases: Array<Record<string, unknown>> = [
 // list and a repeated name among them, with the names in order.
 func TestStringifySearchWritesTheSameQueries(t *testing.T) {
 	root := prefixLinksRoot(t)
-	files := map[string]string{}
-	err := fs.WalkDir(js.Runtime, "runtime", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(js.Runtime, path)
-		files[".tifa/"+path] = string(data)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The table of languages tifa gen writes for every app, here one without languages: the
-	// runtime reads it.
-	files[".tifa/i18n.gen.ts"] = "export const i18n = undefined\n"
-	writeTree(t, root, files)
+	writeTree(t, root, runtimeTree(t))
 	code, printed := i18nextApp(t, root, searchWritePage, `{}`)
 	var result struct {
 		Wrong  []string `json:"wrong"`
