@@ -209,6 +209,8 @@ tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover m
 
 `tifatest.LoadContent` runs it too, so `go test`, and the test step of `tifa check`, finds it before a deploy.
 
+`Validate` runs on each entry, a draft among them, so a rule can relax with `p.Draft`, such as "a file with `status: draft` also has `draft: true`": `if p.Status == "draft" && !p.Draft`. `tifa dev` and `tifatest.LoadContent` run it on drafts. A draft never reaches the program of `tifa build`, so the program does not run it at start, and `go test` is where a draft is checked before a deploy.
+
 ## Reading a collection
 
 | Method of `*content.Collection[T]` | Returns |
@@ -462,7 +464,7 @@ func TestTagged(t *testing.T) {
 }
 ```
 
-- `tifatest.LoadContent(t)` finds the app by going up from the current folder to `go.mod`, reads `content/` with the same scan and checks as the build, leaves out drafts, hides entries whose date is to come and runs `Validate`. A problem fails the test with the message the build gives.
+- `tifatest.LoadContent(t)` finds the app by going up from the current folder to `go.mod`, reads `content/` with the same scan and checks as the build, runs `Validate` on every entry, drafts included, leaves the drafts out, and hides entries whose date is to come. A problem fails the test with the message the build gives.
 - `tifatest.SetContent(t, c, entries...)` makes the given entries the content of one collection. The fields of `content.Entry` are the ones you write, apart from `Translations`, which links entries with the same ID. Entries dated in the future are hidden. `Validate` does not run.
 - `tifatest.SetContentTime(t, tm)` has the collections decide which entries can be seen at `tm` instead of now: an entry is shown when its date is not after `tm`. Call it before or after `LoadContent` and `SetContent`. The time stays at `tm` for the whole test:
 

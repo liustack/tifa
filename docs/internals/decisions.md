@@ -1159,6 +1159,12 @@ Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the mac
 
 ## Content
 
+### Validate and drafts
+
+**Settled (2026-12-08).** `Validate` runs on every entry, a draft among them, in `tifa dev` and in `tifatest.LoadContent` (so in `go test` and the test step of `tifa check`). The draft is still left out of the collection, and of the program of `tifa build`, so the program does not run `Validate` on it at start.
+
+**Why.** A rule about drafts, such as "`status: draft` goes with `draft: true`", had to be a test that scans the files, because `Validate` never saw a draft in a build or a test, while `tifa dev` did. Now all three agree and a rule relaxes with `p.Draft`. Turned down: a second method `ValidateDraft`, which is a second way to write one thing. Shipping the front matter of drafts in the program so it could check them: a draft must not reach the program.
+
 ### MDX and components inside content
 
 **Turned down (2026-11-04).** MDX, and Markdown compiled to React components or to a JSON tree. Also not done: Markdown at run time, references between collections, collections of JSON or YAML, generated pages for tags, number prefixes for the order, `expiryDate`, `aliases`, a `url` in the front matter, resizing local images, and a search index.

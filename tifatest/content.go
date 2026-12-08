@@ -17,7 +17,7 @@ import (
 
 // LoadContent gives every content collection of the app the entries tifa build would give it.
 // It reads content/ of the app, whose root is the folder of the go.mod found from the current
-// directory up, with the same rules and checks as tifa build: drafts are left out, an entry whose
+// directory up, with the same rules and checks as tifa build: drafts are left out (but Validate runs on them), an entry whose
 // date is still to come is hidden (see SetContentTime), Words is counted and Validate runs on each
 // entry. Any error fails the test. The collections get back what they had when the test ends. The
 // collections are shared by the whole test binary, so a test that calls LoadContent cannot run in
@@ -58,7 +58,7 @@ func LoadContent(t testing.TB) {
 	if len(problems) > 0 {
 		t.Fatalf("tifatest.LoadContent:\n%s", strings.Join(problems, "\n"))
 	}
-	res := scan.Scan(root, scanned, declared, scan.Options{})
+	res := scan.Scan(root, scanned, declared, scan.Options{Drafts: true})
 	if len(res.Errors) > 0 {
 		lines := make([]string, len(res.Errors))
 		for i, e := range res.Errors {
@@ -66,10 +66,26 @@ func LoadContent(t testing.TB) {
 		}
 		t.Fatalf("tifatest.LoadContent:\n%s", strings.Join(lines, "\n"))
 	}
+	// Validate runs on drafts too, but a draft never reaches the collection, as in the program of
+	// tifa build.
+	published := internalcontent.File{}
+	for _, c := range colls {
+		var drafts []internalcontent.Record
+		for _, r := range res.File[c.Source.Dir] {
+			if r.Draft {
+				drafts = append(drafts, r)
+			} else {
+				published[c.Source.Dir] = append(published[c.Source.Dir], r)
+			}
+		}
+		if _, err := c.Decode(drafts, nil); err != nil {
+			t.Fatalf("tifatest.LoadContent: tifa: content: %v", err)
+		}
+	}
 	for _, c := range colls {
 		t.Cleanup(c.Save())
 	}
-	if err := internalcontent.LoadFile(res.File); err != nil {
+	if err := internalcontent.LoadFile(published); err != nil {
 		t.Fatalf("tifatest.LoadContent: %v", err)
 	}
 }

@@ -3,7 +3,7 @@ summary: '应用怎样把文字作为 Markdown 放在 content/ 下：content.go�
 description: '用 Markdown 文件撑起博客、文档或发布说明，构建时按 Go 结构体检查 front matter，在 Load 里像普通数据一样读取。'
 audience: app
 order: 9
-translatedFrom: 7a28db50fc09
+translatedFrom: 8b0902f41325
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -209,6 +209,8 @@ tifa: content: content/blog/zh-CN/202608/free-search/index.md: Validate: cover m
 ```
 
 `tifatest.LoadContent` 也会运行它，所以 `go test` 以及 `tifa check` 的测试步骤，会在部署之前发现问题。
+
+`Validate` 对每个条目运行，草稿也不例外，所以规则可以用 `p.Draft` 放宽，比如「`status: draft` 的文件也要有 `draft: true`」：`if p.Status == "draft" && !p.Draft`。`tifa dev` 和 `tifatest.LoadContent` 会对草稿运行它。草稿不会进入 `tifa build` 的程序，所以程序启动时不对它运行，草稿要靠 `go test` 在部署前检查。
 
 ## 读取集合 {#reading-a-collection}
 
@@ -463,7 +465,7 @@ func TestTagged(t *testing.T) {
 }
 ```
 
-- `tifatest.LoadContent(t)` 从当前文件夹往上找到 `go.mod` 来定位应用，用和构建相同的扫描和检查来读取 `content/`，排除草稿，隐藏日期未到的条目，并运行 `Validate`。有问题时，测试会以构建给出的消息失败。
+- `tifatest.LoadContent(t)` 从当前文件夹往上找到 `go.mod` 来定位应用，用和构建相同的扫描和检查来读取 `content/`，对每个条目（包括草稿）运行 `Validate`，再把草稿排除，并隐藏日期未到的条目。有问题时，测试会以构建给出的消息失败。
 - `tifatest.SetContent(t, c, entries...)` 把给定的条目设为某个集合的内容。`content.Entry` 的字段由你来写，`Translations` 除外，它会把 ID 相同的条目连起来。日期在未来的条目会被隐藏。不运行 `Validate`。
 - `tifatest.SetContentTime(t, tm)` 让集合按 `tm` 而不是现在，来决定哪些条目可以被看到：条目的日期不晚于 `tm` 时就显示。可以在 `LoadContent` 和 `SetContent` 之前或之后调用它。时间在整个测试里都保持在 `tm`：
 
