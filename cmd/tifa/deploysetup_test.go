@@ -662,8 +662,8 @@ func TestSetupDomain(t *testing.T) {
 		"tunnels create --name tifa-vps-1234 --config-source cloudflare",
 		"tunnels config update tunnel-1",
 		"dns records create -z example.com",
-		"rulesets entrypoint update http_request_cache_settings -z example.com",
-		"rulesets entrypoint update http_config_settings -z example.com",
+		"rulesets entrypoint replace http_request_cache_settings -z example.com",
+		"rulesets entrypoint replace http_config_settings -z example.com",
 	}
 	if got := cf.writes(); strings.Join(got, "\n") != strings.Join(wantWrites, "\n") {
 		t.Errorf("writes:\n%s", strings.Join(got, "\n"))

@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa deploy setup` with `front: cloudflare` works with cf 1.0, which renamed `cf rulesets entrypoint update` to `replace`. With cf 1.0, setup stopped at the cache rules of a zone that had none yet, with `Unknown commands: update`, and did not turn HTML rewriting off. Run `go tool tifa deploy setup` again after the upgrade to add both. Tifa now needs cf 1.0 or later.
+
 ## [0.12.11] - 2026-12-09
 
 ### Changed

@@ -147,7 +147,7 @@ func (f *fakeCF) answer(args []string) (any, error) {
 			return nil, notFound
 		}
 		return rs, nil
-	case cmd == "rulesets entrypoint update":
+	case cmd == "rulesets entrypoint replace":
 		rs := body(args)
 		rs["id"] = f.id("ruleset")
 		for _, r := range rs["rules"].([]any) {
@@ -185,7 +185,7 @@ func (f *fakeCF) answer(args []string) (any, error) {
 func (f *fakeCF) writes() []string {
 	var out []string
 	for _, c := range f.calls {
-		for _, w := range []string{"create", "update", "delete", "rotate"} {
+		for _, w := range []string{"create", "update", "replace", "delete", "rotate"} {
 			if strings.Contains(c, " "+w+" ") || strings.HasSuffix(c, " "+w) {
 				w, _, _ := strings.Cut(c, " --body")
 				out = append(out, w)

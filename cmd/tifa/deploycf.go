@@ -653,7 +653,7 @@ func ensureRules(ctx context.Context, zone string, rs ruleSet, apply bool) (stri
 	err := cfJSON(ctx, &entry, "rulesets", "entrypoint", "get", rs.phase, "-z", zone)
 	if cfNotFound(err) {
 		body, _ := json.Marshal(map[string]any{"rules": rs.rules})
-		if err := cfWrite(ctx, apply, "rulesets", "entrypoint", "update", rs.phase, "-z", zone, "--body", string(body)); err != nil {
+		if err := cfWrite(ctx, apply, "rulesets", "entrypoint", "replace", rs.phase, "-z", zone, "--body", string(body)); err != nil {
 			return "", err
 		}
 		return "added", nil
