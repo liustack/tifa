@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/liustack/tifa"
 	"github.com/liustack/tifa/internal/analyze"
 	"github.com/liustack/tifa/internal/bundle"
 	"github.com/liustack/tifa/internal/codegen"
@@ -164,6 +165,9 @@ func start(t testing.TB, fn string, app server.App, checks bool) *httptest.Serve
 	}
 	testDir.Store(&wd)
 	t.Cleanup(func() { testDir.Store(nil) })
+	// tifa.Languages reads the app from the current folder the first time it is called, so it
+	// reads it here, from the folder of the test.
+	tifa.Languages()
 	t.Chdir(t.TempDir())
 	var log server.TestLog
 	if checks {
