@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa.Languages()` returns the languages of the app in a test that runs it with `tifatest.Start` or `tifatest.StartPages`, also when the first call is in `OnStart`, a handler or a function given to `tifa.SetSitemap`. The app runs in an empty folder there, and a first call made there found no language and kept that for the rest of the test binary, so a sitemap or llms.txt built from it listed no page.
+
 ## [0.12.12] - 2026-12-11
 
 ### Fixed
