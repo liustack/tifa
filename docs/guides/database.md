@@ -446,12 +446,13 @@ The first start with `DB_BACKUP` uploads the whole database, and from then on on
 
 ### What the app does with it
 
-`db.go` and `app/hooks.go` from `tifa new` hold all of it:
+`OpenDB` in `db.go` from `tifa new` holds all of it:
 
-- **At start**, before the database opens: when the file at `db.path` does not exist, the app first restores it from the bucket. An empty bucket means a first start, and the app goes on with an empty database. Then it starts the copy.
-- **While it runs**, each commit is in the bucket about a second later. `notes.Backup.Sync(ctx)` waits until everything committed so far is there, for a write that must be safe before you answer.
-- **At stop**, `OnShutdown` closes the database, then the copy, which tries for up to 10 seconds to upload what is left. What it could not upload stays in the folder `app.db-replica` next to the database and goes up at the next start.
-- **Errors in the background**, such as a store that does not answer, go to the log with `slog.Error`. The copy tries again by itself.
+- **At start**, `OpenDB` opens the database, starts the copy right away, before anything writes, and only then runs the migrations. On a new machine the file at `db.path` does not exist, so the database is new and empty, and the copy restores the newest state from the bucket into it before `OpenDB` returns. An empty bucket means a first start, and the app goes on with an empty database.
+- **While it runs**, each commit is in the bucket about a second later. `replica.Sync(ctx, notes.DB)` waits until everything committed so far is there, for a write that must be safe before you answer.
+- **At stop**, `OnShutdown` closes the database, which ends the copy: it tries for up to 10 seconds to upload what is left. What it could not upload stays in the folder `app.db-replica` next to the database and goes up at the next start.
+- **Problems in the background**, such as a store that does not answer, go to the log as lines `database backup` with an `event`, such as `upload-failed` with the error. The copy tries again by itself.
+- **Commands and `migrate`** call `OpenDB` too, so they start the copy as well. While the service runs, a command only adds its writes to the file, and the service uploads them with its own. A command run while the service is stopped uploads its writes when it closes the database.
 
 An app made before `tifa new` had this needs three pieces. In `options.go`:
 
@@ -466,89 +467,76 @@ The keys are options of the app, not only environment variables, because Tifa re
 ```go
 import (
 	"context"
+	"database/sql"
 	"errors"
-	"io/fs"
 	"log/slog"
-	"os"
 
 	"github.com/liustack/sqlite/replica"
 )
 
-// Backup copies every commit of DB to the S3 store of DBBackup, when it is set.
-var Backup *replica.Replica
-
-// StartBackup starts copying every commit of the database at path to the S3 URL url. When the
-// file is missing, as on a new machine, it first restores the database from url, unless the
-// store holds none yet. Call it before OpenDB.
-func StartBackup(ctx context.Context, path, url string) (*replica.Replica, error) {
+// StartBackup starts copying every commit of db to the S3 URL url. Call it right after the
+// open, before anything writes to db: it fails when something did. On a new machine, where db is
+// empty, it first restores the newest state from url. db.Close ends the copy.
+func StartBackup(ctx context.Context, db *sql.DB, url string) error {
 	if AWSAccessKeyID == "" || AWSSecretAccessKey == "" {
-		return nil, errors.New("db.backup is set: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY too")
+		return errors.New("db.backup is set: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY too")
 	}
-	cfg := replica.Config{
+	store := replica.Store{
 		URL:         url,
 		Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: AWSAccessKeyID, SecretAccessKey: AWSSecretAccessKey}),
-		OnError:     func(err error) { slog.Error("database backup", "err", err) },
 	}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		_, err := replica.Restore(ctx, path, cfg, replica.RestoreOptions{})
-		if err != nil && !errors.Is(err, replica.ErrNoReplica) {
+	return replica.Start(ctx, db, store, replica.OnEvent(func(e replica.Event) {
+		slog.Info("database backup", "event", e)
+	}))
+}
+```
+
+In `OpenDB`, call it between the open and the migrations. A migration that runs first writes to the database, and the copy can no longer restore into it:
+
+```go
+func OpenDB(path string) (*sql.DB, error) {
+	db, err := open(path)
+	if err != nil {
+		return nil, err
+	}
+	if DBBackup != "" {
+		if err := StartBackup(context.Background(), db, DBBackup); err != nil {
+			db.Close()
 			return nil, err
 		}
 	}
-	return replica.New(ctx, path, cfg)
+	if err := migrate(context.Background(), path, migrationFiles); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
 }
 ```
 
-In `app/hooks.go`, start it before `OpenDB` and close it after the database:
+`OnShutdown` needs nothing more than `notes.DB.Close()`. Add `*.db-replica/` to `.gitignore`. Start the copy in every program that opens the database, as `OpenDB` does: a program that writes the file without it, such as the `sqlite3` shell, makes the copy upload the whole database again.
 
-```go
-func OnStart(ctx context.Context) error {
-	if notes.DBBackup != "" {
-		b, err := notes.StartBackup(ctx, notes.DBPath, notes.DBBackup)
-		if err != nil {
-			return err
-		}
-		notes.Backup = b
-	}
-	db, err := notes.OpenDB(notes.DBPath)
-	// ... as before
-}
-
-func OnShutdown(ctx context.Context) error {
-	err := notes.DB.Close()
-	if notes.Backup != nil {
-		err = errors.Join(err, notes.Backup.Close())
-		notes.Backup = nil
-	}
-	return err
-}
-```
-
-Add `*.db-replica/` to `.gitignore`. The database must be opened by this driver, in this program, after `StartBackup`: the copy follows only the writes it sees. A script that writes the file with the `sqlite3` shell makes it upload the whole database again.
+If the app stops with `replica: ... was written before replica.Start`, something wrote to the database before the copy started, a migration or a test that ran first. If it stops with `replica: the replica and the database went apart` (`replica.ErrDiverged`), see [The local database and the bucket went apart](#the-local-database-and-the-bucket-went-apart).
 
 ### Move to a new machine
 
 Set up the new server, set the same three values there with `tifa deploy env set`, and deploy as usual (see [Deploying](../build-and-deploy/deploy.md)). The new server has no database file, so the app restores the newest copy at its first start, before it answers a request. You lose at most the last second or so of writes before the old machine went away.
 
-Stop the app on the old machine first if it still runs. Two apps that write to the same path in the bucket break the copy: the second one is refused when it notices, but not in every case.
+Stop the app on the old machine first if it still runs: it uploads what is left when it closes the database. Two apps that write to the same path in the bucket break the copy: the second one is refused when it notices, but not in every case.
 
 ### Undo a bad deploy
 
-Say a deploy at 10:42 UTC deleted the wrong rows. Go back to the database as it was a second before: restore that moment into a new file on your machine, check it, upload it as the newest state, then let the server restore it.
+Say a deploy at 10:42 UTC deleted the wrong rows. The database only goes forward: no earlier state ever becomes the newest state of the backup again. So you copy the state from a second before the deploy into a file of its own, look at it, and write the rows you want back into the live database as new writes.
 
-You need a small program for the restore and the upload. Keep it in the app as `restore/main.go`:
+You need a small program for the copy. Keep it in the app as `restore/main.go`:
 
 ```go
-// restore brings back the database of db.backup as it was before a time, into a new file, and
-// uploads such a file as the newest state of the backup.
+// restore copies the database of db.backup as it was before a time into a new file.
 //
-//	go run ./restore -at 2026-11-24T10:41:59Z restored.db
-//	go run ./restore -upload restored.db
+//	go run ./restore 2026-11-24T10:41:59Z before.db
 package main
 
 import (
 	"context"
-	"flag"
 	"log"
 	"os"
 	"time"
@@ -557,32 +545,16 @@ import (
 )
 
 func main() {
-	at := flag.String("at", "", "restore the database as it was before this time, such as 2026-11-24T10:41:59Z")
-	upload := flag.Bool("upload", false, "upload the file as the newest state of the backup")
-	flag.Parse()
-	if flag.NArg() != 1 {
-		log.Fatal("usage: go run ./restore -at <time> <file>, or go run ./restore -upload <file>")
+	if len(os.Args) != 3 {
+		log.Fatal("usage: go run ./restore <time, such as 2026-11-24T10:41:59Z> <new file>")
 	}
-	// The keys come from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the environment.
-	// FreshStart lets the upload go on from a file that is behind the backup.
-	cfg := replica.Config{URL: os.Getenv("DB_BACKUP"), FreshStart: true}
-	ctx := context.Background()
-	if *upload {
-		r, err := replica.New(ctx, flag.Arg(0), cfg)
-		if err != nil {
-			log.Fatal(err)
-		}
-		// Close uploads the whole file as the newest state.
-		if err := r.Close(); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
-	t, err := time.Parse(time.RFC3339, *at)
+	t, err := time.Parse(time.RFC3339, os.Args[1])
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := replica.Restore(ctx, flag.Arg(0), cfg, replica.RestoreOptions{At: t}); err != nil {
+	// The keys come from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the environment.
+	store := replica.Store{URL: os.Getenv("DB_BACKUP")}
+	if _, err := replica.RestoreFile(context.Background(), os.Args[2], store, replica.At(t)); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -591,39 +563,105 @@ func main() {
 Then:
 
 1. **Find the time.** `go tool tifa deploy status` names each release by the UTC time of its deploy, such as `20261124T104200Z`. Pick the second before it.
-2. **Restore into a new file**, on your machine, with the values the server uses. The app keeps running meanwhile:
+2. **Copy that state into a new file**, on your machine, with the values the server uses. The app keeps running meanwhile:
 
    ```sh
    export DB_BACKUP='s3://notes-backup/app.db?endpoint=https://<account>.r2.cloudflarestorage.com&region=auto'
    export AWS_ACCESS_KEY_ID=<access key id>
    read -rs AWS_SECRET_ACCESS_KEY && export AWS_SECRET_ACCESS_KEY
-   go run ./restore -at 2026-11-24T10:41:59Z restored.db
+   go run ./restore 2026-11-24T10:41:59Z before.db
    ```
 
-   A restore checks every file it downloads and runs `PRAGMA integrity_check` before it writes `restored.db`. Within the last 30 minutes it goes back to about the second. Further back, it usually lands up to a minute before the time you gave, because older changes are kept merged a minute at a time. It goes back a day at least.
-3. **Check it**, without changing it: `sqlite3 -readonly restored.db 'SELECT count(*) FROM todos'`.
-4. **Stop the app** on the server, so that nothing else writes to the bucket:
+   It checks every file it downloads and runs `PRAGMA integrity_check` before it writes `before.db`, and it never writes over a file that exists. Within the last 30 minutes it goes back to about the second. Further back, it usually lands up to a minute before the time you gave, because older changes are kept merged a minute at a time. It goes back a day at least.
+3. **Look at it**, without changing it: `sqlite3 -readonly before.db 'SELECT count(*) FROM todos'`. The copy is a plain database file: query it with any SQLite tool.
+4. **Put the rows back as new writes**, through the app, so that they reach the backup like any other write. Copy the file to the server, `scp before.db tifa@<server>:/srv/tifa/notes/shared/`, and run a command of the app that reads it with `ATTACH`, here one that puts back the todos the database lacks:
+
+   ```go
+   func restoreTodosCmd() *cobra.Command {
+   	return &cobra.Command{
+   		Use:   "restore-todos <file>",
+   		Short: "Put back the todos that a copy of the database has and this one lacks",
+   		Args:  cobra.ExactArgs(1),
+   		RunE: func(cmd *cobra.Command, args []string) error {
+   			ctx := cmd.Context()
+   			db, err := notes.OpenDB(notes.DBPath)
+   			if err != nil {
+   				return err
+   			}
+   			defer db.Close()
+   			// ATTACH holds for one connection, so run every statement on this one.
+   			conn, err := db.Conn(ctx)
+   			if err != nil {
+   				return err
+   			}
+   			defer conn.Close()
+   			if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS before`, args[0]); err != nil {
+   				return err
+   			}
+   			if _, err := conn.ExecContext(ctx, `INSERT INTO todos SELECT * FROM before.todos WHERE id NOT IN (SELECT id FROM todos)`); err != nil {
+   				return err
+   			}
+   			_, err = conn.ExecContext(ctx, `DETACH DATABASE before`)
+   			return err
+   		},
+   	}
+   }
+   ```
+
+   ```sh
+   go tool tifa deploy run restore-todos before.db
+   ```
+
+   It runs next to the service, which uploads its writes ([Commands](commands.md)). Write the statements for your own tables: put back deleted rows as above, or `UPDATE` the rows that a bad write changed, from `before.todos`.
+
+The app keeps running all the time, and every write you made since the time you picked stays, the good ones too.
+
+### The local database and the bucket went apart
+
+The app refuses to start with `replica.ErrDiverged` when the database file and the bucket no longer tell the same story. It happens on a new machine where something wrote to the database before the app did, such as a migration run by another program, after a database file was copied in by hand, and when another machine wrote to the same path in the bucket. The bucket holds the data that counts, so the way out is to remove the local database and let the app restore it. Add a command to the app that does it, with `replica.RemoveLocal`:
+
+```go
+func removeLocalCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove-local",
+		Short: "Remove the local database, so that the next start restores the backup",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			store := replica.Store{
+				URL:         notes.DBBackup,
+				Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: notes.AWSAccessKeyID, SecretAccessKey: notes.AWSSecretAccessKey}),
+			}
+			movedTo, err := replica.RemoveLocal(cmd.Context(), notes.DBPath, store)
+			if err != nil {
+				return err
+			}
+			if movedTo != "" {
+				fmt.Fprintln(cmd.OutOrStdout(), "the database held more than the backup, moved to", movedTo)
+			}
+			return nil
+		},
+	}
+}
+```
+
+Then:
+
+1. **Stop the app**, so that no program has the database open:
 
    ```sh
    ssh tifa@<server> systemctl --user stop tifa-notes.socket tifa-notes.service
    ```
 
-5. **Upload the file** as the newest state: `go run ./restore -upload restored.db`. If it fails, run it again.
-6. **Move the old database aside and start the app.** It finds no database file and restores the newest state, the one you uploaded:
+2. **Remove the local database**: `go tool tifa deploy run remove-local`. It checks that the backup restores and holds all of the database, and only then removes the database, its `-wal` and its `-shm`. When it does not, it moves them into a folder beside the database, `app.db.removed-<time>`, and prints it: nothing is lost.
+3. **Start the app.** It finds no database and restores the newest state of the backup:
 
    ```sh
-   ssh tifa@<server>
-   cd /srv/tifa/notes/shared && mkdir before-restore && mv app.db* before-restore/
-   systemctl --user start tifa-notes.socket tifa-notes.service
+   ssh tifa@<server> systemctl --user start tifa-notes.socket tifa-notes.service
    ```
-
-The writes after the time you picked are gone from the app, the good ones too. `before-restore/app.db` still has them, if you need to copy some back by hand.
-
-Skip step 5 and the app refuses to start in step 6 with `replica: the replica and the database went apart` (`replica.ErrDiverged`): the file on the server and the bucket no longer tell the same story, and the copy does not pick one for you. The same error stops an app that finds a database file with no history in the bucket, such as an `app.db` copied in by hand. Move it aside as in step 6, or upload it first with `-upload`.
 
 ### What it costs on R2
 
-While the app writes, the copy uploads about one file a second, plus a merge each minute and each hour. An idle database uploads nothing. R2 counts each upload as a Class A operation: 1 million a month are free, then $4.50 a million. Storage is free up to 10 GB a month, and downloads are free ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). A database written to in every second of a 30-day month makes about 2.6 million uploads, about $7 a month. One written to in fewer than about 11 days' worth of seconds a month stays in the free tier. To stay there whatever the load, add `SyncInterval: 3 * time.Second` to the `replica.Config` in `StartBackup`: you then lose up to about 3 seconds of writes with the machine instead of 1. The numbers are the driver's ([Replication](https://github.com/liustack/sqlite/blob/main/docs/replication.md#what-it-costs-on-r2)).
+While the app writes, the copy uploads about one file a second, plus a merge each minute and each hour. An idle database uploads nothing. R2 counts each upload as a Class A operation: 1 million a month are free, then $4.50 a million. Storage is free up to 10 GB a month, and downloads are free ([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). A database written to in every second of a 30-day month makes about 2.6 million uploads, about $7 a month. One written to in fewer than about 11 days' worth of seconds a month stays in the free tier. To stay there whatever the load, add `replica.SyncInterval(3 * time.Second)` to the options of `replica.Start` in `StartBackup`: you then lose up to about 3 seconds of writes with the machine instead of 1. The numbers are the driver's ([Replication](https://github.com/liustack/sqlite/blob/main/docs/replication.md#what-it-costs-on-r2)).
 
 ### A one-off copy
 

@@ -3,7 +3,7 @@ summary: '在生产环境用 Go 跑 SQLite：用 goose 做迁移、`database is 
 description: '在生产环境里用 Go 跑 SQLite：迁移可以回滚，解决 database is locked，备份到 R2 或 S3，或者换成 Postgres。'
 audience: app
 order: 2
-translatedFrom: 5e3557883f39
+translatedFrom: 7eac2894142f
 read_when:
   - '给 Tifa 应用加数据库，或者扩充 `tifa new` 写出的那个'
   - '修改一个已经在运行的应用的表'
@@ -447,12 +447,13 @@ bucket 后面的路径（上面的 `app.db`）是这份副本在 bucket 里的�
 
 ### 应用拿它做什么 {#what-the-app-does-with-it}
 
-全部都在 `tifa new` 写出的 `db.go` 和 `app/hooks.go` 里：
+全部都在 `tifa new` 写出的 `db.go` 里的 `OpenDB`：
 
-- **启动时**，在数据库打开之前：如果 `db.path` 指向的文件不存在，应用先从 bucket 恢复它。bucket 是空的，说明这是第一次启动，应用就用一个空数据库继续。然后它开始复制。
-- **运行时**，每次提交大约一秒后就在 bucket 里了。`notes.Backup.Sync(ctx)` 会等到目前为止提交的所有内容都到了那里，用在回答请求之前必须保存好的写入上。
-- **停止时**，`OnShutdown` 先关闭数据库，再关闭复制，复制会花最多 10 秒上传剩下的内容。没能上传的，留在数据库旁边的文件夹 `app.db-replica` 里，下次启动时再上传。
-- **后台的错误**，比如存储没有回应，会用 `slog.Error` 写进日志。复制会自己再试。
+- **启动时**，`OpenDB` 打开数据库，马上开始复制，这时还没有任何写入，然后才运行迁移。新机器上 `db.path` 指向的文件不存在，数据库是新的、空的，复制会在 `OpenDB` 返回之前，把 bucket 里最新的状态恢复到它里面。bucket 是空的，说明这是第一次启动，应用就用一个空数据库继续。
+- **运行时**，每次提交大约一秒后就在 bucket 里了。`replica.Sync(ctx, notes.DB)` 会等到目前为止提交的所有内容都到了那里，用在回答请求之前必须保存好的写入上。
+- **停止时**，`OnShutdown` 关闭数据库，复制随之结束：它会花最多 10 秒上传剩下的内容。没能上传的，留在数据库旁边的文件夹 `app.db-replica` 里，下次启动时再上传。
+- **后台的问题**，比如存储没有回应，会写进日志，是带着 `event` 的 `database backup` 行，比如带着错误的 `upload-failed`。复制会自己再试。
+- **命令和 `migrate`** 也调用 `OpenDB`，所以它们同样会开始复制。服务运行时，命令只是把自己的写入加进文件，由服务连同它自己的写入一起上传。服务停着时运行的命令，会在关闭数据库时上传自己的写入。
 
 在 `tifa new` 有这些代码之前建的应用，需要加三处。在 `options.go` 里：
 
@@ -467,89 +468,76 @@ AWSSecretAccessKey = tifa.Secret("aws.secret_access_key", "Secret access key of 
 ```go
 import (
 	"context"
+	"database/sql"
 	"errors"
-	"io/fs"
 	"log/slog"
-	"os"
 
 	"github.com/liustack/sqlite/replica"
 )
 
-// Backup copies every commit of DB to the S3 store of DBBackup, when it is set.
-var Backup *replica.Replica
-
-// StartBackup starts copying every commit of the database at path to the S3 URL url. When the
-// file is missing, as on a new machine, it first restores the database from url, unless the
-// store holds none yet. Call it before OpenDB.
-func StartBackup(ctx context.Context, path, url string) (*replica.Replica, error) {
+// StartBackup starts copying every commit of db to the S3 URL url. Call it right after the
+// open, before anything writes to db: it fails when something did. On a new machine, where db is
+// empty, it first restores the newest state from url. db.Close ends the copy.
+func StartBackup(ctx context.Context, db *sql.DB, url string) error {
 	if AWSAccessKeyID == "" || AWSSecretAccessKey == "" {
-		return nil, errors.New("db.backup is set: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY too")
+		return errors.New("db.backup is set: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY too")
 	}
-	cfg := replica.Config{
+	store := replica.Store{
 		URL:         url,
 		Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: AWSAccessKeyID, SecretAccessKey: AWSSecretAccessKey}),
-		OnError:     func(err error) { slog.Error("database backup", "err", err) },
 	}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		_, err := replica.Restore(ctx, path, cfg, replica.RestoreOptions{})
-		if err != nil && !errors.Is(err, replica.ErrNoReplica) {
+	return replica.Start(ctx, db, store, replica.OnEvent(func(e replica.Event) {
+		slog.Info("database backup", "event", e)
+	}))
+}
+```
+
+在 `OpenDB` 里，在打开和迁移之间调用它。先跑的迁移会写数据库，复制就没法再往里恢复了：
+
+```go
+func OpenDB(path string) (*sql.DB, error) {
+	db, err := open(path)
+	if err != nil {
+		return nil, err
+	}
+	if DBBackup != "" {
+		if err := StartBackup(context.Background(), db, DBBackup); err != nil {
+			db.Close()
 			return nil, err
 		}
 	}
-	return replica.New(ctx, path, cfg)
+	if err := migrate(context.Background(), path, migrationFiles); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
 }
 ```
 
-在 `app/hooks.go` 里，在 `OpenDB` 之前启动它，在数据库之后关闭它：
+`OnShutdown` 只需要 `notes.DB.Close()`。把 `*.db-replica/` 加进 `.gitignore`。在每个打开数据库的程序里都开始复制，就像 `OpenDB` 做的那样：一个不经过它就写这个文件的程序，比如 `sqlite3` shell，会让复制重新上传整个数据库。
 
-```go
-func OnStart(ctx context.Context) error {
-	if notes.DBBackup != "" {
-		b, err := notes.StartBackup(ctx, notes.DBPath, notes.DBBackup)
-		if err != nil {
-			return err
-		}
-		notes.Backup = b
-	}
-	db, err := notes.OpenDB(notes.DBPath)
-	// ... as before
-}
-
-func OnShutdown(ctx context.Context) error {
-	err := notes.DB.Close()
-	if notes.Backup != nil {
-		err = errors.Join(err, notes.Backup.Close())
-		notes.Backup = nil
-	}
-	return err
-}
-```
-
-把 `*.db-replica/` 加进 `.gitignore`。数据库必须由这个驱动、在这个程序里、在 `StartBackup` 之后打开：复制只跟着它看得到的写入走。一个用 `sqlite3` shell 写这个文件的脚本，会让它重新上传整个数据库。
+如果应用报 `replica: ... was written before replica.Start` 后停止，说明在复制开始之前有东西写过数据库，比如先跑的迁移或测试。如果它报 `replica: the replica and the database went apart`（`replica.ErrDiverged`）后停止，见[本地数据库和 bucket 对不上](#the-local-database-and-the-bucket-went-apart)。
 
 ### 搬到新机器 {#move-to-a-new-machine}
 
 配置好新服务器，在那里用 `tifa deploy env set` 设置同样的三个值，然后照常部署（见[部署](../build-and-deploy/deploy.zh-CN.md)）。新服务器上没有数据库文件，所以应用在第一次启动时、回答任何请求之前，恢复最新的副本。你最多丢掉旧机器消失前最后一秒左右的写入。
 
-如果旧机器上的应用还在运行，先停掉它。两个应用写 bucket 里的同一个路径，会弄坏这份副本：第二个在被发现时会被拒绝，但不是每次都能发现。
+如果旧机器上的应用还在运行，先停掉它：它在关闭数据库时会把剩下的内容上传。两个应用写 bucket 里的同一个路径，会弄坏这份副本：第二个在被发现时会被拒绝，但不是每次都能发现。
 
 ### 撤销一次错误的部署 {#undo-a-bad-deploy}
 
-假设一次在 UTC 10:42 的部署删错了行。回到一秒前的数据库：在自己的机器上把那个时刻恢复到一个新文件，检查它，把它上传为最新状态，再让服务器恢复它。
+假设一次在 UTC 10:42 的部署删错了行。数据库只会往前走：更早的状态不会再变成备份的最新状态。所以你把部署前一秒的状态复制到一个单独的文件，看一看，再把想要的行作为新的写入，写回正在运行的数据库。
 
-恢复和上传要用一个小程序。把它放在应用里，作为 `restore/main.go`：
+复制要用一个小程序。把它放在应用里，作为 `restore/main.go`：
 
 ```go
-// restore brings back the database of db.backup as it was before a time, into a new file, and
-// uploads such a file as the newest state of the backup.
+// restore copies the database of db.backup as it was before a time into a new file.
 //
-//	go run ./restore -at 2026-11-24T10:41:59Z restored.db
-//	go run ./restore -upload restored.db
+//	go run ./restore 2026-11-24T10:41:59Z before.db
 package main
 
 import (
 	"context"
-	"flag"
 	"log"
 	"os"
 	"time"
@@ -558,32 +546,16 @@ import (
 )
 
 func main() {
-	at := flag.String("at", "", "restore the database as it was before this time, such as 2026-11-24T10:41:59Z")
-	upload := flag.Bool("upload", false, "upload the file as the newest state of the backup")
-	flag.Parse()
-	if flag.NArg() != 1 {
-		log.Fatal("usage: go run ./restore -at <time> <file>, or go run ./restore -upload <file>")
+	if len(os.Args) != 3 {
+		log.Fatal("usage: go run ./restore <time, such as 2026-11-24T10:41:59Z> <new file>")
 	}
-	// The keys come from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the environment.
-	// FreshStart lets the upload go on from a file that is behind the backup.
-	cfg := replica.Config{URL: os.Getenv("DB_BACKUP"), FreshStart: true}
-	ctx := context.Background()
-	if *upload {
-		r, err := replica.New(ctx, flag.Arg(0), cfg)
-		if err != nil {
-			log.Fatal(err)
-		}
-		// Close uploads the whole file as the newest state.
-		if err := r.Close(); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
-	t, err := time.Parse(time.RFC3339, *at)
+	t, err := time.Parse(time.RFC3339, os.Args[1])
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := replica.Restore(ctx, flag.Arg(0), cfg, replica.RestoreOptions{At: t}); err != nil {
+	// The keys come from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the environment.
+	store := replica.Store{URL: os.Getenv("DB_BACKUP")}
+	if _, err := replica.RestoreFile(context.Background(), os.Args[2], store, replica.At(t)); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -592,39 +564,105 @@ func main() {
 然后：
 
 1. **找到时间。** `go tool tifa deploy status` 用每次部署的 UTC 时间给发布命名，比如 `20261124T104200Z`。选它的前一秒。
-2. **恢复到一个新文件**，在你自己的机器上，用服务器用的那些值。这期间应用照常运行：
+2. **把那个状态复制到一个新文件**，在你自己的机器上，用服务器用的那些值。这期间应用照常运行：
 
    ```sh
    export DB_BACKUP='s3://notes-backup/app.db?endpoint=https://<account>.r2.cloudflarestorage.com&region=auto'
    export AWS_ACCESS_KEY_ID=<access key id>
    read -rs AWS_SECRET_ACCESS_KEY && export AWS_SECRET_ACCESS_KEY
-   go run ./restore -at 2026-11-24T10:41:59Z restored.db
+   go run ./restore 2026-11-24T10:41:59Z before.db
    ```
 
-   恢复会检查它下载的每个文件，并在写出 `restored.db` 之前运行 `PRAGMA integrity_check`。在最近 30 分钟以内，它能精确到大约一秒。再往前，它通常落在你给的时间之前最多一分钟的状态上，因为更早的改动是按每分钟合并保存的。它至少能回到一天前。
-3. **检查它**，不改动它：`sqlite3 -readonly restored.db 'SELECT count(*) FROM todos'`。
-4. **停掉服务器上的应用**，这样就没有别的东西在写 bucket：
+   它会检查下载的每个文件，并在写出 `before.db` 之前运行 `PRAGMA integrity_check`，也从不写到一个已存在的文件上。在最近 30 分钟以内，它能精确到大约一秒。再往前，它通常落在你给的时间之前最多一分钟的状态上，因为更早的改动是按每分钟合并保存的。它至少能回到一天前。
+3. **看一看它**，不改动它：`sqlite3 -readonly before.db 'SELECT count(*) FROM todos'`。这份副本是普通的数据库文件，任何 SQLite 工具都能查它。
+4. **把行作为新的写入放回去**，经过应用，这样它们和其他写入一样会进入备份。把文件拷到服务器：`scp before.db tifa@<server>:/srv/tifa/notes/shared/`，再运行应用里一个用 `ATTACH` 读它的命令，下面这个会把数据库里缺少的待办放回去：
+
+   ```go
+   func restoreTodosCmd() *cobra.Command {
+   	return &cobra.Command{
+   		Use:   "restore-todos <file>",
+   		Short: "Put back the todos that a copy of the database has and this one lacks",
+   		Args:  cobra.ExactArgs(1),
+   		RunE: func(cmd *cobra.Command, args []string) error {
+   			ctx := cmd.Context()
+   			db, err := notes.OpenDB(notes.DBPath)
+   			if err != nil {
+   				return err
+   			}
+   			defer db.Close()
+   			// ATTACH holds for one connection, so run every statement on this one.
+   			conn, err := db.Conn(ctx)
+   			if err != nil {
+   				return err
+   			}
+   			defer conn.Close()
+   			if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS before`, args[0]); err != nil {
+   				return err
+   			}
+   			if _, err := conn.ExecContext(ctx, `INSERT INTO todos SELECT * FROM before.todos WHERE id NOT IN (SELECT id FROM todos)`); err != nil {
+   				return err
+   			}
+   			_, err = conn.ExecContext(ctx, `DETACH DATABASE before`)
+   			return err
+   		},
+   	}
+   }
+   ```
+
+   ```sh
+   go tool tifa deploy run restore-todos before.db
+   ```
+
+   它和服务并排运行，由服务上传它的写入（见[命令](commands.zh-CN.md)）。按你自己的表写这些语句：像上面那样放回被删的行，或者用 `before.todos` 里的值，用 `UPDATE` 改回被错误写入改掉的行。
+
+应用一直在运行，你选的时间之后的所有写入都还在，好的写入也一样。
+
+### 本地数据库和 bucket 对不上 {#the-local-database-and-the-bucket-went-apart}
+
+数据库文件和 bucket 讲的不再是同一个故事时，应用会拒绝启动，报 `replica.ErrDiverged`。这会发生在：新机器上有东西先于应用写了数据库（比如另一个程序跑的迁移）、手动拷进来一个数据库文件、另一台机器往 bucket 里同一个路径写过。bucket 里的才算数，所以办法是删掉本地数据库，让应用恢复它。在应用里加一个命令，用 `replica.RemoveLocal` 来做：
+
+```go
+func removeLocalCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove-local",
+		Short: "Remove the local database, so that the next start restores the backup",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			store := replica.Store{
+				URL:         notes.DBBackup,
+				Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: notes.AWSAccessKeyID, SecretAccessKey: notes.AWSSecretAccessKey}),
+			}
+			movedTo, err := replica.RemoveLocal(cmd.Context(), notes.DBPath, store)
+			if err != nil {
+				return err
+			}
+			if movedTo != "" {
+				fmt.Fprintln(cmd.OutOrStdout(), "the database held more than the backup, moved to", movedTo)
+			}
+			return nil
+		},
+	}
+}
+```
+
+然后：
+
+1. **停掉应用**，这样就没有程序打开着数据库：
 
    ```sh
    ssh tifa@<server> systemctl --user stop tifa-notes.socket tifa-notes.service
    ```
 
-5. **上传这个文件**作为最新状态：`go run ./restore -upload restored.db`。如果失败，再运行一次。
-6. **把旧数据库挪开，启动应用。** 它找不到数据库文件，就恢复最新的状态，也就是你上传的那个：
+2. **删掉本地数据库**：`go tool tifa deploy run remove-local`。它先检查备份能恢复、并且包含数据库的全部内容，然后才删掉数据库和它的 `-wal`、`-shm`。做不到时，它把它们挪进数据库旁边的一个文件夹 `app.db.removed-<time>` 并打印出来：什么都不会丢。
+3. **启动应用。** 它找不到数据库，就恢复备份的最新状态：
 
    ```sh
-   ssh tifa@<server>
-   cd /srv/tifa/notes/shared && mkdir before-restore && mv app.db* before-restore/
-   systemctl --user start tifa-notes.socket tifa-notes.service
+   ssh tifa@<server> systemctl --user start tifa-notes.socket tifa-notes.service
    ```
-
-你选的时间之后的写入，从应用里消失了，好的写入也一样。`before-restore/app.db` 里还有它们，需要的话可以手动拷回一些。
-
-跳过第 5 步的话，应用会在第 6 步拒绝启动，报 `replica: the replica and the database went apart`（`replica.ErrDiverged`）：服务器上的文件和 bucket 对不上了，复制不会替你选一边。应用发现一个在 bucket 里没有历史的数据库文件时（比如手动拷进来的 `app.db`），也会因为同一个错误停下。像第 6 步那样把它挪开，或者先用 `-upload` 上传它。
 
 ### 在 R2 上花多少钱 {#what-it-costs-on-r2}
 
-应用写入时，复制大约每秒上传一个文件，另外每分钟和每小时各合并一次。空闲的数据库什么都不上传。R2 把每次上传算作一次 Class A 操作：每月 100 万次免费，之后每 100 万次 4.50 美元。存储每月 10 GB 以内免费，下载免费（[R2 价格](https://developers.cloudflare.com/r2/pricing/)）。一个在 30 天的一个月里每一秒都有写入的数据库，大约上传 260 万次，每月约 7 美元。一个月里有写入的秒数加起来少于大约 11 天的数据库，留在免费额度内。想不管负载多大都留在免费额度内，就在 `StartBackup` 的 `replica.Config` 里加上 `SyncInterval: 3 * time.Second`：这样机器丢掉时，你最多丢大约 3 秒的写入，而不是 1 秒。这些数字来自驱动（[Replication](https://github.com/liustack/sqlite/blob/main/docs/replication.md#what-it-costs-on-r2)）。
+应用写入时，复制大约每秒上传一个文件，另外每分钟和每小时各合并一次。空闲的数据库什么都不上传。R2 把每次上传算作一次 Class A 操作：每月 100 万次免费，之后每 100 万次 4.50 美元。存储每月 10 GB 以内免费，下载免费（[R2 价格](https://developers.cloudflare.com/r2/pricing/)）。一个在 30 天的一个月里每一秒都有写入的数据库，大约上传 260 万次，每月约 7 美元。一个月里有写入的秒数加起来少于大约 11 天的数据库，留在免费额度内。想不管负载多大都留在免费额度内，就在 `StartBackup` 里给 `replica.Start` 的选项加上 `replica.SyncInterval(3 * time.Second)`：这样机器丢掉时，你最多丢大约 3 秒的写入，而不是 1 秒。这些数字来自驱动（[Replication](https://github.com/liustack/sqlite/blob/main/docs/replication.md#what-it-costs-on-r2)）。
 
 ### 一次性副本 {#a-one-off-copy}
 

@@ -3,7 +3,7 @@ summary: '用 app/hooks.go 里的 OnCommand 给应用的程序加命令行命令
 description: '把填充数据库、把用户设为管理员这类一次性工作变成程序的命令行命令，在本机、测试或服务器上运行。'
 audience: app
 order: 19
-translatedFrom: 86edb5084bda
+translatedFrom: ee43c34f859c
 read_when:
   - '给应用的程序加一个命令，比如往数据库里填示例数据，或者把一个用户设为管理员'
   - '在服务器上手动或由 agent 改一次数据'
@@ -145,7 +145,7 @@ func promoteCmd() *cobra.Command {
 
 - **服务的设置。** 命令运行前，程序会像 `serve` 一样读取 `tifa.yaml`、`-c` 给的文件、运行目录里的 `.env`、环境变量和命令行参数（见[设置从哪里来](../build-and-deploy/config.zh-CN.md#where-settings-come-from)）。`options.go` 里的选项都有值：上面的 `DBPath` 就是 `db.path`，`./bin/notes seed --db-path /tmp/try.db` 会往另一个文件里填数据。设置无效时，程序在命令运行前就停下。
 - **所有设置参数。** 每个命令都接受它们，所以命令自己的参数不能和其中任何一个同名，比如 `--db-path`、`--config` 或 `-c`。同名时程序在启动时就停下，并指出是哪个参数。
-- **没有 `OnStart`，也没有 `OnShutdown`。** 命令不启动服务器，不启动渲染 VM，也不跑服务需要的任何准备工作：没有后台循环，没有 session 存储，没有备份。它自己打开要用的东西，用完自己关，就像上面的 `notes.OpenDB(notes.DBPath)` 和 `defer db.Close()`。`OpenDB` 会跑数据库还没跑过的迁移，和在 `OnStart` 里一样。
+- **没有 `OnStart`，也没有 `OnShutdown`。** 命令不启动服务器，不启动渲染 VM，也不跑服务需要的任何准备工作：没有后台循环，没有 session 存储。它自己打开要用的东西，用完自己关，就像上面的 `notes.OpenDB(notes.DBPath)` 和 `defer db.Close()`。`OpenDB` 会跑数据库还没跑过的迁移，和在 `OnStart` 里一样，设置了 [`db.backup`](database.zh-CN.md#back-it-up) 时也会像 `OnStart` 那样开始备份。
 - **按 Ctrl-C 就结束的 context。** 程序收到 SIGINT 或 SIGTERM 时，`cmd.Context()` 就结束了。把它传给每个可能等待的调用，像上面的查询那样，这样 Ctrl-C 能让命令停下。对停不下来的命令，再按一次 Ctrl-C 会立刻结束程序。
 - **错误只打一行。** 命令返回的错误只打印一次，不带用法说明，程序以 1 退出。参数写错或缺参数也是这样打印。`--help` 会打印用法。
 - **自己的名字。** `serve`、`config`、`version`、`stats`、`help` 和 `completion` 属于程序本身，作为名字和别名都是。应用的命令占用其中一个，或者两个命令同名，程序都会在启动时停下并说明原因。
@@ -238,6 +238,5 @@ go tool tifa deploy run --host vps2 seed  # flags of deploy run go before the co
 服务器上的命令是服务旁边的第二个程序，两者打开同一个 SQLite 文件。
 
 - **写入要排队。** SQLite 一次只让一个写入进来，跨程序也一样。默认情况下一个写入最多等另一个 5 秒，而且 `OpenDB` 让每个事务一开始就拿写锁，所以命令和服务会互相等待，不会报 `database is locked`。每个事务要短：`--count` 很大的 `Seed` 会一直拿着写锁直到提交，这期间要写入的请求都得等。几千行的数据分批写，每批几百行，各用一个事务。见[写入报 `database is locked` 时](database.zh-CN.md#when-a-write-gets-database-is-locked)。
-- **备份会重新上传整个数据库。** 用了 [`db.backup`](database.zh-CN.md#back-it-up) 时，服务里的副本只跟踪它自己看到的写入。另一个程序的写入会让它把整个数据库重新上传一次。数据库很大时，要写入的命令最好一次跑完，不要拆成很多次小的。
-- **不要第二份备份。** 命令不运行 `OnStart`，所以不会启动自己的副本。不要在命令里调用 `StartBackup`：两个程序往存储桶里同一个路径写，会把副本弄坏。
+- **备份跟着服务走。** 用了 [`db.backup`](database.zh-CN.md#back-it-up) 时，命令里的 `OpenDB` 会像服务一样开始备份。服务运行时，命令的写入留在文件里，由服务连同它自己的写入一起上传。服务停着时运行的命令，会在 `db.Close()` 运行时上传自己的写入，所以要像上面那样关闭数据库。一个不经过 `OpenDB` 就写这个文件的程序，比如 `sqlite3` shell，会让备份重新上传一次整个数据库。
 - **迁移已经跑过了。** 服务在 `OnStart` 里已经跑过当前版本的迁移，或者 `deploy.release_command` 在它启动前已经跑过，所以命令里的 `OpenDB` 没有要跑的迁移。
