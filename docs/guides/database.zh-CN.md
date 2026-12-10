@@ -3,7 +3,7 @@ summary: '在生产环境用 Go 跑 SQLite：用 goose 做迁移、`database is 
 description: '在生产环境里用 Go 跑 SQLite：迁移可以回滚，解决 database is locked，备份到 R2 或 S3，或者换成 Postgres。'
 audience: app
 order: 2
-translatedFrom: 7eac2894142f
+translatedFrom: 77ebf8d1cb93
 read_when:
   - '给 Tifa 应用加数据库，或者扩充 `tifa new` 写出的那个'
   - '修改一个已经在运行的应用的表'
@@ -452,7 +452,7 @@ bucket 后面的路径（上面的 `app.db`）是这份副本在 bucket 里的�
 - **启动时**，`OpenDB` 打开数据库，马上开始复制，这时还没有任何写入，然后才运行迁移。新机器上 `db.path` 指向的文件不存在，数据库是新的、空的，复制会在 `OpenDB` 返回之前，把 bucket 里最新的状态恢复到它里面。bucket 是空的，说明这是第一次启动，应用就用一个空数据库继续。
 - **运行时**，每次提交大约一秒后就在 bucket 里了。`replica.Sync(ctx, notes.DB)` 会等到目前为止提交的所有内容都到了那里，用在回答请求之前必须保存好的写入上。
 - **停止时**，`OnShutdown` 关闭数据库，复制随之结束：它会花最多 10 秒上传剩下的内容。没能上传的，留在数据库旁边的文件夹 `app.db-replica` 里，下次启动时再上传。
-- **后台的问题**，比如存储没有回应，会写进日志，是带着 `event` 的 `database backup` 行，比如带着错误的 `upload-failed`。复制会自己再试。
+- **后台的问题**，比如存储没有回应，会写进日志，是带着 `event` 的 `database backup` 行，比如带着错误的 `upload-failed`，级别是 ERROR。复制会自己再试。
 - **命令和 `migrate`** 也调用 `OpenDB`，所以它们同样会开始复制。服务运行时，命令只是把自己的写入加进文件，由服务连同它自己的写入一起上传。服务停着时运行的命令，会在关闭数据库时上传自己的写入。
 
 在 `tifa new` 有这些代码之前建的应用，需要加三处。在 `options.go` 里：
@@ -486,9 +486,17 @@ func StartBackup(ctx context.Context, db *sql.DB, url string) error {
 		URL:         url,
 		Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: AWSAccessKeyID, SecretAccessKey: AWSSecretAccessKey}),
 	}
-	return replica.Start(ctx, db, store, replica.OnEvent(func(e replica.Event) {
-		slog.Info("database backup", "event", e)
-	}))
+	return replica.Start(ctx, db, store, replica.OnEvent(logBackupEvent))
+}
+
+// logBackupEvent logs what the backup does, and as an error what means the copy stopped or falls behind.
+func logBackupEvent(e replica.Event) {
+	level := slog.LevelInfo
+	switch e.Kind {
+	case replica.EventUploadFailed, replica.EventStagingFull, replica.EventConflict, replica.EventTakeoverFailed:
+		level = slog.LevelError
+	}
+	slog.Log(context.Background(), level, "database backup", "event", e)
 }
 ```
 

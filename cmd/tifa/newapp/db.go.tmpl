@@ -152,8 +152,16 @@ func StartBackup(ctx context.Context, db *sql.DB, url string) error {
 		Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: AWSAccessKeyID, SecretAccessKey: AWSSecretAccessKey}),
 	}
 	// The uploads run in the background, and a store that is down never fails a write: the
-	// events say what goes wrong.
-	return replica.Start(ctx, db, store, replica.OnEvent(func(e replica.Event) {
-		slog.Info("database backup", "event", e)
-	}))
+	// events say what goes wrong, and the ones that mean the copy stopped or falls behind log as
+	// errors.
+	return replica.Start(ctx, db, store, replica.OnEvent(logBackupEvent))
+}
+
+func logBackupEvent(e replica.Event) {
+	level := slog.LevelInfo
+	switch e.Kind {
+	case replica.EventUploadFailed, replica.EventStagingFull, replica.EventConflict, replica.EventTakeoverFailed:
+		level = slog.LevelError
+	}
+	slog.Log(context.Background(), level, "database backup", "event", e)
 }

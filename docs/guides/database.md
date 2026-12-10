@@ -451,7 +451,7 @@ The first start with `DB_BACKUP` uploads the whole database, and from then on on
 - **At start**, `OpenDB` opens the database, starts the copy right away, before anything writes, and only then runs the migrations. On a new machine the file at `db.path` does not exist, so the database is new and empty, and the copy restores the newest state from the bucket into it before `OpenDB` returns. An empty bucket means a first start, and the app goes on with an empty database.
 - **While it runs**, each commit is in the bucket about a second later. `replica.Sync(ctx, notes.DB)` waits until everything committed so far is there, for a write that must be safe before you answer.
 - **At stop**, `OnShutdown` closes the database, which ends the copy: it tries for up to 10 seconds to upload what is left. What it could not upload stays in the folder `app.db-replica` next to the database and goes up at the next start.
-- **Problems in the background**, such as a store that does not answer, go to the log as lines `database backup` with an `event`, such as `upload-failed` with the error. The copy tries again by itself.
+- **Problems in the background**, such as a store that does not answer, go to the log as lines `database backup` with an `event`, such as `upload-failed` with the error, at level ERROR. The copy tries again by itself.
 - **Commands and `migrate`** call `OpenDB` too, so they start the copy as well. While the service runs, a command only adds its writes to the file, and the service uploads them with its own. A command run while the service is stopped uploads its writes when it closes the database.
 
 An app made before `tifa new` had this needs three pieces. In `options.go`:
@@ -485,9 +485,17 @@ func StartBackup(ctx context.Context, db *sql.DB, url string) error {
 		URL:         url,
 		Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: AWSAccessKeyID, SecretAccessKey: AWSSecretAccessKey}),
 	}
-	return replica.Start(ctx, db, store, replica.OnEvent(func(e replica.Event) {
-		slog.Info("database backup", "event", e)
-	}))
+	return replica.Start(ctx, db, store, replica.OnEvent(logBackupEvent))
+}
+
+// logBackupEvent logs what the backup does, and as an error what means the copy stopped or falls behind.
+func logBackupEvent(e replica.Event) {
+	level := slog.LevelInfo
+	switch e.Kind {
+	case replica.EventUploadFailed, replica.EventStagingFull, replica.EventConflict, replica.EventTakeoverFailed:
+		level = slog.LevelError
+	}
+	slog.Log(context.Background(), level, "database backup", "event", e)
 }
 ```
 
