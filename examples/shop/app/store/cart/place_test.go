@@ -137,7 +137,7 @@ func TestAnEditDuringACheckoutChangesNeitherItsOrderNorItsTotal(t *testing.T) {
 	apron := keepEntry(t, "linen-apron")
 	id := newCart(t, lineRecord{"linen-apron", "ink", "M", 1}, lineRecord{"linen-apron", "ink", "L", 1})
 	c, _ := visit(t, id)
-	now := time.Date(2026, 11, 9, 9, 30, 0, 0, time.UTC)
+	now := time.Now() // GetPlaced reads the real clock and forgets an order 30 days after it was placed
 	in := goodOrder()
 	in.Delivery = "standard"
 	// What the checkout showed: the cart at the old price, with its delivery.
