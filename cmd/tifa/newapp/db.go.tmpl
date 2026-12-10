@@ -24,11 +24,6 @@ import (
 // Tests replace it with a fresh database of their own.
 var DB *sql.DB
 
-// Backup copies every commit of DB to the S3 store of DBBackup, when it is set. OnStart starts it
-// before it opens DB, and OnShutdown closes it after DB. Backup.Sync(ctx) waits until what was
-// committed is in the store.
-var Backup *replica.Replica
-
 // migrationFiles holds the changes to the tables, one numbered goose file per change:
 // 001_init.sql, 002_<what>.sql and so on. Never edit a file that ran anywhere but on your machine:
 // add the next number. The rules are in AGENTS.md and in "Change the tables" in
@@ -37,13 +32,26 @@ var Backup *replica.Replica
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// OpenDB opens the SQLite database at path, creating the file when it is missing, after it runs
-// the files of migrations/ that the database has not run yet.
+// OpenDB opens the SQLite database at path, creating the file when it is missing. When DBBackup is
+// set, it starts the backup right after the open, before anything writes. Then it runs the files
+// of migrations/ that the database has not run yet. db.Close ends the backup and uploads what is
+// left. replica.Sync(ctx, db) waits until what was committed is in the store.
 func OpenDB(path string) (*sql.DB, error) {
-	if err := migrate(context.Background(), path, migrationFiles); err != nil {
+	db, err := open(path)
+	if err != nil {
 		return nil, err
 	}
-	return open(path)
+	if DBBackup != "" {
+		if err := StartBackup(context.Background(), db, DBBackup); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if err := migrate(context.Background(), path, migrationFiles); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
 }
 
 // open opens the database at path, with a pool of connections that the driver sets up. The
@@ -110,8 +118,8 @@ func migrate(ctx context.Context, path string, files fs.FS) error {
 
 // MigrateCmd is the command migrate, which runs the migrations as OpenDB does. With
 // deploy.release_command: migrate in tifa.yaml, each deploy runs it with the new release before it
-// starts it. A database that is not there yet it leaves to OnStart, which makes it, or restores it
-// with db.backup.
+// starts it, also with db.backup set, where it joins the backup as the app does. A database that
+// is not there yet it leaves to OnStart, which makes it, or restores it with db.backup.
 func MigrateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate",
@@ -122,29 +130,38 @@ func MigrateCmd() *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "no database at %s yet: the app makes it when it starts\n", DBPath)
 				return nil
 			}
-			return migrate(cmd.Context(), DBPath, migrationFiles)
+			db, err := OpenDB(DBPath)
+			if err != nil {
+				return err
+			}
+			return db.Close()
 		},
 	}
 }
 
-// StartBackup starts copying every commit of the database at path to the S3 URL url, about a
-// second after it. When the file is missing, as on a new machine, it first restores the database
-// from url, unless the store holds none yet. Call it before OpenDB.
-func StartBackup(ctx context.Context, path, url string) (*replica.Replica, error) {
+// StartBackup starts copying every commit of db to the S3 URL url, about a second after it. Call
+// it right after the open, before anything writes to db: it fails when something did. On a new
+// machine, where db is empty, it first restores the latest state from url, unless the store holds
+// none yet. db.Close ends the backup and uploads what is left, for up to 10 seconds.
+func StartBackup(ctx context.Context, db *sql.DB, url string) error {
 	if AWSAccessKeyID == "" || AWSSecretAccessKey == "" {
-		return nil, errors.New("db.backup is set: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY too")
+		return errors.New("db.backup is set: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY too")
 	}
-	cfg := replica.Config{
+	store := replica.Store{
 		URL:         url,
 		Credentials: replica.StaticCredentials(replica.Credentials{AccessKeyID: AWSAccessKeyID, SecretAccessKey: AWSSecretAccessKey}),
-		// The uploads run in the background, and a store that is down never fails a write.
-		OnError: func(err error) { slog.Error("database backup", "err", err) },
 	}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		_, err := replica.Restore(ctx, path, cfg, replica.RestoreOptions{})
-		if err != nil && !errors.Is(err, replica.ErrNoReplica) {
-			return nil, err
-		}
+	// The uploads run in the background, and a store that is down never fails a write: the
+	// events say what goes wrong, and the ones that mean the copy stopped or falls behind log as
+	// errors.
+	return replica.Start(ctx, db, store, replica.OnEvent(logBackupEvent))
+}
+
+func logBackupEvent(e replica.Event) {
+	level := slog.LevelInfo
+	switch e.Kind {
+	case replica.EventUploadFailed, replica.EventStagingFull, replica.EventConflict, replica.EventTakeoverFailed:
+		level = slog.LevelError
 	}
-	return replica.New(ctx, path, cfg)
+	slog.Log(context.Background(), level, "database backup", "event", e)
 }

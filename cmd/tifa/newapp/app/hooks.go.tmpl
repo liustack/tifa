@@ -6,7 +6,6 @@ package app
 
 import (
 	"context"
-	"errors"
 
 	"github.com/liustack/sqlite"
 	"github.com/liustack/tifa"
@@ -17,13 +16,6 @@ import (
 
 // OnStart runs once before the app listens. A returned error stops the app.
 func OnStart(ctx context.Context) error {
-	if {{.Package}}.DBBackup != "" {
-		b, err := {{.Package}}.StartBackup(ctx, {{.Package}}.DBPath, {{.Package}}.DBBackup)
-		if err != nil {
-			return err
-		}
-		{{.Package}}.Backup = b
-	}
 	db, err := {{.Package}}.OpenDB({{.Package}}.DBPath)
 	if err != nil {
 		return err
@@ -39,13 +31,8 @@ func OnStart(ctx context.Context) error {
 // OnShutdown runs after a stop signal, once the requests in flight have finished. It closes what
 // OnStart opened, in reverse order.
 func OnShutdown(ctx context.Context) error {
-	err := {{.Package}}.DB.Close()
-	if {{.Package}}.Backup != nil {
-		// Close uploads what is left, for up to 10 seconds.
-		err = errors.Join(err, {{.Package}}.Backup.Close())
-		{{.Package}}.Backup = nil
-	}
-	return err
+	// With db.backup, Close also ends the copy and uploads what is left, for up to 10 seconds.
+	return {{.Package}}.DB.Close()
 }
 
 // OnCommand adds the commands of the app to its program, next to serve, config and version. Run

@@ -10,11 +10,13 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liustack/sqlite"
 	"github.com/liustack/sqlite/replica"
 
 	"hello"
@@ -243,11 +246,16 @@ func addNotes(t *testing.T, notes ...string) {
 	}
 }
 
-// restoreNotes restores the replica at url into a new file, and returns its notes.
-func restoreNotes(t *testing.T, url string, opt replica.RestoreOptions) []string {
+func backupStore(url string) replica.Store {
+	return replica.Store{URL: url, Credentials: backupCredentials()}
+}
+
+// restoreNotes copies a state of the replica at url into a new file, the latest unless opts pick
+// one, and returns its notes.
+func restoreNotes(t *testing.T, url string, opts ...replica.RestoreOption) []string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "restored.db")
-	if _, err := replica.Restore(context.Background(), path, replica.Config{URL: url, Credentials: backupCredentials()}, opt); err != nil {
+	if _, err := replica.RestoreFile(context.Background(), path, backupStore(url), opts...); err != nil {
 		t.Fatal(err)
 	}
 	db, err := sql.Open("sqlite", path)
@@ -287,7 +295,7 @@ func TestBackupCopiesCommitsAndRestoresThem(t *testing.T) {
 	addNotes(t, "one", "two", "three")
 	want := []string{"one", "two", "three"}
 	for start := time.Now(); ; time.Sleep(200 * time.Millisecond) {
-		if got := restoreNotes(t, url, replica.RestoreOptions{}); slices.Equal(got, want) {
+		if got := restoreNotes(t, url); slices.Equal(got, want) {
 			break
 		} else if time.Since(start) > 10*time.Second {
 			t.Fatalf("the store holds %q 10s after the commits, want %q", got, want)
@@ -306,28 +314,29 @@ func TestBackupCopiesCommitsAndRestoresThem(t *testing.T) {
 	}
 	// The backup goes on from the restored database.
 	addNotes(t, "four")
-	if err := hello.Backup.Sync(ctx); err != nil {
+	if _, err := replica.Sync(ctx, hello.DB); err != nil {
 		t.Fatal(err)
 	}
 	if err := OnShutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := restoreNotes(t, url, replica.RestoreOptions{}), []string{"one", "two", "three", "four"}; !slices.Equal(got, want) {
+	if got, want := restoreNotes(t, url), []string{"one", "two", "three", "four"}; !slices.Equal(got, want) {
 		t.Errorf("the store after the restart: %q, want %q", got, want)
 	}
 }
 
-// The steps of docs/guides/database.md to undo a bad write: restore the state from before it into
-// a new file, upload that file as the newest state with FreshStart, then start the app without
-// its database file.
-func TestBackupGoesBackToAnEarlierTime(t *testing.T) {
+// The steps of docs/guides/database.md to undo a bad write: copy the state from before it into a
+// new file, then write the rows that are wanted from that file back into the running app, as new
+// writes.
+func TestBackupBringsBackAnEarlierState(t *testing.T) {
 	url, _ := startBackupStore(t)
 	ctx := context.Background()
 	if err := OnStart(ctx); err != nil {
 		t.Fatal(err)
 	}
+	defer OnShutdown(ctx)
 	addNotes(t, "kept")
-	if err := hello.Backup.Sync(ctx); err != nil {
+	if _, err := replica.Sync(ctx, hello.DB); err != nil {
 		t.Fatal(err)
 	}
 	before := time.Now()
@@ -336,20 +345,16 @@ func TestBackupGoesBackToAnEarlierTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	addNotes(t, "wrong")
-	if err := hello.Backup.Sync(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := OnShutdown(ctx); err != nil {
+	if _, err := replica.Sync(ctx, hello.DB); err != nil {
 		t.Fatal(err)
 	}
 
-	restored := filepath.Join(t.TempDir(), "restored.db")
-	cfg := replica.Config{URL: url, Credentials: backupCredentials(), FreshStart: true}
-	if _, err := replica.Restore(ctx, restored, cfg, replica.RestoreOptions{At: before}); err != nil {
+	earlier := filepath.Join(t.TempDir(), "before.db")
+	if _, err := replica.RestoreFile(ctx, earlier, backupStore(url), replica.At(before)); err != nil {
 		t.Fatal(err)
 	}
 	// Check it, as the docs do with sqlite3 -readonly.
-	check, err := sql.Open("sqlite", "file:"+restored+"?mode=ro")
+	check, err := sql.Open("sqlite", "file:"+earlier+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,23 +362,90 @@ func TestBackupGoesBackToAnEarlierTime(t *testing.T) {
 		t.Errorf("restored before the bad write: %q, want %q", got, want)
 	}
 	check.Close()
-	r, err := replica.New(ctx, restored, cfg)
+	// The newest state of the replica is still the one with the bad write.
+	if got, want := restoreNotes(t, url), []string{"wrong"}; !slices.Equal(got, want) {
+		t.Errorf("the newest state: %q, want %q", got, want)
+	}
+
+	// Write the rows back through the app, as the command of the docs does: attach the copy on one
+	// connection, insert the rows the database lacks, detach it.
+	conn, err := hello.DB.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Close(); err != nil {
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS before`, earlier); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT INTO main.notes SELECT * FROM before.notes WHERE text NOT IN (SELECT text FROM main.notes)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `DETACH DATABASE before`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := replica.Sync(ctx, hello.DB); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := restoreNotes(t, url), []string{"wrong", "kept"}; !slices.Equal(got, want) {
+		t.Errorf("the newest state after the write back: %q, want %q", got, want)
+	}
+}
+
+// TestBackupHelperWrites is the other program of TestBackupReplacesALocalDatabase: the test runs
+// it in a process of its own, and it writes a database there.
+func TestBackupHelperWrites(t *testing.T) {
+	path := os.Getenv("BACKUP_HELPER_DB")
+	if path == "" {
+		t.Skip("run by TestBackupReplacesALocalDatabase")
+	}
+	db, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE notes (text TEXT); INSERT INTO notes VALUES ('local')`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A database that something wrote to before the backup started cannot take the replica's state:
+// the start fails with replica.ErrDiverged. The steps of docs/guides/database.md: remove the local
+// database with replica.RemoveLocal, then start the app, which restores the replica.
+func TestBackupReplacesALocalDatabase(t *testing.T) {
+	url, _ := startBackupStore(t)
+	ctx := context.Background()
+	if err := OnStart(ctx); err != nil {
+		t.Fatal(err)
+	}
+	addNotes(t, "one", "two")
+	if err := OnShutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
 
-	// Without the upload above, the app would refuse to start on the restored file
-	// (ErrDiverged). Without its database file, it restores the newest state.
+	// A new machine where another program wrote to the database before the app did.
 	removeDatabase(t)
+	writer := exec.Command(os.Args[0], "-test.run=^TestBackupHelperWrites$")
+	writer.Env = append(os.Environ(), "BACKUP_HELPER_DB="+hello.DBPath)
+	if out, err := writer.CombinedOutput(); err != nil {
+		t.Fatalf("the other program: %v\n%s", err, out)
+	}
+	if err := OnStart(ctx); !errors.Is(err, replica.ErrDiverged) {
+		t.Fatalf("a start on a database the replica does not lead to: %v, want replica.ErrDiverged", err)
+	}
+
+	movedTo, err := replica.RemoveLocal(ctx, hello.DBPath, backupStore(url))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if movedTo == "" {
+		t.Error("RemoveLocal removed a database the replica does not hold: it should have moved it aside")
+	}
 	if err := OnStart(ctx); err != nil {
 		t.Fatal(err)
 	}
 	defer OnShutdown(ctx)
-	if got, want := notesIn(t, hello.DB), []string{"kept"}; !slices.Equal(got, want) {
-		t.Errorf("after going back: %q, want %q", got, want)
+	if got, want := notesIn(t, hello.DB), []string{"one", "two"}; !slices.Equal(got, want) {
+		t.Errorf("after RemoveLocal and a start: %q, want %q", got, want)
 	}
 }
 
