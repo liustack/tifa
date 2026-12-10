@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Security
+
+- Tifa requires `golang.org/x/net` v0.64.0, up from v0.60.0, for GO-2026-7051 and GO-2026-7052, found in v0.60.0, which `govulncheck` reports in every app since 2026-12-10. Apps get it when they upgrade Tifa. The same issues are in the standard library of Go before 1.27.5: build with Go 1.27.5 or later.
+
 ## [0.12.13] - 2026-12-11
 
 ### Changed
