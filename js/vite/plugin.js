@@ -141,23 +141,29 @@ const serovalArrays = [
 ]
 // lucide-react builds every icon it renders again from the icon's data and props, with object and
 // array spreads that take long in QuickJS. The tifa plugin caches what it built for an icon with
-// the same props, see lucideCache. lucideFiles are the files of lucide-react 1.42 to
-// 1.77 the cache depends on, each with the start of the base64 SHA-256 of its text with the
-// version taken out of its license comment (see lucideFileHash). A file has two hashes where
-// 1.75 changed it: mergeClasses.mjs joins the class names with a Set and a regular expression,
-// and hasA11yProp.mjs reads only the own props that are not null. The cache works with both.
+// the same props, see lucideCache. lucideFiles are the files of lucide-react 1.42 to 1.90 the
+// cache depends on, each with the start of the base64 SHA-256 of its text without its license
+// comment (see lucideFileHash). A file has two hashes where a version changed it, and the cache
+// works with both: in 1.75 mergeClasses.mjs joins the class names with a Set and a regular
+// expression and hasA11yProp.mjs reads only the own props that are not null, in 1.78
+// buildLucideIconNode.mjs keeps the stroke width when the scaled one is not finite, and in 1.86
+// Icon.mjs no longer counts children as an accessible name (see lucideA11y).
 const lucideModule = /[/\\]lucide-react[/\\]dist[/\\]esm[/\\](Icon|createLucideIcon)\.mjs$/
 const lucideFiles = {
-  'Icon.mjs': ['fSlEepanC8e4JvCZ'],
-  'createLucideIcon.mjs': ['EBpPPIf8R/bnOJe7'],
-  'shared/src/build/buildLucideIconForReact.mjs': ['kCsZISFzunSDGldZ'],
-  'shared/src/build/buildLucideIconNode.mjs': ['2ghtU8h+rJ6hPYjs'],
-  'shared/src/build/defaultAttributes.mjs': ['NvQmyXYwf1MBgSgm'],
-  'shared/src/utils/mergeClasses.mjs': ['VAuAw++Ix73S/b7C', 'gIxjei6+rXUiW9FW'],
-  'shared/src/utils/hasA11yProp.mjs': ['gN3CMtFD/5HmcRru', '5hm8hzLu57Wvd+hk'],
+  'Icon.mjs': ['PwSHDYqWQ/MuhFKN', '2NRzz8RePRgZIRut'],
+  'createLucideIcon.mjs': ['CIexb6j2HTOXFyYx'],
+  'shared/src/build/buildLucideIconForReact.mjs': ['X6yRw1JJ7H5U21Y5'],
+  'shared/src/build/buildLucideIconNode.mjs': ['VdBJwEU640gnna0C', 'Slln19lAjMxxuac3'],
+  'shared/src/build/defaultAttributes.mjs': ['ZJx6PiL9jiSEBxMD'],
+  'shared/src/utils/mergeClasses.mjs': ['7aX61qI2BWGOC3as', 'h/HwXGwVCj4s98vX'],
+  'shared/src/utils/hasA11yProp.mjs': ['SLH916jumx03/PHH', 'y/X11ZG8iylyWGUS'],
 }
-const lucideParams = `    const hasAccessibleProp = Boolean(children) || hasA11yProp(rest);
-    const [name, svgAttributes, builtIconNode = []] = buildLucideIconForReact(icon, {
+// lucideA11y are the two forms of the first line of lucideParams, before 1.86 and from 1.86 on.
+const lucideA11y = [
+  '    const hasAccessibleProp = Boolean(children) || hasA11yProp(rest);\n',
+  '    const hasAccessibleProp = hasA11yProp(rest);\n',
+]
+const lucideParams = `    const [name, svgAttributes, builtIconNode = []] = buildLucideIconForReact(icon, {
       color: color ?? contextColor,
       width: width ?? size ?? contextSize,
       height: height ?? size ?? contextSize,
@@ -4087,8 +4093,8 @@ function hashInEngine(source) {
   ].join('\n')
 }
 
-// lucideFileHash returns the start of the base64 SHA-256 of the text of a file of lucide-react, with
-// the version taken out of its license comment, or '' when there is no such file.
+// lucideFileHash returns the start of the base64 SHA-256 of the text of a file of lucide-react
+// without the license comment it starts with until 1.80, or '' when there is no such file.
 function lucideFileHash(file) {
   let text
   try {
@@ -4096,7 +4102,7 @@ function lucideFileHash(file) {
   } catch {
     return ''
   }
-  text = text.replace(/^ \* @license lucide-react v\S+ - ISC$/m, ' * @license lucide-react - ISC')
+  text = text.replace(/^\/\*\*\n \* @license lucide-react v\S+ - ISC\n(?: \*.*\n)*? \*\/\n\n/m, '')
   return createHash('sha256').update(text).digest('base64').slice(0, 16)
 }
 
@@ -4110,23 +4116,25 @@ function lucideCache(file, source) {
       .replace("import Icon from './Icon.mjs';", "import Icon, { tifaLucideIcons } from './Icon.mjs';")
       .replace(lucideIconData, () => lucideIconData.replace(/\n$/, ' tifaLucideIcons.add(iconData);\n'))
   }
+  const a11y = lucideA11y.find((line) => source.includes(line + lucideParams))
   const params = lucideParams.split('\n')
-  params[0] +=
+  const first =
+    a11y.slice(0, -1) +
     ' const tifaColor = color ?? contextColor, tifaWidth = width ?? size ?? contextSize, tifaHeight = height ?? size ?? contextSize,' +
     ' tifaStrokeWidth = strokeWidth ?? contextStrokeWidth, tifaAbsolute = absoluteStrokeWidth ?? contextAbsoluteStrokeWidth,' +
     ' tifaNonScaling = nonScalingStroke ?? contextNonScalingStroke; const tifaHit = tifaFindIcon(icon, tifaColor, tifaWidth,' +
-    ' tifaHeight, tifaStrokeWidth, tifaAbsolute, tifaNonScaling, contextClass, className, hasAccessibleProp, rest);'
-  params[1] = '    const tifaBuilt = tifaHit !== void 0 ? tifaHit.built : buildLucideIconForReact(icon, {'
-  params[2] = '      color: tifaColor,'
-  params[3] = '      width: tifaWidth,'
-  params[4] = '      height: tifaHeight,'
-  params[5] = '      strokeWidth: tifaStrokeWidth,'
-  params[6] = '      absoluteStrokeWidth: tifaAbsolute,'
-  params[7] = '      nonScalingStroke: tifaNonScaling,'
-  params[11] += ' const [name, svgAttributes, builtIconNode = []] = tifaBuilt;'
+    ' tifaHeight, tifaStrokeWidth, tifaAbsolute, tifaNonScaling, contextClass, className, hasAccessibleProp, rest);\n'
+  params[0] = '    const tifaBuilt = tifaHit !== void 0 ? tifaHit.built : buildLucideIconForReact(icon, {'
+  params[1] = '      color: tifaColor,'
+  params[2] = '      width: tifaWidth,'
+  params[3] = '      height: tifaHeight,'
+  params[4] = '      strokeWidth: tifaStrokeWidth,'
+  params[5] = '      absoluteStrokeWidth: tifaAbsolute,'
+  params[6] = '      nonScalingStroke: tifaNonScaling,'
+  params[10] += ' const [name, svgAttributes, builtIconNode = []] = tifaBuilt;'
   return (
     source
-      .replace(lucideParams, () => params.join('\n'))
+      .replace(a11y + lucideParams, () => first + params.join('\n'))
       .replace(
         lucidePaths,
         () =>

@@ -1630,6 +1630,17 @@ func withChangedPackage(t *testing.T, name, file string, change func(string) str
 		t.Fatal(err)
 	}
 	target := filepath.Join(copied, "node_modules", name)
+	if base := filepath.Base(real); base != filepath.Base(name) {
+		// An alias such as lucide-react-1-90-0: the plugin knows a package by the name in the path
+		// of its files, so the copy keeps the name of the package and the alias links to it.
+		target = filepath.Join(copied, "node_modules", ".aliased", base)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(copied, "node_modules", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		t.Fatal(err)
 	}

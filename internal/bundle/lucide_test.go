@@ -96,9 +96,10 @@ type lucideResult struct {
 	Shared bool
 }
 
-func lucideRender(t *testing.T, root string) (lucideResult, string) {
+func lucideRender(t *testing.T, root, pkg string) (lucideResult, string) {
 	t.Helper()
-	writeTree(t, root, map[string]string{"lucide.tsx": lucidePage})
+	page := strings.Replace(lucidePage, "from 'lucide-react'", "from '"+pkg+"'", 1)
+	writeTree(t, root, map[string]string{"lucide.tsx": page})
 	code, printed := buildPrinting(t, root, "lucide.tsx")
 	var r lucideResult
 	if err := json.Unmarshal([]byte(evalResult(t, code)), &r); err != nil {
@@ -112,40 +113,48 @@ func lucideRender(t *testing.T, root string) (lucideResult, string) {
 
 // The tifa plugin caches what lucide-react builds for an icon with the same props, in the SSR
 // bundle. Pages render the same as with lucide-react as it is, whose files the plugin does not
-// know when one of them changed: it then warns once and leaves lucide-react alone.
+// know when one of them changed: it then warns once and leaves lucide-react alone. lucide-react
+// 1.90 has the forms of 1.78 and later: buildLucideIconNode keeps the stroke width when the
+// scaled one is not finite, the license comment is gone from all files but Icon.mjs, and Icon
+// does not count children as an accessible name.
 func TestSSRCachesLucideIcons(t *testing.T) {
-	cached, printed := lucideRender(t, copyTestdata(t, "ssr", true))
-	if strings.Contains(printed, "lucide-react 1.58.0") {
-		t.Errorf("the build prints:\n%s", printed)
-	}
-	if !cached.Shared {
-		t.Error("two renders of an icon with the same props do not share its path elements")
-	}
-	for _, file := range []string{"Icon.mjs", filepath.Join("shared", "src", "utils", "mergeClasses.mjs")} {
-		changed := withChangedPackage(t, "lucide-react", filepath.Join("dist", "esm", file), func(source string) string {
-			return source + "\n// changed\n"
-		})
-		plain, printed := lucideRender(t, changed)
-		if strings.Count(printed, "lucide-react 1.58.0") != 1 || !strings.Contains(printed, "the tifa plugin does not know") {
-			t.Errorf("%s changed: the build prints:\n%s", file, printed)
-		}
-		if plain.Shared {
-			t.Errorf("%s changed: renders share the path elements of an icon", file)
-		}
-		for i := range plain.HTML {
-			if cached.HTML[i] != plain.HTML[i] {
-				t.Errorf("%s changed: page %d differs:\n%s\nwant\n%s", file, i, cached.HTML[i], plain.HTML[i])
+	for _, v := range []struct{ pkg, version string }{{"lucide-react", "1.58.0"}, {"lucide-react-1-90-0", "1.90.0"}} {
+		t.Run(v.version, func(t *testing.T) {
+			named := "lucide-react " + v.version
+			cached, printed := lucideRender(t, copyTestdata(t, "ssr", true), v.pkg)
+			if strings.Contains(printed, named) {
+				t.Errorf("the build prints:\n%s", printed)
 			}
-		}
-	}
-	// The page renders what each prop asks for.
-	for _, want := range []string{`class="lucide lucide-house lucide-home size-4"`, `class="lucide lucide-house lucide-home a b"`, `fill="currentColor"`, `data-x="1"`, `vector-effect="non-scaling-stroke"`, `lucide-custom-thing lucide-thing`} {
-		if !strings.Contains(cached.HTML[0], want) {
-			t.Errorf("page has no %s:\n%s", want, cached.HTML[0])
-		}
-	}
-	if cached.HTML[4] == cached.HTML[5] {
-		t.Error("the page with Array.prototype.join replaced renders like the others")
+			if !cached.Shared {
+				t.Error("two renders of an icon with the same props do not share its path elements")
+			}
+			for _, file := range []string{"Icon.mjs", filepath.Join("shared", "src", "utils", "mergeClasses.mjs")} {
+				changed := withChangedPackage(t, v.pkg, filepath.Join("dist", "esm", file), func(source string) string {
+					return source + "\n// changed\n"
+				})
+				plain, printed := lucideRender(t, changed, v.pkg)
+				if strings.Count(printed, named) != 1 || !strings.Contains(printed, "the tifa plugin does not know") {
+					t.Errorf("%s changed: the build prints:\n%s", file, printed)
+				}
+				if plain.Shared {
+					t.Errorf("%s changed: renders share the path elements of an icon", file)
+				}
+				for i := range plain.HTML {
+					if cached.HTML[i] != plain.HTML[i] {
+						t.Errorf("%s changed: page %d differs:\n%s\nwant\n%s", file, i, cached.HTML[i], plain.HTML[i])
+					}
+				}
+			}
+			// The page renders what each prop asks for.
+			for _, want := range []string{`class="lucide lucide-house lucide-home size-4"`, `class="lucide lucide-house lucide-home a b"`, `fill="currentColor"`, `data-x="1"`, `vector-effect="non-scaling-stroke"`, `lucide-custom-thing lucide-thing`} {
+				if !strings.Contains(cached.HTML[0], want) {
+					t.Errorf("page has no %s:\n%s", want, cached.HTML[0])
+				}
+			}
+			if cached.HTML[4] == cached.HTML[5] {
+				t.Error("the page with Array.prototype.join replaced renders like the others")
+			}
+		})
 	}
 }
 

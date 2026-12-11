@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- The icon cache of lucide-react works again with lucide-react 1.78 and later, up to 1.90. Every build and `tifa dev` warned `tifa rewrite not recognized` for it, because 1.78, 1.80 and 1.86 changed `buildLucideIconNode`, the license comments and `Icon`, and icons rendered without the cache. The pages render the same.
+
 ## [0.12.14] - 2026-12-11
 
 ### Security
