@@ -147,7 +147,7 @@ func TestPublicImportsWarnForImagesAndFontsThatCouldBeImported(t *testing.T) {
 		}
 		got = append(got, fmt.Sprintf("%s:%d", f.File, f.Line))
 	}
-	want := []string{"app/page.tsx:4", "app/page.tsx:12", "app/styles.css:3", "app/styles.css:6"}
+	want := []string{"app/page.tsx:4", "app/page.tsx:14", "app/styles.css:3", "app/styles.css:6"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("warnings at %v, want %v", got, want)
 	}

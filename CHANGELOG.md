@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa build` and `tifa dev` no longer warn about a `favicon.svg`, or any other file of `public/` whose name starts with `favicon`, that a page links to by its path. The warning said to import the icon, and Vite inlines an imported icon this small as a `data:` URL, which search results do not show.
+
 ## [0.12.16] - 2026-12-12
 
 ### Fixed
