@@ -272,7 +272,7 @@ func TestDevInputsListTheWatchFiles(t *testing.T) {
 		"vite.config.ts": "import path from 'node:path'\nimport react from '@vitejs/plugin-react'\nimport tifa from './.tifa/vite.js'\n" +
 			"export default { plugins: [tifa(), react(), { name: 'watch', buildStart() { this.addWatchFile(path.join(process.cwd(), 'extra/watched.txt')) } }] }\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ func TestDevReadsTheFilesOfTheSSRBundle(t *testing.T) {
 		"app/page/notes.md": "# Notes\n",
 		"app/page/view.tsx": "import intro from './intro.md?raw'\nexport default function View() {\n  return <p>{intro}</p>\n}\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}

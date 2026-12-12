@@ -54,7 +54,7 @@ func TestDevRebuildSyncsPublicInPlace(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "outside", "folder"), filepath.Join(public, "folder")); err != nil {
 		t.Fatal(err)
 	}
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestDevRebuildSyncsPublicInPlace(t *testing.T) {
 // With no public/ at all, the first build works and leaves no file in dist/public.
 func TestDevBuildWithoutPublic(t *testing.T) {
 	root := devApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestDevBuildFollowsALinkedPublic(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "elsewhere"), filepath.Join(root, "public")); err != nil {
 		t.Fatal(err)
 	}
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestDevCopiesNamedDotFiles(t *testing.T) {
 	root := devApp(t)
 	public := filepath.Join(root, "public")
 	writeTree(t, root, map[string]string{"public/.nojekyll": "", "public/.env": "secret", "public/a.txt": "a"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa dev` no longer fails now and then with `Port … is already in use` from Vite. It chose a free port for Vite's dev server when it started and Vite listened on it only during the first build, so another program could take the port in between. Vite's dev server now gets its port from the system as it listens, and keeps it when it restarts.
+
 ## [0.12.15] - 2026-12-11
 
 ### Fixed

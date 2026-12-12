@@ -18,7 +18,7 @@ func TestDevSSRBundleHasTheEnvOfTheBrowser(t *testing.T) {
 		"app/page/view.tsx": "export default function View() {\n" +
 			"  return <p>{'mode=' + import.meta.env.MODE + ' dev=' + import.meta.env.DEV + ' prod=' + import.meta.env.PROD + ' ssr=' + import.meta.env.SSR + ' base=' + import.meta.env.BASE_URL}</p>\n}\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

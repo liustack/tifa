@@ -13,7 +13,7 @@ import (
 // the ones before, and a warning of Vite or Rolldown is not among them.
 func TestDevListsThePluginWarnings(t *testing.T) {
 	root := devApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}

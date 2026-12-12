@@ -29,17 +29,27 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// devParent builds the dev output of root with a short close timeout, and waits to be killed.
+// devParent builds the dev output of root with a short close timeout, and waits to be killed. It
+// writes the address of Vite's dev server to the file TIFA_TEST_DEV_PARENT_ADDR names once the
+// server listens, while the build goes on.
 func devParent(root string) {
 	closeTimeout = 500 * time.Millisecond
-	port, err := strconv.Atoi(os.Getenv("TIFA_TEST_DEV_PARENT_PORT"))
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		panic(err)
 	}
-	d, err := NewDev(root, port, io.Discard, nil, false)
-	if err != nil {
-		panic(err)
-	}
+	go func() {
+		for d.ViteAddr() == "" {
+			time.Sleep(10 * time.Millisecond)
+		}
+		file := os.Getenv("TIFA_TEST_DEV_PARENT_ADDR")
+		if err := os.WriteFile(file+".tmp", []byte(d.ViteAddr()), 0o644); err != nil {
+			panic(err)
+		}
+		if err := os.Rename(file+".tmp", file); err != nil {
+			panic(err)
+		}
+	}()
 	_, err = d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil)
 	fmt.Fprintln(os.Stderr, "the build ended:", err)
 	select {}
@@ -100,22 +110,27 @@ func gone(t *testing.T, pid int) {
 // must not live on: it holds the port of Vite's dev server and watches the files.
 func TestDevDriverEndsWhenItsParentDiesDuringABuild(t *testing.T) {
 	root, marker := stuckApp(t)
-	port := freePort(t)
+	addrFile := filepath.Join(t.TempDir(), "vite-addr")
 	parent := exec.Command(os.Args[0])
-	parent.Env = append(os.Environ(), devParentRoot+"="+root, "TIFA_TEST_DEV_PARENT_PORT="+strconv.Itoa(port))
+	parent.Env = append(os.Environ(), devParentRoot+"="+root, "TIFA_TEST_DEV_PARENT_ADDR="+addrFile)
 	if err := testproc.Start(parent); err != nil {
 		t.Fatal(err)
 	}
 	defer parent.Wait()
 	defer parent.Process.Kill()
 	pid := driverPid(t, marker)
+	waitFile(t, addrFile)
+	addr, err := os.ReadFile(addrFile)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := parent.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	gone(t, pid)
-	if conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+	if conn, err := net.Dial("tcp", string(addr)); err == nil {
 		conn.Close()
-		t.Errorf("port %d of Vite's dev server is still open", port)
+		t.Errorf("%s of Vite's dev server is still open", addr)
 	}
 }
 
@@ -124,7 +139,7 @@ func TestDevDriverEndsWhenItsParentDiesDuringABuild(t *testing.T) {
 func TestDevCloseEndsABuildThatNeverEnds(t *testing.T) {
 	shortCloseTimeout(t)
 	root, marker := stuckApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +185,7 @@ func TestDevCloseKillsADriverThatDoesNotExit(t *testing.T) {
 		"  process.stdin.on('end', () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0))\n" +
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), block] }\n"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +230,7 @@ func TestDevKeepsTheStdinListenersOfPlugins(t *testing.T) {
 func TestDevBuildEndsWithItsContext(t *testing.T) {
 	shortCloseTimeout(t)
 	root, marker := stuckApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

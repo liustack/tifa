@@ -10,6 +10,7 @@ import (
 	"html"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -45,7 +46,7 @@ type Dev struct {
 	node   *Node
 	root   string
 	dist   string
-	port   int    // where Vite's dev server listens on 127.0.0.1
+	addr   string // where Vite's dev server listens, set once it runs
 	head   string // the tags pages load the browser modules with, set once the dev server runs
 	styles string // the tags that link the stylesheets of the last SSR bundle or server render
 	// useRunner is set for the module runner. runner is where the dev VMs reach the dev server,
@@ -160,8 +161,8 @@ func (d *Dev) Styles(ctx context.Context) error {
 // devRuns tells the runs of one process apart, where the clock gives two of them the same time.
 var devRuns atomic.Int64
 
-// NewDev prepares the dev build of the application at root, with Vite's dev server on
-// 127.0.0.1:port once the application has pages. output receives what Node and Vite print.
+// NewDev prepares the dev build of the application at root, with Vite's dev server on 127.0.0.1
+// once the application has pages, see ViteAddr. output receives what Node and Vite print.
 // Nothing runs before the first call that needs Node.
 //
 // Vite's dev server watches the application root and the files outside it that it loads, such
@@ -171,7 +172,7 @@ var devRuns atomic.Int64
 //
 // With runner the dev VMs of the app import the server modules through Vite's module runner, and
 // Build builds no SSR bundle.
-func NewDev(root string, port int, output io.Writer, notices Notices, runner bool) (*Dev, error) {
+func NewDev(root string, output io.Writer, notices Notices, runner bool) (*Dev, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -181,7 +182,7 @@ func NewDev(root string, port int, output io.Writer, notices Notices, runner boo
 	n.notices = notices
 	return &Dev{
 		node: n,
-		root: root, dist: filepath.Join(root, ".tifa", "dist"), port: port, useRunner: runner,
+		root: root, dist: filepath.Join(root, ".tifa", "dist"), useRunner: runner,
 		bodies: int(time.Now().UnixNano()) + int(devRuns.Add(1)),
 	}, nil
 }
@@ -226,6 +227,15 @@ func (d *Dev) PollFiles() (polling bool, err error) {
 	return result.Polling, err
 }
 
+// ViteAddr returns the address Vite's dev server listens on, which its restarts keep, or "" before
+// the first Build of an application with pages starts it. The system gave it the port as it
+// started listening. ViteAddr may run while another call of Dev does.
+func (d *Dev) ViteAddr() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.addr
+}
+
 // Close stops Vite's dev server and its Node process.
 func (d *Dev) Close() error { return d.node.Close() }
 
@@ -268,14 +278,16 @@ func (d *Dev) Build(ctx context.Context, public string, dotfiles []string, pages
 		d.mu.Lock()
 		if d.head == "" {
 			var result struct {
+				Port   int       `json:"port"`
 				Head   string    `json:"head"`
 				Runner DevRunner `json:"runner"`
 			}
-			if err := d.node.call("serve", map[string]any{"port": d.port, "pollFiles": d.poll, "runner": d.useRunner}, &result); err != nil {
+			if err := d.node.call("serve", map[string]any{"pollFiles": d.poll, "runner": d.useRunner}, &result); err != nil {
 				d.mu.Unlock()
 				return "", fmt.Errorf("starting Vite's dev server: %w", err)
 			}
 			entry := DevBase + clientEntry
+			d.addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(result.Port))
 			d.head = result.Head + `<script type="module" src="` + html.EscapeString(entry) + `"></script>`
 			d.runner = result.Runner
 		}

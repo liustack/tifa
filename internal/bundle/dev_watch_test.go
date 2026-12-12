@@ -35,6 +35,70 @@ func viteModule(t *testing.T, port int, path string) string {
 	return string(body)
 }
 
+// vitePort returns the port of Vite's dev server of d, which listens once the first Build of an
+// application with pages ran.
+func vitePort(t *testing.T, d *Dev) int {
+	t.Helper()
+	_, port, err := net.SplitHostPort(d.ViteAddr())
+	if err != nil {
+		t.Fatalf("Vite's dev server listens on %q: %v", d.ViteAddr(), err)
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Vite's dev server listens on a port the system gives it as it starts, so no other program can
+// take the port between the choice and the listen. A restart, here after a change to the config,
+// listens on the same port, which tifa dev sends the module requests of the browser to.
+func TestDevServerKeepsItsPort(t *testing.T) {
+	root := devApp(t)
+	closing := filepath.Join(root, "closing")
+	config := func(note string) string {
+		return "import fs from 'node:fs'\nimport react from '@vitejs/plugin-react'\nimport tifa from './.tifa/vite.js'\n" +
+			"const closed = { name: 'closed', apply: 'serve', closeBundle() { fs.writeFileSync(" + strconv.Quote(closing) + ", '') } }\n" +
+			"export default { plugins: [tifa(), react(), closed] } // " + note + "\n"
+	}
+	writeTree(t, root, map[string]string{"vite.config.ts": config("one")})
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if addr := d.ViteAddr(); addr != "" {
+		t.Errorf("Vite's dev server listens on %s before the first Build", addr)
+	}
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	addr := d.ViteAddr()
+	if port := vitePort(t, d); port == 0 {
+		t.Fatalf("Vite's dev server listens on %s", addr)
+	}
+	viteModule(t, vitePort(t, d), "app/page/view.tsx")
+	writeTree(t, root, map[string]string{"vite.config.ts": config("two")})
+	waitFile(t, closing) // the old server closes
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		res, err := http.Get("http://" + addr + DevBase + "app/page/view.tsx")
+		if err == nil {
+			res.Body.Close()
+			if res.StatusCode == 200 {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the restarted dev server does not answer on %s 15s after the config changed: %v", addr, err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if got := d.ViteAddr(); got != addr {
+		t.Errorf("after the restart ViteAddr is %s, want %s", got, addr)
+	}
+}
+
 // Vite's dev server watches the application root itself, so a plugin or Vite sees the files as
 // its own watcher reports them: by their real path, with every event. A module reached through a
 // linked folder is known by its real path, and an edit there reaches the browser.
@@ -48,8 +112,7 @@ func TestDevServerWatchesTheRoot(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "app/real"), filepath.Join(root, "app/page/link")); err != nil {
 		t.Fatal(err)
 	}
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,6 +120,7 @@ func TestDevServerWatchesTheRoot(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	if code := viteModule(t, port, "app/real/card.tsx"); !strings.Contains(code, "card-one") {
 		t.Fatalf("the module is not served by its real path: %s", code)
 	}
@@ -88,8 +152,7 @@ func TestDevReportsChangesOutsideTheRoot(t *testing.T) {
 			"export default function View() { return <p>{card}</p> }\n",
 	})
 	heard := newHeard()
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, heard, testDevRunner)
+	d, err := NewDev(root, io.Discard, heard, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +160,7 @@ func TestDevReportsChangesOutsideTheRoot(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	card, err := filepath.EvalSymlinks(filepath.Join(shared, "card.ts"))
 	if err != nil {
 		t.Fatal(err)
@@ -152,8 +216,7 @@ func TestDevReportsRestartsAndKeepsWatchingOutside(t *testing.T) {
 			"export default function View() { return <p>{card}</p> }\n",
 	})
 	heard := newHeard()
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, heard, testDevRunner)
+	d, err := NewDev(root, io.Discard, heard, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +224,7 @@ func TestDevReportsRestartsAndKeepsWatchingOutside(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	card, err := filepath.EvalSymlinks(filepath.Join(shared, "card.ts"))
 	if err != nil {
 		t.Fatal(err)
@@ -195,8 +259,7 @@ func TestDevServerPollsWhenTold(t *testing.T) {
 	root := devApp(t)
 	// FSEvents takes no descriptor per file, so Vite's watcher would have nothing to give back.
 	writeTree(t, root, map[string]string{"vite.config.ts": viteConfig("{ watch: { useFsEvents: false, usePolling: false } }")})
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +267,7 @@ func TestDevServerPollsWhenTold(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	polling, err := d.PollFiles()
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +290,7 @@ func TestDevServerPollsWhenTold(t *testing.T) {
 // no descriptor per file.
 func TestDevServerStartsPolling(t *testing.T) {
 	root := devApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +348,7 @@ func TestDevSSRWaitsForARestart(t *testing.T) {
 		".tifa/server.ts": "import logo from '../app/page/logo.svg?url'\n" +
 			"declare const __VALUE__: string\n(globalThis as any).result = __VALUE__ + ' ' + logo\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,8 +394,7 @@ func TestDevServerTriesPollingAgain(t *testing.T) {
 	writeTree(t, root, map[string]string{"vite.config.ts": control +
 		"import react from '@vitejs/plugin-react'\nimport tifa from './.tifa/vite.js'\n" +
 		"export default { plugins: [tifa(), react(), control], server: { watch: { useFsEvents: false, usePolling: false } } }\n"})
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,6 +402,7 @@ func TestDevServerTriesPollingAgain(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	polls := func() string { return strings.TrimSpace(viteModule(t, port, "__test/watcher")) }
 	writeTree(t, root, map[string]string{"broken": ""})
 	viteModule(t, port, "__test/enospc")
@@ -388,8 +452,7 @@ func TestDevServerSurvivesARestartThatCannotListen(t *testing.T) {
 			"export default { plugins: [tifa(), react(), control], server: { watch: { useFsEvents: false, usePolling: false } } } // " + note + "\n"
 	}
 	writeTree(t, root, map[string]string{"vite.config.ts": config("one")})
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,6 +460,7 @@ func TestDevServerSurvivesARestartThatCannotListen(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	viteModule(t, port, "__test/enospc")
 	waitFile(t, closing)
 	// Take the port as soon as the old server lets go of it.
@@ -458,8 +522,7 @@ func TestDevServerWaitsForItsWatcher(t *testing.T) {
 	slowFileStat(t, "app/page/view.tsx", 500*time.Millisecond)
 	root := devApp(t)
 	writeTree(t, root, map[string]string{"vite.config.ts": viteConfig("{ watch: { useFsEvents: false, usePolling: false } }")})
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,6 +530,7 @@ func TestDevServerWaitsForItsWatcher(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	if polling, err := d.PollFiles(); err != nil || !polling {
 		t.Fatalf("PollFiles = %v, %v", polling, err)
 	}
@@ -493,8 +557,7 @@ func TestDevServerDoesNotWatchContent(t *testing.T) {
 	writeTree(t, root, map[string]string{"vite.config.ts": control +
 		"import react from '@vitejs/plugin-react'\nimport tifa from './.tifa/vite.js'\n" +
 		"export default { plugins: [tifa(), react(), control], server: { watch: { useFsEvents: false } } }\n"})
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,6 +565,7 @@ func TestDevServerDoesNotWatchContent(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	writeTree(t, root, map[string]string{".tifa/content/entries.json": "{}", "app/later/later.txt": ""})
 	real, err := filepath.EvalSymlinks(root) // chokidar names the real path
 	if err != nil {

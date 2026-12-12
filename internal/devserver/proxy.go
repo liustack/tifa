@@ -24,19 +24,24 @@ var testHookRetry func()
 // proxy forwards requests to the app at appAddr. While the app restarts, a request waits for up
 // to wait until the app listens again. down reports why no app will come, such as a failed
 // build with no older app to fall back on: the proxy then answers at once. down may be nil.
+// held reports whether Run still holds the port of appAddr, which no app has listened on yet:
+// nothing answers there, so connecting fails as when no app listens. held may be nil.
 //
 // timing returns the Server-Timing value that names the build now running (see devTiming). Each
 // answer carries it, and the page reads it from the Performance API to learn which build it came
 // from.
-func proxy(appAddr string, wait time.Duration, down func() error, timing func() string) http.Handler {
+func proxy(appAddr string, wait time.Duration, held func() bool, down func() error, timing func() string) http.Handler {
 	target := &url.URL{Scheme: "http", Host: appAddr}
+	base := http.DefaultTransport.(*http.Transport).Clone()
+	transport := &retryTransport{base: base, dialer: base.DialContext, addr: appAddr, wait: wait, held: held, down: down, timing: timing}
+	base.DialContext = transport.dial
 	return &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target)
 			r.Out.Host = r.In.Host
 			r.SetXForwarded()
 		},
-		Transport:     &retryTransport{base: http.DefaultTransport.(*http.Transport).Clone(), addr: appAddr, wait: wait, down: down, timing: timing},
+		Transport:     transport,
 		FlushInterval: -1, // pass streamed responses, such as the app's own SSE, through right away
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if errors.Is(err, context.Canceled) {
@@ -52,13 +57,13 @@ func proxy(appAddr string, wait time.Duration, down func() error, timing func() 
 	}
 }
 
-// viteProxy forwards requests to Vite's dev server at addr, its HMR websocket included. Vite
-// listens from the first build of an application with pages on, so a request before that fails.
-func viteProxy(addr string) http.Handler {
-	target := &url.URL{Scheme: "http", Host: addr}
-	return &httputil.ReverseProxy{
+// viteProxy forwards requests to Vite's dev server at the address addr returns, its HMR websocket
+// included. Vite listens from the first build of an application with pages on, so a request
+// before that fails.
+func viteProxy(addr func() string) http.Handler {
+	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
-			r.SetURL(target)
+			r.SetURL(&url.URL{Scheme: "http", Host: addr()})
 			r.Out.Host = r.In.Host
 			r.SetXForwarded()
 		},
@@ -70,6 +75,14 @@ func viteProxy(addr string) http.Handler {
 			http.Error(w, "tifa dev: Vite's dev server: "+err.Error(), http.StatusBadGateway)
 		},
 	}
+	// The address is "" until Vite listens, and stays the same from then on.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if addr() == "" {
+			http.Error(w, "tifa dev: Vite's dev server is not running", http.StatusBadGateway)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	})
 }
 
 // unavailable answers with a page that shows err and loads the dev client, so the browser shows
@@ -94,10 +107,23 @@ func devTiming(version string, render int) string {
 
 type retryTransport struct {
 	base   http.RoundTripper
+	dialer func(ctx context.Context, network, addr string) (net.Conn, error)
 	addr   string // where the app listens
 	wait   time.Duration
+	held   func() bool
 	down   func() error
 	timing func() string
+}
+
+// errNotStarted is why a connection to the app fails before the app first started.
+var errNotStarted = errors.New("the app has not started yet")
+
+// dial connects to the app, and fails as when no app listens while Run still holds its port.
+func (t *retryTransport) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	if t.held != nil && t.held() {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: errNotStarted}
+	}
+	return t.dialer(ctx, network, addr)
 }
 
 // send makes one attempt and tags a response with the build that was running when the attempt
@@ -152,8 +178,7 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 func (t *retryTransport) waitApp(req *http.Request, deadline time.Time) error {
 	var delay time.Duration
 	for {
-		var d net.Dialer
-		conn, err := d.DialContext(req.Context(), "tcp", t.addr)
+		conn, err := t.dial(req.Context(), "tcp", t.addr)
 		if err == nil {
 			return conn.Close()
 		}

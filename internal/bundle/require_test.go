@@ -170,7 +170,7 @@ func TestDevRequireCases(t *testing.T) {
 	root := devApp(t)
 	writeRequireCases(t, root, cases)
 	var output strings.Builder
-	d, err := NewDev(root, freePort(t), &output, nil, false)
+	d, err := NewDev(root, &output, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
