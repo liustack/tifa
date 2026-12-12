@@ -4,6 +4,8 @@ export default function Page() {
       <img src="/logo.png" alt="" />
       <link rel="icon" href="/favicon.ico" />
       <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
+      <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+      <link rel="icon" href="/favicon-32x32.png" sizes="32x32" />
       <img src="/missing.png" alt="" />
       <a href="/terms.pdf">Terms</a>
       <a href="/notes.txt">Notes</a>

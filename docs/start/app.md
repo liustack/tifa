@@ -84,11 +84,11 @@ export default function Page() {
 
 `public/` is only for files that must keep their exact name or that no source refers to:
 
-- `favicon.ico`, `robots.txt`, `apple-touch-icon.png`.
+- `favicon.ico`, `favicon.svg`, `robots.txt`, `apple-touch-icon.png`. An icon is better here than imported: Vite would inline one this small into the page as a `data:` URL, which search results do not show.
 - Files that other sites or crawlers ask for by name: an image that other sites link to (an `og:image`), a web manifest, verification files.
 - Downloads with a stable URL.
 
-Vite says the same: prefer importing assets, and use `public/` for files never referenced in source code or that must keep their name ([Vite: static asset handling](https://vite.dev/guide/assets.html)). `tifa build` and `tifa dev` warn when source refers to an image or a font of `public/` by its path, since an import would do. They do not warn for `favicon.ico`, `apple-touch-icon*.png`, a file that a `manifest.webmanifest` or `site.webmanifest` lists, or the image of an `og:image` or `twitter:image` meta tag, named on its line or within two lines.
+Vite says the same: prefer importing assets, and use `public/` for files never referenced in source code or that must keep their name ([Vite: static asset handling](https://vite.dev/guide/assets.html)). `tifa build` and `tifa dev` warn when source refers to an image or a font of `public/` by its path, since an import would do. They do not warn for a file whose name starts with `favicon` (`favicon.ico`, `favicon.svg`, `favicon-32x32.png`), `apple-touch-icon*.png`, a file that a `manifest.webmanifest` or `site.webmanifest` lists, or the image of an `og:image` or `twitter:image` meta tag, named on its line or within two lines.
 
 ## Coming from another framework
 

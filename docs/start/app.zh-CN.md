@@ -3,7 +3,7 @@ summary: 'Tifa 应用的项目结构：文件夹、路由、`route.go`、`page.t
 description: '知道页面、Layout 和 API 路由该放进哪个文件夹，静态文件、图片和字体放哪里，以及 Next.js 或 Remix 的老写法在 Tifa 里怎么写。'
 audience: app
 order: 2
-translatedFrom: baf04a34db41
+translatedFrom: d64480dae998
 read_when:
   - '新建 Tifa 应用，或给应用加页面、布局或 API 路由'
   - '往应用里放图片、字体或图标，或者在导入和 `public/` 里的文件之间做选择'
@@ -85,11 +85,11 @@ export default function Page() {
 
 `public/` 只给必须保持确切名字、或没有任何源码引用的文件用：
 
-- `favicon.ico`、`robots.txt`、`apple-touch-icon.png`。
+- `favicon.ico`、`favicon.svg`、`robots.txt`、`apple-touch-icon.png`。图标放这里比导入好：这么小的图标，Vite 会把它作为 `data:` URL 内联进页面，搜索结果不显示这种图标。
 - 其他站点或爬虫按名字来请求的文件：别的站点会链接的图片（`og:image`）、web manifest、验证文件。
 - 有固定 URL 的下载文件。
 
-Vite 说的是同一件事：优先导入资源，`public/` 给源码里从不引用、或必须保持名字的文件用（[Vite：静态资源处理](https://vite.dev/guide/assets.html)）。源码用路径引用 `public/` 里的图片或字体时，`tifa build` 和 `tifa dev` 会发出警告，因为用导入就可以了。对 `favicon.ico`、`apple-touch-icon*.png`、`manifest.webmanifest` 或 `site.webmanifest` 列出的文件，以及 `og:image` 或 `twitter:image` 这类 meta 标签的图片（标签名写在同一行或前后两行内），它们不警告。
+Vite 说的是同一件事：优先导入资源，`public/` 给源码里从不引用、或必须保持名字的文件用（[Vite：静态资源处理](https://vite.dev/guide/assets.html)）。源码用路径引用 `public/` 里的图片或字体时，`tifa build` 和 `tifa dev` 会发出警告，因为用导入就可以了。对名字以 `favicon` 开头的文件（`favicon.ico`、`favicon.svg`、`favicon-32x32.png`）、`apple-touch-icon*.png`、`manifest.webmanifest` 或 `site.webmanifest` 列出的文件，以及 `og:image` 或 `twitter:image` 这类 meta 标签的图片（标签名写在同一行或前后两行内），它们不警告。
 
 ## 从别的框架过来 {#coming-from-another-framework}
 

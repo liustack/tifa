@@ -114,8 +114,10 @@ func importable(pubDir, p, manifests string) bool {
 	if !publicExts[strings.ToLower(path.Ext(p))] || strings.HasPrefix(p, "/assets/") {
 		return false
 	}
+	// Icons keep their names: browsers and tools ask for /favicon.ico and /apple-touch-icon.png,
+	// and Vite inlines an imported icon this small as a data URL, which search results cannot use.
 	base := strings.ToLower(path.Base(p))
-	if base == "favicon.ico" || strings.HasPrefix(base, "apple-touch-icon") && strings.HasSuffix(base, ".png") {
+	if strings.HasPrefix(base, "favicon") || strings.HasPrefix(base, "apple-touch-icon") && strings.HasSuffix(base, ".png") {
 		return false
 	}
 	name := p[1:]
