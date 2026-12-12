@@ -11,12 +11,10 @@ import (
 	"io"
 	"log"
 	"maps"
-	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -135,10 +133,6 @@ func runDev(cmd *cobra.Command, dir, addr, root string) error {
 	if err != nil {
 		return err
 	}
-	vitePort, err := freePort()
-	if err != nil {
-		return err
-	}
 	logger := log.New(cmd.ErrOrStderr(), "tifa dev: ", log.Ltime)
 	// The app and the driver of Vite get only the files tifa dev names for them.
 	if err := closeInheritedOnExec(); err != nil {
@@ -159,7 +153,7 @@ func runDev(cmd *cobra.Command, dir, addr, root string) error {
 	// always wait for the driver.
 	outside := &devserver.Outside{}
 	ssr := devSSR(cmd, settings.Dev)
-	front, err := bundle.NewDev(root, vitePort, &lineLogger{log: logger}, outside, ssr == "runner")
+	front, err := bundle.NewDev(root, &lineLogger{log: logger}, outside, ssr == "runner")
 	if err != nil {
 		return err
 	}
@@ -173,7 +167,7 @@ func runDev(cmd *cobra.Command, dir, addr, root string) error {
 		Dir:     root,
 		Ignore:  []string{devOutput},
 		App:     []string{exe, "serve", "--dist", filepath.Join(root, codegen.Dir, codegen.DistDir)},
-		Vite:    net.JoinHostPort("127.0.0.1", strconv.Itoa(vitePort)),
+		Vite:    front.ViteAddr,
 		Outside: outside,
 		// The app may wait shutdown_timeout for requests, again for handlers, and once more
 		// for OnShutdown.
@@ -645,16 +639,6 @@ func fingerprint(files map[string][]byte) string {
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
-}
-
-// freePort returns a loopback port that is free right now, for Vite's dev server.
-func freePort() (int, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
-	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
 // lineLogger prints what Node writes, Vite's warnings and errors, one log line per line.

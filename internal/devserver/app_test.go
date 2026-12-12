@@ -204,30 +204,14 @@ func TestAppReadyFailsWhenAnotherProgramHoldsTheAddress(t *testing.T) {
 	}
 }
 
-// The address of the app is never the one of Vite's dev server. Both are ports that were free when
-// they were chosen and that nothing holds yet, so the system may give the same one twice.
-func TestAppAddressIsNotTheOneOfVite(t *testing.T) {
-	vite, err := freeAddr()
+// freeAddr returns a loopback address with a port that is free right now.
+func freeAddr() (string, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
-	real := listenLoopback
-	t.Cleanup(func() { listenLoopback = real })
-	calls := 0
-	listenLoopback = func() (net.Listener, error) {
-		calls++
-		if calls == 1 {
-			return net.Listen("tcp", vite) // the system gives the port of Vite again
-		}
-		return real()
-	}
-	addr, err := freeAddrBut(vite)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if addr == vite || calls != 2 {
-		t.Fatalf("the app got %s after %d tries, want another address than %s on the second try", addr, calls, vite)
-	}
+	defer ln.Close()
+	return ln.Addr().String(), nil
 }
 
 // waitForPID reads the first line the app printed as a process ID.

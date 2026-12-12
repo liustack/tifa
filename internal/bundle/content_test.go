@@ -221,7 +221,7 @@ func TestAppConvertsTheContentWithoutPages(t *testing.T) {
 func TestDevConvertsTheContentWithoutPages(t *testing.T) {
 	root, c := contentApp(t)
 	writeTree(t, root, map[string]string{"package.json": `{"type":"module"}`})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestDevConvertsTheContentWithoutPages(t *testing.T) {
 // and a failure leaves the content as it was.
 func TestDevConvertsTheContent(t *testing.T) {
 	root, c := contentApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestDevConvertsTheContent(t *testing.T) {
 func TestDevKeepsTheBodiesTheAppLoaded(t *testing.T) {
 	root, c := contentApp(t)
 	writeTree(t, root, map[string]string{"package.json": `{"type":"module"}`})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +407,7 @@ func TestDevRunsNumberTheirBodyFoldersApart(t *testing.T) {
 	root := t.TempDir()
 	seen := map[int]bool{}
 	for range 5 {
-		d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+		d, err := NewDev(root, io.Discard, nil, testDevRunner)
 		if err != nil {
 			t.Fatal(err)
 		}

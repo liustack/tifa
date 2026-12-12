@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -50,16 +49,6 @@ func devApp(t *testing.T) string {
 	return root
 }
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
-}
-
 // nodeChildren counts the node processes this test process started that are still running. It
 // matches the command line, not the process name: on Linux Node names its main thread MainThread,
 // and the process takes that name.
@@ -81,7 +70,7 @@ func nodeChildren(t *testing.T) int {
 func TestDevRunsOneNodeProcess(t *testing.T) {
 	root := devApp(t)
 	before := nodeChildren(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +122,7 @@ func TestDevIgnoresInheritedNodeEnv(t *testing.T) {
 		t.Run(env, func(t *testing.T) {
 			t.Setenv("NODE_ENV", env)
 			root := devApp(t)
-			d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+			d, err := NewDev(root, io.Discard, nil, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -166,8 +155,7 @@ func TestDevSSRUsesTheDevServerURLsOfAssets(t *testing.T) {
 		".tifa/server.ts": "import small from '../app/page/small.png'\nimport large from '../app/page/large.svg'\n" +
 			"(globalThis as any).result = small + ' ' + large\n",
 	})
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,6 +163,7 @@ func TestDevSSRUsesTheDevServerURLsOfAssets(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	code, err := os.ReadFile(filepath.Join(root, ".tifa", "dist", "ssr.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -209,8 +198,7 @@ func TestDevHeadLinksTheStylesheetsOfTheServerRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,6 +206,7 @@ func TestDevHeadLinksTheStylesheetsOfTheServerRender(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	link := `<link rel="stylesheet" href="` + DevBase + `app/page/page.css" data-vite-dev-id="` +
 		filepath.Join(real, "app", "page", "page.css") + `">`
 	if head := readBuild(t, root).Head; !strings.HasPrefix(head, link) {
@@ -309,8 +298,7 @@ func TestAppResolvesImportsByTheTsconfigPaths(t *testing.T) {
 // Under tifa dev the SSR bundle and the modules of Vite's dev server follow the tsconfig paths.
 func TestDevResolvesImportsByTheTsconfigPaths(t *testing.T) {
 	root := aliasApp(t)
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,6 +306,7 @@ func TestDevResolvesImportsByTheTsconfigPaths(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	code, err := os.ReadFile(filepath.Join(root, ".tifa", "dist", "ssr.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -349,7 +338,7 @@ func TestDevWarnsOfTheRequiresLeftInTheBundle(t *testing.T) {
 	})
 	build := func() string {
 		var output strings.Builder
-		d, err := NewDev(root, freePort(t), &output, nil, false)
+		d, err := NewDev(root, &output, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -415,7 +404,7 @@ func TestDevPrintsAllTheSSRWorkerPrinted(t *testing.T) {
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), print] }\n"})
 	output := &slowOutput{}
-	d, err := NewDev(root, freePort(t), output, nil, false)
+	d, err := NewDev(root, output, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +435,7 @@ func TestDevBuildsOnANewWorkerEveryBuild(t *testing.T) {
 		"  globalThis.keepAlive ??= setInterval(() => {}, 60000)\n" +
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), thread] }\n"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +474,7 @@ func TestDevBuildsOnANewWorkerAfterTheThreadDied(t *testing.T) {
 		"  return new Promise(() => {})\n" +
 		"} }\n" +
 		"export default { plugins: [tifa(), react(), crash] }\n"})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -514,7 +503,7 @@ func TestDevWarnsOfHeadTagsThatProductionLacks(t *testing.T) {
 		"] }\n" +
 		"export default { plugins: [tifa(), react(), meta] }\n"})
 	output := &slowOutput{}
-	d, err := NewDev(root, freePort(t), output, nil, testDevRunner)
+	d, err := NewDev(root, output, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +545,7 @@ func devBuild(t *testing.T, root string) {
 // devBuildIn is devBuild with the module runner when runner is set, with an SSR bundle otherwise.
 func devBuildIn(t *testing.T, root string, runner bool) {
 	t.Helper()
-	d, err := NewDev(root, freePort(t), io.Discard, nil, runner)
+	d, err := NewDev(root, io.Discard, nil, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -598,8 +587,7 @@ func TestDevBaseURLIsTheSiteRoot(t *testing.T) {
 		".tifa/client.ts":  "import view from '../app/page/view'\nconsole.log(view)\n",
 		".tifa/server.ts":  "import view from '../app/page/view'\n(globalThis as any).result = view\n",
 	})
-	port := freePort(t)
-	d, err := NewDev(root, port, io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,6 +595,7 @@ func TestDevBaseURLIsTheSiteRoot(t *testing.T) {
 	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
+	port := vitePort(t, d)
 	res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d%sapp/page/base.ts", port, DevBase))
 	if err != nil {
 		t.Fatal(err)
@@ -639,7 +628,7 @@ func TestDevStylesChecksThePlainStylesheets(t *testing.T) {
 		"app/page/view.tsx":  "import './page.css'\nexport default function View() { return <p className=\"page\">p</p> }\n",
 		".tifa/server.ts":    "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+	d, err := NewDev(root, io.Discard, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -731,7 +720,7 @@ func TestDevPlainStylesAreModulesOfTheBundle(t *testing.T) {
 			"export default function View() { return <p className=\"page\" style={{ color }}>p</p> }\n",
 		".tifa/server.ts": "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,7 +747,7 @@ func TestDevBuildFailsOnABrokenStylesheet(t *testing.T) {
 		"app/page/view.tsx": "import './page.css'\nexport default function View() { return <p className=\"page\">p</p> }\n",
 		".tifa/server.ts":   "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, testDevRunner)
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -837,7 +826,7 @@ func TestDevStylesheetsInTheBundleTakeTheFullPath(t *testing.T) {
 			root := devApp(t)
 			tc.files[".tifa/server.ts"] = "import View from '../app/page/view'\n(globalThis as any).result = String(View)\n"
 			writeTree(t, root, tc.files)
-			d, err := NewDev(root, freePort(t), io.Discard, nil, false)
+			d, err := NewDev(root, io.Discard, nil, false)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -71,7 +71,7 @@ func render(t *testing.T, pool *ssr.Pool) string {
 // again: a module that imports one that changed never keeps what the old one exported.
 func TestDevRunnerVMsTakeEveryChange(t *testing.T) {
 	root := runnerApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	d, err := NewDev(root, io.Discard, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestDevRunnerWarnsOfImportsAtRunTime(t *testing.T) {
 		"app/page/label.ts": "import { value } from './value'\nexport const label = () => 'label ' + value\n" +
 			"export const later = (name: string) => import(name)\nexport const known = () => import('./value')\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	d, err := NewDev(root, io.Discard, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestDevRunnerWarnsOfImportsAtRunTime(t *testing.T) {
 // the VMs: they do not keep the instance they imported before it left.
 func TestDevRunnerModuleThatComesBack(t *testing.T) {
 	root := runnerApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	d, err := NewDev(root, io.Discard, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func preloaded(t *testing.T, runner ssr.DevRunner) []string {
 // still has the transform it came from.
 func TestDevRunnerPreloadsOnlyWhatStillHolds(t *testing.T) {
 	root := runnerApp(t)
-	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	d, err := NewDev(root, io.Discard, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestDevRunnerTakesAnUpgradedPackage(t *testing.T) {
 	writeTree(t, root, map[string]string{
 		"app/page/value.ts": "export { version as value } from 'tifa-test-version'\n",
 	})
-	d, err := NewDev(root, freePort(t), io.Discard, nil, true)
+	d, err := NewDev(root, io.Discard, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestDevRunnerWarnsOnceOfAViteEnvRead(t *testing.T) {
 	root := runnerApp(t)
 	writeTree(t, root, map[string]string{"app/page/value.ts": "export const value = import.meta.env.VITE_SHOP_KEY\n"})
 	output := &slowOutput{}
-	d, err := NewDev(root, freePort(t), output, nil, true)
+	d, err := NewDev(root, output, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}

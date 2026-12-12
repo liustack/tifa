@@ -45,9 +45,10 @@ type Options struct {
 	// loaded the new bundle.
 	App      []string
 	Pipeline Pipeline
-	// Vite is the address of Vite's dev server, which Pipeline.Bundle starts. Requests under
-	// VitePath, its module and HMR websocket requests, go there. Empty sends them to the app too.
-	Vite string
+	// Vite returns the address of Vite's dev server, which Pipeline.Bundle starts, or "" while it
+	// does not listen. Requests under VitePath, its module and HMR websocket requests, go there.
+	// Nil sends them to the app too.
+	Vite func() string
 	// Outside, when not nil, brings Run the files outside Dir that changed, such as a package of
 	// the workspace that Vite's dev server watches. Each counts as a modified front end file.
 	Outside *Outside
@@ -107,25 +108,31 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 	if o.Stderr == nil {
 		o.Stderr = os.Stderr
 	}
-	appAddr, err := freeAddrBut(o.Vite)
+	// The app's port stays held until the app first starts: Vite's dev server, which gets a port
+	// from the system during the first build, cannot get this one.
+	reserved, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
+	defer reserved.Close() // when the app never started
+	appAddr := reserved.Addr().String()
 	logger := log.New(o.Stderr, "tifa dev: ", log.Ltime)
 	w, err := newWatcher(o.Dir, o.Ignore, func(msg string) { logger.Print(msg) })
 	if err != nil {
 		return err
 	}
 	d := &dev{
-		o:       o,
-		addr:    ln.Addr().String(),
-		first:   make(chan struct{}),
-		appAddr: appAddr,
-		b:       builder{p: o.Pipeline, log: logger.Printf},
-		hub:     newHub(),
-		log:     logger,
-		nonce:   strconv.FormatInt(time.Now().UnixNano(), 36),
+		o:        o,
+		addr:     ln.Addr().String(),
+		first:    make(chan struct{}),
+		appAddr:  appAddr,
+		reserved: reserved,
+		b:        builder{p: o.Pipeline, log: logger.Printf},
+		hub:      newHub(),
+		log:      logger,
+		nonce:    strconv.FormatInt(time.Now().UnixNano(), 36),
 	}
+	d.held.Store(true)
 	// Done once Run stops, for whatever reason: page requests stop waiting for rebuilds then.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -151,7 +158,7 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 	mux.HandleFunc("POST "+deverrors.Path, d.takeBrowserError)
 	mux.HandleFunc("POST "+deverrors.PagesPath, d.takePageLoad)
 	mux.Handle(devPrefix, http.NotFoundHandler())
-	if o.Vite != "" {
+	if o.Vite != nil {
 		mux.Handle(VitePath, viteProxy(o.Vite))
 	}
 	// A request that waits for the app to listen stops waiting once Run stops: no app comes.
@@ -161,7 +168,7 @@ func Run(ctx context.Context, ln net.Listener, o Options) error {
 		}
 		return d.down()
 	}
-	app := proxy(appAddr, o.ProxyWait, down, d.timing)
+	app := proxy(appAddr, o.ProxyWait, d.held.Load, down, d.timing)
 	catchUp, changes := w.sync, w.changes
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Before the first build there is no app. A page the browser loads waits for a build that
@@ -372,10 +379,14 @@ type dev struct {
 	// announced is set once a ready line named addr, on the loop goroutine.
 	announced bool
 	appAddr   string
-	b         builder
-	hub       *hub
-	log       *log.Logger
-	nonce     string // makes versions unique across runs of tifa dev
+	// reserved holds the port of appAddr until the app first starts, see Run, and held says so
+	// to the proxy, on other goroutines.
+	reserved net.Listener
+	held     atomic.Bool
+	b        builder
+	hub      *hub
+	log      *log.Logger
+	nonce    string // makes versions unique across runs of tifa dev
 	// embedded says which files the Go code embeds, as the last analysis that worked saw it. Nil
 	// before the first one.
 	embedded atomic.Pointer[func(string) bool]
@@ -688,6 +699,12 @@ func (d *dev) restart(ctx context.Context, reload bool) error {
 		if err := old.stop(d.o.StopTimeout); err != nil {
 			d.log.Print(err)
 		}
+	}
+	if d.reserved != nil {
+		// Closed first: a request that connected to the held port would get a reset, not a refusal.
+		d.reserved.Close()
+		d.reserved = nil
+		d.held.Store(false)
 	}
 	a, err := startApp(d.o.App, d.o.Dir, d.appAddr, d.o.Stdout, d.o.Stderr)
 	if err != nil {

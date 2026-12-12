@@ -42,8 +42,9 @@
 //	{op: "styles", files}        transforms each stylesheet of files, absolute paths, in the client
 //	                             environment of the dev server, as the browser gets it, and fails
 //	                             with the error of the first that does not transform
-//	{op: "serve", port, pollFiles, runner}
-//	                             starts the dev server on 127.0.0.1:port, answers with head, the
+//	{op: "serve", pollFiles, runner}
+//	                             starts the dev server on 127.0.0.1 and a port the system gives
+//	                             it, which its restarts keep, answers with port and head, the
 //	                             tags that load Vite's client and the React refresh runtime. With
 //	                             pollFiles it then restarts with a watcher that polls, unless the
 //	                             watcher uses FSEvents. With runner the ssr environment of the dev
@@ -547,11 +548,13 @@ const ops = {
     return afterRestarts(() => ssrGraph(changed ?? []))
   },
 
-  async serve({ port, pollFiles: poll, runner: ssrRunner }) {
+  async serve({ pollFiles: poll, runner: ssrRunner }) {
     // The tifa plugin reads it as it loads the config, also when Vite restarts the dev server.
     devState.ssrRunner = !!ssrRunner
     const earlier = new Set([...process.stdin.listeners('end'), ...process.listeners('SIGTERM')])
-    server = await vite.createServer({ root, customLogger: logger, server: { host: '127.0.0.1', port, strictPort: true } })
+    // Port 0: the system gives a free port as the server listens, so no other program can take it
+    // between the choice and the listen.
+    server = await vite.createServer({ root, customLogger: logger, server: { host: '127.0.0.1', port: 0, strictPort: true } })
     checkPlugin(server.config)
     if (!trackScans(server.watcher)) {
       logger.warn("Vite's file watcher is not the one tifa knows, so a file edited right after Vite's dev server restarts may not be noticed until it changes again")
@@ -566,6 +569,11 @@ const ops = {
       if (!earlier.has(listener) && sigterm.includes(listener)) process.stdin.off('end', listener)
     }
     await server.listen()
+    // Each restart creates its server from the inline config, Vite's after a change to its config
+    // too, and listens on the port the config names: the one this server got, so the address
+    // tifa dev sends the browser's module requests to stays. Left at 0, Vite 8.0 takes another.
+    const { port } = server.httpServer.address()
+    server.config.inlineConfig.server.port = port
     listening = true
     if ((poll && !watcherUsesFSEvents()) || devState.pollFiles) await pollFiles()
     if (ssrRunner) runner ??= await runnerEndpoint()
@@ -583,7 +591,7 @@ const ops = {
         logger.warn(`A plugin adds ${tag} to the head with transformIndexHtml. tifa dev leaves it out, and tifa build never has it, so production does not either`)
       }
     }
-    return { head: kept.join('\n'), ...(runner ? { runner: { addr: runner.addr, token: runner.token } } : {}) }
+    return { port, head: kept.join('\n'), ...(runner ? { runner: { addr: runner.addr, token: runner.token } } : {}) }
   },
 
   async content({ alone, command, partial }) {

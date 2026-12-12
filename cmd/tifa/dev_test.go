@@ -67,7 +67,7 @@ func TestDevAnalyzeIsStable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(pages, "node_modules", "vite")); err != nil {
 		t.Skip("run pnpm install --frozen-lockfile in test/apps/pages first")
 	}
-	front, err := bundle.NewDev(pages, 0, io.Discard, nil, testDevRunner)
+	front, err := bundle.NewDev(pages, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func copyTestApp(t *testing.T, dir string) string {
 // without collections that gets a folder under content/ is told that nothing declares it.
 func TestDevContentScansAFolderWithoutCollections(t *testing.T) {
 	root := copyTestApp(t, filepath.Join("..", "..", "test", "apps", "api"))
-	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
+	front, err := bundle.NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,11 +217,7 @@ func TestDevContentScansAgainAfterAFailedConversion(t *testing.T) {
 	if err := os.WriteFile(post, append(slices.Clip(text), "\n![x](./missing.png)\n"...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	port, err := freePort()
-	if err != nil {
-		t.Fatal(err)
-	}
-	front, err := bundle.NewDev(root, port, io.Discard, nil, testDevRunner)
+	front, err := bundle.NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +248,7 @@ func TestDevContentScansAgainAfterAFailedConversion(t *testing.T) {
 // else changed or deleted comes back with the next bundle, though no route changed.
 func TestDevBundleWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 	root := copyTestApp(t, filepath.Join("..", "..", "test", "apps", "api"))
-	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
+	front, err := bundle.NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +308,7 @@ func TestDevBundleWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 // on the disk before the program is built.
 func TestDevGoBuildWritesBackGeneratedFilesChangedOnDisk(t *testing.T) {
 	root := copyTestApp(t, filepath.Join("..", "..", "test", "apps", "api"))
-	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
+	front, err := bundle.NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +371,7 @@ func TestDevStylesWarnsOfPublicFilesInStylesheets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	front, err := bundle.NewDev(root, 0, io.Discard, nil, testDevRunner)
+	front, err := bundle.NewDev(root, io.Discard, nil, testDevRunner)
 	if err != nil {
 		t.Fatal(err)
 	}

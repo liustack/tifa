@@ -31,7 +31,7 @@ func echoApp(t *testing.T, ln net.Listener) {
 
 func newProxy(t *testing.T, appAddr string, wait time.Duration, down func() error) *httptest.Server {
 	t.Helper()
-	p := httptest.NewServer(proxy(appAddr, wait, down, func() string { return devTiming("v7", 3) }))
+	p := httptest.NewServer(proxy(appAddr, wait, nil, down, func() string { return devTiming("v7", 3) }))
 	t.Cleanup(p.Close)
 	return p
 }
@@ -288,7 +288,7 @@ func TestViteProxyPassesModulesAndWebsockets(t *testing.T) {
 		_ = rw.Flush()
 	}))
 	defer vite.Close()
-	front := httptest.NewServer(viteProxy(strings.TrimPrefix(vite.URL, "http://")))
+	front := httptest.NewServer(viteProxy(func() string { return strings.TrimPrefix(vite.URL, "http://") }))
 	defer front.Close()
 
 	resp, err := http.Get(front.URL + VitePath + "app/x/route.tsx")
@@ -369,5 +369,21 @@ func TestProxyKeepsWhatTheCrossSiteCheckReads(t *testing.T) {
 		if resp.StatusCode != tc.status {
 			t.Errorf("%s: %d, want %d", tc.name, resp.StatusCode, tc.status)
 		}
+	}
+}
+
+// Before Vite's dev server listens, its address is "": a module request gets an answer that says
+// so, and no request goes anywhere.
+func TestViteProxyBeforeViteListens(t *testing.T) {
+	front := httptest.NewServer(viteProxy(func() string { return "" }))
+	defer front.Close()
+	resp, err := http.Get(front.URL + VitePath + "app/x/route.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway || !strings.Contains(string(body), "is not running") {
+		t.Errorf("got %d %q, want 502 saying Vite's dev server is not running", resp.StatusCode, body)
 	}
 }
