@@ -252,6 +252,70 @@ func TestDevReportsRestartsAndKeepsWatchingOutside(t *testing.T) {
 	}
 }
 
+// A file outside the root that is deleted before Vite's dev server restarts, and written again
+// after, is still reported: the old watcher no longer lists it, but the import that needs it is
+// broken until it comes back.
+func TestDevKeepsWatchingAFileOutsideDeletedBeforeARestart(t *testing.T) {
+	root := devApp(t)
+	shared := filepath.Join(filepath.Dir(root), "shared")
+	writeTree(t, shared, map[string]string{"card.ts": "export const card = 'outside-one'\n"})
+	config := func(note string) string {
+		return "import react from '@vitejs/plugin-react'\nimport tifa from './.tifa/vite.js'\n" +
+			"export default { plugins: [tifa(), react()], server: { fs: { allow: ['..'] }, watch: { useFsEvents: false } } } // " + note + "\n"
+	}
+	writeTree(t, root, map[string]string{
+		"vite.config.ts": config("one"),
+		"app/page/view.tsx": "import { card } from '../../../shared/card'\n" +
+			"export default function View() { return <p>{card}</p> }\n",
+	})
+	heard := newHeard()
+	d, err := NewDev(root, io.Discard, heard, testDevRunner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	port := vitePort(t, d)
+	card, err := filepath.EvalSymlinks(filepath.Join(shared, "card.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	viteModule(t, port, "@fs"+filepath.ToSlash(card))
+	if err := os.Remove(card); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-heard.changed:
+		if got != card {
+			t.Fatalf("Dev reported %s, want %s", got, card)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no change reported within 5s after the file outside the root was deleted")
+	}
+	writeTree(t, root, map[string]string{"vite.config.ts": config("two")})
+	select {
+	case <-heard.restarted:
+	case <-time.After(15 * time.Second):
+		t.Fatal("no restart reported within 15s after the config changed")
+	}
+	deadline := time.After(5 * time.Second)
+	for i := 2; ; i++ {
+		writeTree(t, shared, map[string]string{"card.ts": fmt.Sprintf("export const card = 'outside-back-%d'\n", i)})
+		select {
+		case got := <-heard.changed:
+			if got != card {
+				t.Fatalf("Dev reported %s, want %s", got, card)
+			}
+			return
+		case <-time.After(250 * time.Millisecond):
+		case <-deadline:
+			t.Fatal("no change reported within 5s after the file outside the root came back")
+		}
+	}
+}
+
 // When tifa dev polls because the system ran out of watches, Vite's dev server, told by
 // PollFiles, polls too: it restarts with a watcher that polls, which takes no watch or descriptor
 // per file, and edits still reach it.
@@ -310,6 +374,36 @@ func TestDevServerStartsPolling(t *testing.T) {
 	}
 	if watcher.Polling == watcher.FSEvents {
 		t.Fatalf("watcher %+v, want it to poll unless it uses FSEvents", watcher)
+	}
+}
+
+// The dev server holds a request back until its watcher has read the files, so an edit after the
+// module was served has an event. That holds for the first dev server too, which polls from the
+// start when it is told to before it runs.
+func TestDevCountsTheReadingOfTheFirstWatcher(t *testing.T) {
+	root := devApp(t)
+	// FSEvents watches the root as a whole and has nothing to count.
+	writeTree(t, root, map[string]string{"vite.config.ts": viteConfig("{ watch: { useFsEvents: false } }")})
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.PollFiles(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	var watcher struct {
+		Polling bool `json:"polling"`
+		Counted bool `json:"counted"`
+	}
+	if err := d.node.call("pollFiles", nil, &watcher); err != nil {
+		t.Fatal(err)
+	}
+	if !watcher.Polling || !watcher.Counted {
+		t.Fatalf("watcher %+v, want the first dev server to poll and its reading counted", watcher)
 	}
 }
 

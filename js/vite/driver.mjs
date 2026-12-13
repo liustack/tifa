@@ -83,6 +83,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -171,14 +172,20 @@ const records = () => (watched ??= watchedBuilds(import.meta.resolve('vite')))
 // and a file there that changed while the servers changed hands has no event. So once no restart
 // runs, whether the restarts worked or not, the driver gives the watcher the files outside the
 // root that the old ones watched, and writes the notice restarted: tifa dev then builds the SSR
-// bundle again. outside collects those files while restarts run.
+// bundle again. outside collects those files while restarts run. A file deleted before or during
+// a restart goes too: the watcher stops listing a file once it is deleted, but goes on watching
+// for it, and an import of it stays broken until it comes back. chokidar watches a path that does
+// not exist yet, so the new watcher is given those as well.
 const restarts = { running: null, begun: 0, failed: null, outside: new Set() }
+// goneOutside holds the files outside the root that the watcher saw deleted and not added since.
+const goneOutside = new Set()
 
 // trackRestart runs restart, a restart of the dev server, as one of restarts, and returns what
 // restart returns.
 function trackRestart(restart) {
   restarts.begun++
   for (const file of watchedOutside()) restarts.outside.add(file)
+  for (const file of goneOutside) restarts.outside.add(file)
   const run = restart()
   const tracked = run
     .then(
@@ -189,12 +196,12 @@ function trackRestart(restart) {
         restarts.failed = err
       },
     )
-    .finally(() => {
+    .finally(async () => {
       if (restarts.running !== tracked) return
       restarts.running = null
-      const files = [...restarts.outside].filter((file) => fs.existsSync(file))
+      const files = [...restarts.outside]
       restarts.outside.clear()
-      if (files.length > 0) server.watcher.add(files)
+      if (files.length > 0) await watchFiles(server.watcher, files)
       answer({ notice: 'restarted' })
     })
   restarts.running = tracked
@@ -261,10 +268,10 @@ function outOfWatches(err) {
 // never invalidated. Nothing public says when the reading ends, so the driver counts the paths
 // chokidar is reading, which are the calls of _addToNodeFs of its Node file system handler: a path
 // that is a directory counts until all it holds is read, as it starts the reading of its files
-// before it ends. This holds for the watchers created after trackScans ran. A watcher that uses
-// FSEvents (macOS) has nothing to count: it watches the root as a whole.
+// before it ends. trackWatchers finds that handler before the first dev server makes its watcher,
+// so every watcher is counted. A watcher that uses FSEvents (macOS) has nothing to count: it
+// watches the root as a whole.
 const scans = new WeakMap() // watcher -> { pending, idle }, idle holds the waiting calls of scanned
-const unscanned = new WeakSet() // watchers created before trackScans ran
 let scansTracked = false
 
 function scanState(watcher) {
@@ -277,22 +284,13 @@ function scanState(watcher) {
 // the Node file system handler from a watcher of its own that uses no FSEvents, as the one of the
 // dev server may. It returns whether chokidar looks as expected.
 function trackScans(watcher) {
-  if (!watcher._nodeFsHandler && !watcher._fsEventsHandler) return true // server.watch is null
-  unscanned.add(watcher)
-  let proto
-  try {
-    const probe = new watcher.constructor({ persistent: false, useFsEvents: false })
-    proto = probe._nodeFsHandler && Object.getPrototypeOf(probe._nodeFsHandler)
-    probe.close()
-  } catch {
-    return false
-  }
+  const proto = watcher._nodeFsHandler && Object.getPrototypeOf(watcher._nodeFsHandler)
   if (typeof proto?._addToNodeFs !== 'function') return false
   if (scansTracked) return true
   scansTracked = true
   const read = proto._addToNodeFs
   proto._addToNodeFs = async function (...args) {
-    const state = unscanned.has(this.fsw) ? null : scanState(this.fsw)
+    const state = scanState(this.fsw)
     if (state) state.pending++
     try {
       return await read.apply(this, args)
@@ -301,6 +299,32 @@ function trackScans(watcher) {
     }
   }
   return true
+}
+
+// trackWatchers runs trackScans on the watcher of a dev server made for it alone, with no config
+// and no plugins, on an empty folder, before the first real dev server makes its watcher: Vite
+// keeps its chokidar to itself, so a watcher is the only way to its Node file system handler. It
+// takes about 10 ms. It reports whether the reading of watchers is counted.
+async function trackWatchers() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tifa-watch-'))
+  let probe = null
+  try {
+    probe = await vite.createServer({
+      configFile: false,
+      envFile: false,
+      root: dir,
+      logLevel: 'silent',
+      plugins: [],
+      optimizeDeps: { noDiscovery: true, include: [] },
+      server: { middlewareMode: true, ws: false, watch: { useFsEvents: false } },
+    })
+    return trackScans(probe.watcher)
+  } catch {
+    return false
+  } finally {
+    await probe?.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 // scanned returns once watcher has read the files it was given, and the files that appeared meanwhile.
@@ -554,9 +578,10 @@ const ops = {
     const earlier = new Set([...process.stdin.listeners('end'), ...process.listeners('SIGTERM')])
     // Port 0: the system gives a free port as the server listens, so no other program can take it
     // between the choice and the listen.
+    const counted = await trackWatchers()
     server = await vite.createServer({ root, customLogger: logger, server: { host: '127.0.0.1', port: 0, strictPort: true } })
     checkPlugin(server.config)
-    if (!trackScans(server.watcher)) {
+    if (!counted && server.watcher._nodeFsHandler) {
       logger.warn("Vite's file watcher is not the one tifa knows, so a file edited right after Vite's dev server restarts may not be noticed until it changes again")
     }
     // Vite's dev server ends the process when stdin ends, as for a parent that went away, with
@@ -627,7 +652,7 @@ const ops = {
 
   async pollFiles() {
     if (!watcherUsesFSEvents()) await pollFiles()
-    return { polling: watcherPolls(), fsEvents: watcherUsesFSEvents() }
+    return { polling: watcherPolls(), fsEvents: watcherUsesFSEvents(), counted: !!server && scans.has(server.watcher) }
   },
 
   async script({ dir, file, plugin, format }) {
@@ -1366,6 +1391,8 @@ async function runnerEndpoint() {
 // package of the workspace, and the SSR bundle may import it too.
 function changedOutside(event, file) {
   if (!['add', 'change', 'unlink'].includes(event) || !outside(file)) return
+  if (event === 'unlink') goneOutside.add(file)
+  else goneOutside.delete(file)
   answer({ notice: 'changed', file })
 }
 
@@ -1376,6 +1403,24 @@ function outside(file) {
     if (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) return false
   }
   return !file.split(/[\\/]/).includes('node_modules')
+}
+
+// watchFiles gives watcher files to watch and returns once it has read them. Given a file that
+// does not exist, chokidar 3 watches its folder for it, and a file that appears while it reads
+// the folder is never watched: chokidar takes it as there from the start and lists it nowhere, so
+// no later edit of it has an event. Once the reading ends, a file that exists and is not watched
+// is given again, as a file that exists.
+async function watchFiles(watcher, files) {
+  watcher.add(files)
+  await scanned(watcher)
+  const watched = new Set()
+  for (const [dir, names] of Object.entries(watcher.getWatched())) {
+    for (const name of names) watched.add(path.resolve(root, dir, name))
+  }
+  const missed = files.filter((file) => !watched.has(file) && fs.existsSync(file))
+  if (missed.length === 0) return
+  watcher.add(missed)
+  await scanned(watcher)
 }
 
 // watchedOutside returns the files outside the root and outside node_modules that the dev
