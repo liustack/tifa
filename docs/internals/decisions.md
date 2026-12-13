@@ -872,6 +872,14 @@ What a page shows is its HTML before the last `</div><script`, where the scripts
 
 **Reopen when** the analysis or `go build` of a common app takes much longer, so the overlap would save far more than 0.1 s.
 
+### A watchdog thread for a stuck Vite driver
+
+**Turned down (2026-12-02).** A thread in the Node driver that ends it when its main thread hangs, for the case where a Vite plugin blocks the main thread and `tifa dev` alone is killed with SIGKILL, so the driver is left running.
+
+**Why not.** It takes two rare things at once, a plugin that blocks Node and a SIGKILL of `tifa dev`, and the watchdog would run in every dev session to cover it.
+
+**Reopen when** apps hit it.
+
 ### A looser check of the TanStack Router version
 
 **Turned down (2026-11-16).** Accepting the version before the pinned one too, and asking TanStack for public API in place of the internal parts Tifa uses.
@@ -1198,6 +1206,14 @@ Measured on 2026-11-30 on the 4-core machine of [Sizing the program from the mac
 **Instead.** The docs say "up to about 1,000 entries". Beyond that, or for writing that people edit while the site runs, the content goes in a database and the app is its CMS.
 
 ## Search engines and language models
+
+### Renaming Tifa
+
+**Kept as it is (2026-11-05, again 2026-11-24).** The name Tifa, though searches for the bare word show a game character first. More than a dozen rounds of other names were turned down, and so was renaming it to match the engine.
+
+**Why.** Searches for "tifa golang" and "tifa framework" already find this project first. A trademark covers related goods, and a web framework is not related to a game. The owner judges a name by sound (short and easy to say), not by meaning or by name clashes on GitHub or npm.
+
+**Instead.** Prose writes Tifa, and commands, package names, paths and file names write tifa. Wherever the project is shown, Go and Tifa appear together. Names are not proposed again unless the owner asks.
 
 ### Leaving sitemap.xml, robots.txt and llms.txt to the app
 

@@ -31,9 +31,16 @@ The example app `examples/shop` is a shop written by tifa conventions: an order 
 
 [docs/internals/decisions.md](docs/internals/decisions.md) holds what is settled in the design and why, by area: names, conventions, defaults, and the ideas that were turned down. Read the areas you touch before you propose a change, question a name or a convention, or list something as open for discussion. What is there is not brought up again unless its "Reopen when" has happened or the user asks. When the user settles something, add the entry the same day, in the commit of the change when there is one. Do not leave a decision only in the draft folder.
 
+## What is left to do
+
+Done work is in CHANGELOG.md, settled and turned-down ideas in decisions.md, measured and dropped speedups in docs/studies/optimizations.md. Open work lives only in the roadmap of the draft folder (`.issues/roadmap.md`), which is not checked in and can go stale. So:
+
+- Before telling the user what is left, planned or open, check each item against CHANGELOG.md, decisions.md, optimizations.md and `git log`. A list from the draft folder, a memory or a conversation summary is not evidence. Fix the roadmap in the same turn when an item turns out done or turned down.
+- When an item is finished, dropped or turned down, remove it from the roadmap the same day. Whatever was turned down also gets its entry in decisions.md, so the roadmap never holds the only record of it.
+
 ## Draft folder
 
-Plans, design drafts, experiment notes and raw measurement data go in the repository draft folder `.issues/<YYYY-MM-DD-topic>/`, with the files for one task in one folder. `.issues/` is not checked in (it is listed in `.git/info/exclude`), and checked-in code, docs and scripts must not refer to anything in it. Conclusions that are settled and need to be kept long term are cleaned up and written into `docs/`.
+Plans, design drafts, experiment notes and raw measurement data go in the repository draft folder `.issues/<YYYY-MM-DD-topic>/`, with the files for one task in one folder. `.issues/roadmap.md` is the one list of open work, and `.issues/next.md` holds only the handoff of work in flight (branches, half-done steps, where the logs are). `.issues/` is not checked in (it is listed in `.git/info/exclude`), and checked-in code, docs and scripts must not refer to anything in it. Conclusions that are settled and need to be kept long term are cleaned up and written into `docs/`.
 
 ## Verification and commits
 
