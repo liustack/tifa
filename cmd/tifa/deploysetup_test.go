@@ -209,11 +209,18 @@ func (s *setupServer) failRemoveApp(t *testing.T) {
 func (s *setupServer) failCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkfail"), "") }
 
 // closeCheck makes the ssh to the ssh host through the tunnel end before it gets to the server, so
-// that it prints nothing about keys.
-func (s *setupServer) closeCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkclosed"), "") }
+// that it prints nothing about keys. Setup tries it again for a second.
+func (s *setupServer) closeCheck(t *testing.T) {
+	writeFile(t, filepath.Join(s.dir, "checkclosed"), "")
+	tunnelCheckTimeout = time.Second
+}
 
-// hangCheck makes every ssh through the tunnel after the first one hang, as cloudflared can.
-func (s *setupServer) hangCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkhang"), "") }
+// hangCheck makes every ssh through the tunnel after the first one hang, as cloudflared can, until
+// the check gives up after a second.
+func (s *setupServer) hangCheck(t *testing.T) {
+	writeFile(t, filepath.Join(s.dir, "checkhang"), "")
+	tunnelCheckTimeout = time.Second
+}
 
 // watchSSHConfig makes the fake ssh note, at each call, whether the file at path was there.
 func (s *setupServer) watchSSHConfig(t *testing.T, path string) {
@@ -306,9 +313,11 @@ func setupApp(t *testing.T, tifaYAML string, files map[string]string) string {
 		haveCF, lookProgram, runAttached, programOutput, sshHome = oldHave, oldLook, oldRun, oldOut, oldHome
 		machineHostname, tunnelCheckTimeout, tunnelCheckWait = oldName, oldTimeout, oldWait
 	})
-	// The machine is Dev-Mac, and a check of the tunnel that fails tries for a second.
+	// The machine is Dev-Mac. A check of the tunnel ends as soon as ssh gets through, so the
+	// time it may take is long enough for a busy machine to start the fake ssh: closeCheck and
+	// hangCheck, whose checks never pass, cut it to a second.
 	machineHostname = func() (string, error) { return "Dev-Mac.local", nil }
-	tunnelCheckTimeout, tunnelCheckWait = time.Second, 300*time.Millisecond
+	tunnelCheckTimeout, tunnelCheckWait = 30*time.Second, 300*time.Millisecond
 	haveCF = func() bool { return false }
 	lookProgram = func(name string) (string, error) {
 		if name == "cloudflared" {
