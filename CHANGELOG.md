@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.18] - 2026-12-13
+
 ### Fixed
 
 - `tifa dev` notices again a file outside the app folder, such as one of a package of the workspace, that was deleted before Vite's dev server restarted (after a change to `vite.config.ts` or `.env`) and written again after. Before, nothing rebuilt when it came back, and the page stayed broken until another file changed.
