@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa deploy run` no longer adds a line `Terminated` to the error output now and then, when the command ends at once.
+
 ## [0.12.17] - 2026-12-12
 
 ### Fixed
