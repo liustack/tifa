@@ -171,14 +171,20 @@ const records = () => (watched ??= watchedBuilds(import.meta.resolve('vite')))
 // and a file there that changed while the servers changed hands has no event. So once no restart
 // runs, whether the restarts worked or not, the driver gives the watcher the files outside the
 // root that the old ones watched, and writes the notice restarted: tifa dev then builds the SSR
-// bundle again. outside collects those files while restarts run.
+// bundle again. outside collects those files while restarts run. A file deleted before or during
+// a restart goes too: the watcher stops listing a file once it is deleted, but goes on watching
+// for it, and an import of it stays broken until it comes back. chokidar watches a path that does
+// not exist yet, so the new watcher is given those as well.
 const restarts = { running: null, begun: 0, failed: null, outside: new Set() }
+// goneOutside holds the files outside the root that the watcher saw deleted and not added since.
+const goneOutside = new Set()
 
 // trackRestart runs restart, a restart of the dev server, as one of restarts, and returns what
 // restart returns.
 function trackRestart(restart) {
   restarts.begun++
   for (const file of watchedOutside()) restarts.outside.add(file)
+  for (const file of goneOutside) restarts.outside.add(file)
   const run = restart()
   const tracked = run
     .then(
@@ -189,12 +195,12 @@ function trackRestart(restart) {
         restarts.failed = err
       },
     )
-    .finally(() => {
+    .finally(async () => {
       if (restarts.running !== tracked) return
       restarts.running = null
-      const files = [...restarts.outside].filter((file) => fs.existsSync(file))
+      const files = [...restarts.outside]
       restarts.outside.clear()
-      if (files.length > 0) server.watcher.add(files)
+      if (files.length > 0) await watchFiles(server.watcher, files)
       answer({ notice: 'restarted' })
     })
   restarts.running = tracked
@@ -1366,6 +1372,8 @@ async function runnerEndpoint() {
 // package of the workspace, and the SSR bundle may import it too.
 function changedOutside(event, file) {
   if (!['add', 'change', 'unlink'].includes(event) || !outside(file)) return
+  if (event === 'unlink') goneOutside.add(file)
+  else goneOutside.delete(file)
   answer({ notice: 'changed', file })
 }
 
@@ -1376,6 +1384,24 @@ function outside(file) {
     if (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) return false
   }
   return !file.split(/[\\/]/).includes('node_modules')
+}
+
+// watchFiles gives watcher files to watch and returns once it has read them. Given a file that
+// does not exist, chokidar 3 watches its folder for it, and a file that appears while it reads
+// the folder is never watched: chokidar takes it as there from the start and lists it nowhere, so
+// no later edit of it has an event. Once the reading ends, a file that exists and is not watched
+// is given again, as a file that exists.
+async function watchFiles(watcher, files) {
+  watcher.add(files)
+  await scanned(watcher)
+  const watched = new Set()
+  for (const [dir, names] of Object.entries(watcher.getWatched())) {
+    for (const name of names) watched.add(path.resolve(root, dir, name))
+  }
+  const missed = files.filter((file) => !watched.has(file) && fs.existsSync(file))
+  if (missed.length === 0) return
+  watcher.add(missed)
+  await scanned(watcher)
 }
 
 // watchedOutside returns the files outside the root and outside node_modules that the dev
