@@ -1187,13 +1187,35 @@ func TestPublicDotfilesAreRelativePathsEndingInADotName(t *testing.T) {
 	}
 }
 
+// tifa deploy setup writes SSR_MEMO_DISK into the .env of a deployed app. When tifa.yaml later sets
+// a memo too small for it, the error says where the disk tier was set and how to unset it there.
+func TestTheMemoDiskErrorNamesTheDotenv(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("SSR_MEMO_DISK=/var/cache/app/memo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, s, err := Project([]byte("ssr:\n  memo_size: 0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := Read(nil, nil, dir)
+	if err := src.Err(); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = Load(src, s)
+	if err == nil || !strings.Contains(err.Error(), "ssr.memo_disk (.env SSR_MEMO_DISK) needs ssr.memo_size above 2MiB") ||
+		!strings.Contains(err.Error(), "tifa deploy env unset SSR_MEMO_DISK") {
+		t.Errorf("err = %v, want the .env named and the command that unsets it", err)
+	}
+}
+
 // The disk tier takes its write buffers out of ssr.memo_size: with no more than that, nothing
 // would ever stay in memory, so nothing would reach the disk either.
 func TestTheMemoDiskNeedsAMemoAboveItsBuffers(t *testing.T) {
 	for _, size := range []string{"0", "1MiB", "2MiB"} {
 		_, err := load(t, nil, []string{"SSR_MEMO_DISK=/var/cache/app/memo", "SSR_MEMO_SIZE=" + size}, "", "")
-		if err == nil || !strings.Contains(err.Error(), "ssr.memo_disk needs ssr.memo_size above 2MiB") {
-			t.Errorf("memo_size %s: err = %v, want one that says memo_disk needs a larger memo_size", size, err)
+		if err == nil || !strings.Contains(err.Error(), "ssr.memo_disk (env SSR_MEMO_DISK) needs ssr.memo_size above 2MiB") {
+			t.Errorf("memo_size %s: err = %v, want one that says where memo_disk was set and that it needs a larger memo_size", size, err)
 		}
 	}
 	if _, err := load(t, nil, []string{"SSR_MEMO_DISK=/var/cache/app/memo", "SSR_MEMO_SIZE=3MiB"}, "", ""); err != nil {
