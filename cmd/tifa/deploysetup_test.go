@@ -162,7 +162,7 @@ true) echo "check $user" >> "$d/calls"; [ -f "$d/checkhang" ] && [ "$(grep -c '^
 *'apt-get purge'*) echo "untunnel $user" >> "$d/calls"; echo "stopped tifa-tunnel" ;;
 *'disable --quiet $units'*) [ -f "$d/removefail" ] && { echo "tifa: cannot stop the units" >&2; exit 1; }; echo "removeapp $user" >> "$d/calls" ;;
 *useradd*) echo "server $user" >> "$d/calls"; rm -f "$d/denied"; printf 'bus yes\nlinger yes\n' >> "$d/facts" ;;
-*'tifa-$app.socket'*) echo "app $user" >> "$d/calls" ;;
+*'tifa-$app.socket'*) echo "app $user" >> "$d/calls"; grep -v '^units-pending ' "$d/facts" > "$d/facts.new" || true; mv "$d/facts.new" "$d/facts" ;;
 *'line=$(cat)'*cloudflare-purge*) echo "purgestore $user" >> "$d/calls"; line=$(cat); [ -f "$d/storefail" ] && { echo "tifa: disk full" >&2; exit 1; }; z=${line%%	*}; touch "$d/purge"; grep -v "^$z	" "$d/purge" > "$d/purge.new" || true; printf '%s\n' "$line" >> "$d/purge.new"; mv "$d/purge.new" "$d/purge"; printf 'purge-file yes\npurge-zone %s\n' "$z" >> "$d/facts" ;;
 *'cat "$f"'*) echo "purgeread $user" >> "$d/calls"; cat "$d/purge" 2>/dev/null; true ;;
 *'rmdir "$d"'*) echo "purgeforget $user" >> "$d/calls"; echo deleted ;;

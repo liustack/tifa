@@ -128,3 +128,39 @@ func TestDeployOffersSetupForVisitors(t *testing.T) {
 		t.Errorf("installed nginx without consent:\n%s", srv.calls())
 	}
 }
+
+// A setup cut off after it wrote the units of the app and before systemd ran them leaves systemd on
+// the old ones. A deploy would put the release on them: in CI it stops and says to run setup.
+func TestDeployInCIStopsOnUnitsLeftHalfDone(t *testing.T) {
+	t.Setenv("CI", "true")
+	root := setupApp(t, "deploy:\n", nil)
+	srv := newSetupServer(t, "", factsOf("shop", 80, "units-pending yes\n"))
+
+	_, _, err := runDeployIn(t, root, false, "", "--yes")
+	if want := "a setup of shop on vps wrote its systemd units and stopped before systemd ran them: run go tool tifa deploy setup, which finishes them"; err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %q", err, want)
+	}
+	if strings.Contains(srv.calls(), "app tifa") || strings.Contains(srv.calls(), "upload") {
+		t.Errorf("CI changed the server:\n%s", srv.calls())
+	}
+}
+
+// On this machine, deploy finishes the units with the server part of setup and then deploys.
+func TestDeployFinishesUnitsLeftHalfDone(t *testing.T) {
+	t.Setenv("CI", "")
+	root := setupApp(t, "deploy:\n", nil)
+	srv := newSetupServer(t, "", factsOf("shop", 80, "units-pending yes\n"))
+
+	out, _, err := runDeployIn(t, root, false, "", "--yes")
+	if err != nil && strings.Contains(err.Error(), "tifa deploy setup") {
+		t.Fatalf("deploy sent the developer to setup: %v\n%s", err, out)
+	}
+	for _, want := range []string{"The server is not ready for shop: a setup of shop on vps wrote its systemd units and stopped before systemd ran them.", "change  app: finish the systemd units of shop", "deploying shop to vps"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(srv.argv(), `move='\''1'\''`) {
+		t.Errorf("the units were not written again:\n%s", srv.argv())
+	}
+}

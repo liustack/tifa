@@ -62,6 +62,9 @@ func readTargets(ctx context.Context, ts []deployTarget, stdout, stderr io.Write
 			if s, err = t.createApp(ctx, s, stdout, stderr); err != nil {
 				return nil, nil, err
 			}
+		case s.UnitsPending:
+			// systemd still runs the units from before them, which may not fit tifa.yaml.
+			return nil, nil, needSetup(fmt.Sprintf("a setup of %s on %s wrote its systemd units and stopped before systemd ran them", t.app, t.host), ", which finishes them")
 		case t.fixedPort != 0 && s.Port != t.fixedPort:
 			return nil, nil, needSetup(fmt.Sprintf("%s has port %d on %s, and server.addr says port %d", t.app, s.Port, t.host, t.fixedPort), ", which moves it")
 		case i > 0 && s.Port != states[0].Port:
