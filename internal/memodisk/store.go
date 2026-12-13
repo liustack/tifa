@@ -967,7 +967,8 @@ func (s *Store) logFail(err error) {
 	s.o.Log("tifa: the disk tier of the render memo is off until the program restarts", "dir", s.dir, "err", err)
 }
 
-// flushNow writes the buffer of the writer and waits for it, for the tests.
+// flushNow writes the buffer of the writer and waits for it, for the tests. A Put still in the
+// queue may be taken in after the flush: wait until Has reports its key first.
 func (s *Store) flushNow() {
 	done := make(chan struct{})
 	select {
