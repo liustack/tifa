@@ -49,10 +49,11 @@ func tifaIn(t *testing.T, cwd string, env []string, args ...string) (stdout, std
 	return out.String(), errOut.String(), code
 }
 
-// bgStopAtEnd stops the tifa dev of dir when the test ends, however it ends. The server is
-// detached, so nothing else ends it.
+// bgStopAtEnd stops the tifa dev of dir when the test ends, however it ends, also when go test
+// runs out of time. The server is detached, so nothing else ends it.
 func bgStopAtEnd(t *testing.T, dir string) {
 	t.Helper()
+	stopDevBeforeDeadline(t, dir)
 	t.Cleanup(func() {
 		if out, errOut, code := tifaIn(t, dir, nil, "dev", "stop"); code != 0 {
 			t.Errorf("dev stop at the end: %d\n%s%s", code, out, errOut)

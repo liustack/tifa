@@ -39,7 +39,10 @@ fi
 // there. When it is gone, the watcher sends the program SIGTERM, which ends the context of a
 // command of the app, and SIGKILL 10 seconds later. When the program ends, the script stops the
 // watcher, which ends the sleep it waits in, and waits for it, so the session leaves no process
-// behind. With a terminal, the terminal sends SIGHUP
+// behind. A program that ends at once can end before the watcher has set its trap, so the TERM
+// ends the watcher itself, and the shell reports that as "Terminated" on stderr when it waits for
+// it: the wait keeps its stderr to itself, so the error output is the program's alone. With a
+// terminal, the terminal sends SIGHUP
 // itself, and the program takes the place of the script as before. A server without /proc, which
 // only the tests have, runs it so too.
 const runBody = `d="$HOME/$app"
@@ -80,7 +83,7 @@ watcher=$!
 wait "$program"
 status=$?
 kill "$watcher" 2>/dev/null
-wait "$watcher"
+wait "$watcher" 2>/dev/null
 exit "$status"
 `
 

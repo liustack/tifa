@@ -8,6 +8,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 - `tifa dev` notices again a file outside the app folder, such as one of a package of the workspace, that was deleted before Vite's dev server restarted (after a change to `vite.config.ts` or `.env`) and written again after. Before, nothing rebuilt when it came back, and the page stayed broken until another file changed.
 - `tifa dev` holds Vite's requests back until its file watcher has read the app folder from its very first start too, not only after a restart. On Linux and Windows, an edit saved in the first moments after `tifa dev` started could be missed.
+- `tifa deploy run` no longer adds a line `Terminated` to the error output now and then, when the command ends at once.
 
 ## [0.12.17] - 2026-12-12
 
