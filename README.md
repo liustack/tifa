@@ -1,9 +1,6 @@
 <h1 align="center"><img src="assets/brand/tifa-banner.png" alt="Tifa"></h1>
 
-<p align="center">
-  <b>Full-stack Go web framework with React pages.</b><br>
-  <sub>by <a href="https://liustack.dev/en">liustack</a></sub>
-</p>
+<p align="center"><b>Full-stack Go web framework with React pages.</b></p>
 
 <p align="center">
   <a href="./README.zh-CN.md">简体中文</a> ·
