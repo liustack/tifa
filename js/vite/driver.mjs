@@ -83,6 +83,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -267,10 +268,10 @@ function outOfWatches(err) {
 // never invalidated. Nothing public says when the reading ends, so the driver counts the paths
 // chokidar is reading, which are the calls of _addToNodeFs of its Node file system handler: a path
 // that is a directory counts until all it holds is read, as it starts the reading of its files
-// before it ends. This holds for the watchers created after trackScans ran. A watcher that uses
-// FSEvents (macOS) has nothing to count: it watches the root as a whole.
+// before it ends. trackWatchers finds that handler before the first dev server makes its watcher,
+// so every watcher is counted. A watcher that uses FSEvents (macOS) has nothing to count: it
+// watches the root as a whole.
 const scans = new WeakMap() // watcher -> { pending, idle }, idle holds the waiting calls of scanned
-const unscanned = new WeakSet() // watchers created before trackScans ran
 let scansTracked = false
 
 function scanState(watcher) {
@@ -283,22 +284,13 @@ function scanState(watcher) {
 // the Node file system handler from a watcher of its own that uses no FSEvents, as the one of the
 // dev server may. It returns whether chokidar looks as expected.
 function trackScans(watcher) {
-  if (!watcher._nodeFsHandler && !watcher._fsEventsHandler) return true // server.watch is null
-  unscanned.add(watcher)
-  let proto
-  try {
-    const probe = new watcher.constructor({ persistent: false, useFsEvents: false })
-    proto = probe._nodeFsHandler && Object.getPrototypeOf(probe._nodeFsHandler)
-    probe.close()
-  } catch {
-    return false
-  }
+  const proto = watcher._nodeFsHandler && Object.getPrototypeOf(watcher._nodeFsHandler)
   if (typeof proto?._addToNodeFs !== 'function') return false
   if (scansTracked) return true
   scansTracked = true
   const read = proto._addToNodeFs
   proto._addToNodeFs = async function (...args) {
-    const state = unscanned.has(this.fsw) ? null : scanState(this.fsw)
+    const state = scanState(this.fsw)
     if (state) state.pending++
     try {
       return await read.apply(this, args)
@@ -307,6 +299,32 @@ function trackScans(watcher) {
     }
   }
   return true
+}
+
+// trackWatchers runs trackScans on the watcher of a dev server made for it alone, with no config
+// and no plugins, on an empty folder, before the first real dev server makes its watcher: Vite
+// keeps its chokidar to itself, so a watcher is the only way to its Node file system handler. It
+// takes about 10 ms. It reports whether the reading of watchers is counted.
+async function trackWatchers() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tifa-watch-'))
+  let probe = null
+  try {
+    probe = await vite.createServer({
+      configFile: false,
+      envFile: false,
+      root: dir,
+      logLevel: 'silent',
+      plugins: [],
+      optimizeDeps: { noDiscovery: true, include: [] },
+      server: { middlewareMode: true, ws: false, watch: { useFsEvents: false } },
+    })
+    return trackScans(probe.watcher)
+  } catch {
+    return false
+  } finally {
+    await probe?.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 // scanned returns once watcher has read the files it was given, and the files that appeared meanwhile.
@@ -560,9 +578,10 @@ const ops = {
     const earlier = new Set([...process.stdin.listeners('end'), ...process.listeners('SIGTERM')])
     // Port 0: the system gives a free port as the server listens, so no other program can take it
     // between the choice and the listen.
+    const counted = await trackWatchers()
     server = await vite.createServer({ root, customLogger: logger, server: { host: '127.0.0.1', port: 0, strictPort: true } })
     checkPlugin(server.config)
-    if (!trackScans(server.watcher)) {
+    if (!counted && server.watcher._nodeFsHandler) {
       logger.warn("Vite's file watcher is not the one tifa knows, so a file edited right after Vite's dev server restarts may not be noticed until it changes again")
     }
     // Vite's dev server ends the process when stdin ends, as for a parent that went away, with
@@ -633,7 +652,7 @@ const ops = {
 
   async pollFiles() {
     if (!watcherUsesFSEvents()) await pollFiles()
-    return { polling: watcherPolls(), fsEvents: watcherUsesFSEvents() }
+    return { polling: watcherPolls(), fsEvents: watcherUsesFSEvents(), counted: !!server && scans.has(server.watcher) }
   },
 
   async script({ dir, file, plugin, format }) {

@@ -377,6 +377,36 @@ func TestDevServerStartsPolling(t *testing.T) {
 	}
 }
 
+// The dev server holds a request back until its watcher has read the files, so an edit after the
+// module was served has an event. That holds for the first dev server too, which polls from the
+// start when it is told to before it runs.
+func TestDevCountsTheReadingOfTheFirstWatcher(t *testing.T) {
+	root := devApp(t)
+	// FSEvents watches the root as a whole and has nothing to count.
+	writeTree(t, root, map[string]string{"vite.config.ts": viteConfig("{ watch: { useFsEvents: false } }")})
+	d, err := NewDev(root, io.Discard, nil, testDevRunner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.PollFiles(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Build(context.Background(), filepath.Join(root, "public"), nil, true, nil); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	var watcher struct {
+		Polling bool `json:"polling"`
+		Counted bool `json:"counted"`
+	}
+	if err := d.node.call("pollFiles", nil, &watcher); err != nil {
+		t.Fatal(err)
+	}
+	if !watcher.Polling || !watcher.Counted {
+		t.Fatalf("watcher %+v, want the first dev server to poll and its reading counted", watcher)
+	}
+}
+
 // waitFile waits until name exists.
 func waitFile(t *testing.T, name string) {
 	t.Helper()
