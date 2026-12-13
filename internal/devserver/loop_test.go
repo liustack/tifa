@@ -386,11 +386,22 @@ func TestLoopWaitsForAWatcherThatLagsBehind(t *testing.T) {
 
 // saveInPlace truncates file, waits until the watcher reports it empty, and writes content right
 // after, as an editor that saves in place does when a poll looks in between. It returns the
-// batches the loop rebuilds within window.
+// batches the loop rebuilds within window. The editor writes within the debounce, but the test
+// may be held up for longer on a busy machine: the loop would then rightly take the empty file
+// as a batch of its own. So the loop catches up only once the write is done.
 func saveInPlace(t *testing.T, w *watcher, file, content string, window time.Duration) [][]change {
 	t.Helper()
 	runWatcher(t, w)
-	batches := runLoopWith(t, w.changes, 100*time.Millisecond, w.catchUp, nil)
+	written := make(chan struct{})
+	catchUp := func(ctx context.Context) {
+		select {
+		case <-written:
+		case <-ctx.Done():
+			return
+		}
+		w.catchUp(ctx)
+	}
+	batches := runLoopWith(t, w.changes, 100*time.Millisecond, catchUp, nil)
 	seen := w.changes.mark()
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
@@ -403,6 +414,7 @@ func saveInPlace(t *testing.T, w *watcher, file, content string, window time.Dur
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	close(written)
 	var got [][]change
 	end := time.After(window)
 	for {

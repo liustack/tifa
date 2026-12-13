@@ -417,7 +417,9 @@ func TestIOErrorTurnsTheStoreOff(t *testing.T) {
 	put(t, s, "a", 100)
 	s.flushNow()
 	s.breakWrites()
-	s.Put("b", bytesValue(valueOf("b", 100)))
+	// The writer takes b in before the flush, which fails on the closed file, or the flush of its
+	// idle timer fails first. A put still queued may be taken in after flushNow returns.
+	tryPut(s, "b", valueOf("b", 100))
 	s.flushNow()
 	st := s.Stats()
 	if st.Errors != 1 || !st.Off || s.Has("a") || get(s, "a") != nil || s.Put("c", bytesValue(valueOf("c", 100))) {
