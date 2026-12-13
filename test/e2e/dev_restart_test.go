@@ -72,6 +72,7 @@ func TestDevRestartsWhenTifaChanges(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("dev --background: %d\n%s%s", code, out, errOut)
 	}
+	stopDevBeforeDeadline(t, app)
 	t.Cleanup(func() { goToolIn(t, app, "dev", "stop") })
 	before := devStateOf(t, app)
 	if !before.Running || before.URL != url || before.Build.State != "ok" {
