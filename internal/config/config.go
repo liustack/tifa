@@ -463,7 +463,17 @@ func loadOn(s *Sources, settings map[string]string, m Machine) (c Config, from m
 		}
 	}
 	if c.SSR.MemoDisk != "" && c.SSR.MemoSize <= MemoDiskBuffers {
-		errs = append(errs, errors.New("config: ssr.memo_disk needs ssr.memo_size above 2MiB, since the write buffers of the disk take 2MiB of it: raise ssr.memo_size or leave ssr.memo_disk empty"))
+		// tifa deploy setup writes SSR_MEMO_DISK into the .env of a deployed app, which may later
+		// set a smaller memo in tifa.yaml: the error names where the disk tier was set.
+		msg := "config: ssr.memo_disk"
+		if src := from["ssr.memo_disk"]; src != "" {
+			msg += " (" + src + ")"
+		}
+		msg += " needs ssr.memo_size above 2MiB, since the write buffers of the disk take 2MiB of it: raise ssr.memo_size or leave ssr.memo_disk empty"
+		if strings.HasPrefix(from["ssr.memo_disk"], ".env ") {
+			msg += ". On a server of tifa deploy, run tifa deploy env unset SSR_MEMO_DISK"
+		}
+		errs = append(errs, errors.New(msg))
 	}
 	c.Go = sized(s, &c, from, m)
 	return c, from, errors.Join(errs...)
