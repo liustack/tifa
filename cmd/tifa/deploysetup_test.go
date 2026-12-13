@@ -209,11 +209,18 @@ func (s *setupServer) failRemoveApp(t *testing.T) {
 func (s *setupServer) failCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkfail"), "") }
 
 // closeCheck makes the ssh to the ssh host through the tunnel end before it gets to the server, so
-// that it prints nothing about keys.
-func (s *setupServer) closeCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkclosed"), "") }
+// that it prints nothing about keys. Setup tries it again for a second.
+func (s *setupServer) closeCheck(t *testing.T) {
+	writeFile(t, filepath.Join(s.dir, "checkclosed"), "")
+	tunnelCheckTimeout = time.Second
+}
 
-// hangCheck makes every ssh through the tunnel after the first one hang, as cloudflared can.
-func (s *setupServer) hangCheck(t *testing.T) { writeFile(t, filepath.Join(s.dir, "checkhang"), "") }
+// hangCheck makes every ssh through the tunnel after the first one hang, as cloudflared can, until
+// the check gives up after a second.
+func (s *setupServer) hangCheck(t *testing.T) {
+	writeFile(t, filepath.Join(s.dir, "checkhang"), "")
+	tunnelCheckTimeout = time.Second
+}
 
 // watchSSHConfig makes the fake ssh note, at each call, whether the file at path was there.
 func (s *setupServer) watchSSHConfig(t *testing.T, path string) {
@@ -306,9 +313,11 @@ func setupApp(t *testing.T, tifaYAML string, files map[string]string) string {
 		haveCF, lookProgram, runAttached, programOutput, sshHome = oldHave, oldLook, oldRun, oldOut, oldHome
 		machineHostname, tunnelCheckTimeout, tunnelCheckWait = oldName, oldTimeout, oldWait
 	})
-	// The machine is Dev-Mac, and a check of the tunnel that fails tries for a second.
+	// The machine is Dev-Mac. A check of the tunnel ends as soon as ssh gets through, so the
+	// time it may take is long enough for a busy machine to start the fake ssh: closeCheck and
+	// hangCheck, whose checks never pass, cut it to a second.
 	machineHostname = func() (string, error) { return "Dev-Mac.local", nil }
-	tunnelCheckTimeout, tunnelCheckWait = time.Second, 300*time.Millisecond
+	tunnelCheckTimeout, tunnelCheckWait = 30*time.Second, 300*time.Millisecond
 	haveCF = func() bool { return false }
 	lookProgram = func(name string) (string, error) {
 		if name == "cloudflared" {
@@ -430,6 +439,24 @@ func TestSetupNothingToChange(t *testing.T) {
 	out, _ = runSetup(t, root, false, "")
 	if strings.Contains(out, "alias") || !strings.Contains(out, "change  app: write the systemd units of shop again") {
 		t.Errorf("out:\n%s", out)
+	}
+}
+
+// A setup cut off after it wrote the units of the app and before systemd ran them leaves the
+// units on the server as tifa.yaml wants them, while systemd still runs the old ones. The next
+// setup stops the app, writes them again and starts it on them, as for a move.
+func TestSetupFinishesUnitsLeftHalfDone(t *testing.T) {
+	root := setupApp(t, "deploy:\n", nil)
+	srv := newSetupServer(t, "", factsOf("shop", 80, "units-pending yes\n"))
+	out, err := runSetup(t, root, false, "", "--yes")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if want := "change  app: finish the systemd units of shop: an earlier setup wrote them and stopped before systemd ran them. They are written again, and the app restarts on them"; !strings.Contains(out, want) {
+		t.Errorf("lacks %q:\n%s", want, out)
+	}
+	if !strings.Contains(srv.calls(), "app tifa") || !strings.Contains(srv.argv(), `move='\''1'\''`) || !strings.Contains(srv.argv(), `restart='\''1'\''`) {
+		t.Errorf("calls:\n%s\n%s", srv.calls(), srv.argv())
 	}
 }
 
@@ -675,6 +702,13 @@ func TestSetupDomain(t *testing.T) {
 	if err != nil || !strings.Contains(out, "matches tifa.yaml") || len(cf.writes()) != 0 {
 		t.Fatalf("second run: %v\n%s\n%v", err, out, cf.writes())
 	}
+	// A tunnel script cut off before systemd ran what it wrote runs again.
+	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts+"tunnel-pending yes\n"))
+	out, _ = runSetup(t, root, false, "")
+	if want := "change  server: finish running the tunnel as the service tifa-tunnel, which an earlier setup stopped partway, as root"; !strings.Contains(out, want) {
+		t.Errorf("lacks %q:\n%s", want, out)
+	}
+	setFacts(t, srv, factsOf("shop", 9531, tunnelFacts))
 
 	// A rule changed by hand is put back, and only it.
 	cache := cf.rulesets["example.com http_request_cache_settings"]["rules"].([]any)[0].(map[string]any)
@@ -2019,5 +2053,63 @@ func TestSetupSSHHostDNSConflictLeavesCI(t *testing.T) {
 		if strings.Contains(w, "service-tokens") || strings.Contains(w, "policies") {
 			t.Errorf("a token or policy for CI: %s", w)
 		}
+	}
+}
+
+// The app script marks the units of the app as pending from before it writes them until systemd
+// runs them, so that a script cut off in between leaves the mark for the next setup to see.
+func TestAppScriptMarksUnitsUntilSystemdRunsThem(t *testing.T) {
+	root, home, _ := envApp(t, "200")
+	prepareFakeServer(t, home)
+	tg, err := loadDeployTarget(root, nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	apply := func(move, restart bool) error {
+		var out strings.Builder
+		if err := tg.ssh(ctx, deployUser, appScript("shop", 9531, "", "", false, false, move, restart, 1, nil), nil, &out, &out); err != nil {
+			return fmt.Errorf("%w: %s", err, out.String())
+		}
+		return nil
+	}
+	pending := func() bool {
+		t.Helper()
+		s, err := tg.state(ctx, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.UnitsPending
+	}
+	if pending() {
+		t.Fatal("pending before any script")
+	}
+	// The ssh drops between the units and the reload.
+	writeFile(t, filepath.Join(home, ".run", "reload-fail"), "")
+	if err := apply(false, true); err == nil {
+		t.Fatal("the script went on without the reload")
+	}
+	if !pending() {
+		t.Error("a script cut off before the reload left no mark")
+	}
+	if err := os.Remove(filepath.Join(home, ".run", "reload-fail")); err != nil {
+		t.Fatal(err)
+	}
+	// The app restarts and passes its check.
+	if err := apply(true, true); err != nil {
+		t.Fatal(err)
+	}
+	if pending() {
+		t.Error("the mark stayed after the restart")
+	}
+	// Nothing to restart: the mark goes once the sockets run.
+	writeFile(t, filepath.Join(home, ".run", "reload-fail"), "")
+	_ = apply(false, false)
+	os.Remove(filepath.Join(home, ".run", "reload-fail"))
+	if err := apply(false, false); err != nil {
+		t.Fatal(err)
+	}
+	if pending() {
+		t.Error("the mark stayed without a restart")
 	}
 }

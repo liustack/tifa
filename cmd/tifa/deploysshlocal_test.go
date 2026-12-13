@@ -76,7 +76,7 @@ func TestSetupSSHLocalFirstRun(t *testing.T) {
 		"add     this machine: a block for deploy-a-ssh-<random>.example.com in " + l.cfgPath + " that includes " + shownFrag + ", so ssh goes through the tunnel",
 		"add     this machine: check that ssh reaches tifa@deploy-a-ssh-<random>.example.com through the tunnel\n",
 		"change  this machine: TIFA_DEPLOY_HOST in .env, vps -> deploy-a-ssh-<random>.example.com",
-		"Checking ssh to tifa@" + host + " through the tunnel, for up to 1s.",
+		"Checking ssh to tifa@" + host + " through the tunnel, for up to 30s.",
 		"done    this machine: TIFA_DEPLOY_HOST in .env, vps -> " + host,
 	} {
 		if !strings.Contains(out, want) {

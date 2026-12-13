@@ -71,7 +71,7 @@ if [ -f /etc/apt/apt.conf.d/52tifa-cloudflared ]; then
 	rm -f /etc/apt/sources.list.d/cloudflared.list /usr/share/keyrings/cloudflare-main.gpg /etc/apt/apt.conf.d/52tifa-cloudflared
 	did="$did, uninstalled cloudflared"
 fi
-rm -f /etc/tifa/tunnel /etc/tifa/tunnel-token
+rm -f /etc/tifa/tunnel /etc/tifa/tunnel-token /etc/tifa/tunnel-pending
 rmdir /etc/tifa 2>/dev/null || true
 echo "$did"
 `
