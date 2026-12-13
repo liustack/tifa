@@ -295,12 +295,12 @@ func hashOf(lines []string) string {
 }
 
 // depsSources are the files of the shop the data of the pages is made from: the Go, TypeScript and JSON
-// files of its app, and its own Go files. The photos are not in it.
+// files of its app, and its own Go files. The photos and the Go tests are not in it.
 func depsSources(root string) ([]string, error) {
 	var out []string
 	shop := filepath.Join(root, "examples", "shop")
 	err := filepath.WalkDir(filepath.Join(shop, "app"), func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
+		if err == nil && !d.IsDir() && !strings.HasSuffix(path, "_test.go") {
 			switch filepath.Ext(path) {
 			case ".go", ".ts", ".tsx", ".json":
 				out = append(out, path)
@@ -315,7 +315,11 @@ func depsSources(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, top...)
+	for _, f := range top {
+		if !strings.HasSuffix(f, "_test.go") {
+			out = append(out, f)
+		}
+	}
 	out = append(out, filepath.Join(shop, "tifa.yaml"))
 	slices.Sort(out)
 	return out, nil

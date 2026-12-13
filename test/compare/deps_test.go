@@ -324,3 +324,29 @@ func TestTheFileOfTheDepsHoldsTheProductsAPageShows(t *testing.T) {
 		t.Error("no product is on every page, but the Layout of the storefront shows some")
 	}
 }
+
+// The tests of the shop make no data of a page, so a change to one leaves the file as it is.
+func TestTheSourcesOfTheDepsLeaveOutTests(t *testing.T) {
+	root := t.TempDir()
+	shop := filepath.Join(root, "examples", "shop")
+	for _, f := range []string{"app/store/page.go", "app/store/page_test.go", "app/store/page.tsx", "main.go", "main_test.go", "tifa.yaml"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(shop, f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(shop, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := depsSources(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range files {
+		rel, _ := filepath.Rel(shop, f)
+		got = append(got, filepath.ToSlash(rel))
+	}
+	if want := []string{"app/store/page.go", "app/store/page.tsx", "main.go", "tifa.yaml"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
