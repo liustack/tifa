@@ -465,7 +465,7 @@ func TestTagged(t *testing.T) {
 ```
 
 - `tifatest.LoadContent(t)` finds the app by going up from the current folder to `go.mod`, reads `content/` with the same scan and checks as the build, runs `Validate` on every entry, drafts included, leaves the drafts out, and hides entries whose date is to come. A problem fails the test with the message the build gives.
-- `tifatest.SetContent(t, c, entries...)` makes the given entries the content of one collection. The fields of `content.Entry` are the ones you write, apart from `Translations`, which links entries with the same ID. Entries dated in the future are hidden. `Validate` does not run.
+- `tifatest.SetContent(t, c, entries...)` makes the given entries the content of one collection. The fields of `content.Entry` are the ones you write, apart from `Translations`, which links entries with the same ID. Entries dated in the future are hidden. `Validate` does not run. To add an entry, such as one translation, to what `LoadContent` read, pass the entries the collection shows with it: `tifatest.SetContent(t, c, append(c.All(), entry)...)`. Entries dated in the future are not in `All()`, so they are left out.
 - `tifatest.SetContentTime(t, tm)` has the collections decide which entries can be seen at `tm` instead of now: an entry is shown when its date is not after `tm`. Call it before or after `LoadContent` and `SetContent`. The time stays at `tm` for the whole test:
 
 ```go

@@ -88,6 +88,20 @@ func TestSetContent(t *testing.T) {
 	}
 }
 
+// A test adds one entry to what LoadContent read by passing it with All, as the content docs say.
+func TestSetContentAddsToWhatLoadContentRead(t *testing.T) {
+	t.Chdir(filepath.Join("testdata", "contentapp", "content"))
+	LoadContent(t)
+	SetContent(t, testBlog, append(testBlog.All(), testPost{Entry: content.Entry{ID: "bye", Language: "en", Slug: "bye", Path: "bye"}, Title: "Bye"})...)
+	hello, err := testBlog.Get("en", "hello")
+	if err != nil || hello.Title != "Hello" || hello.Words != 3 || len(hello.Translations) != 2 {
+		t.Errorf("Get(en, hello) = %+v, %v", hello, err)
+	}
+	if got := len(testBlog.In("en")); got != 2 {
+		t.Errorf("In(en) has %d entries, want the one read and the one added", got)
+	}
+}
+
 func TestSetContentTime(t *testing.T) {
 	t.Chdir(filepath.Join("testdata", "contentapp", "content"))
 	later := time.Date(2999, 1, 1, 0, 0, 0, 0, time.UTC) // the date of en/later, a date alone

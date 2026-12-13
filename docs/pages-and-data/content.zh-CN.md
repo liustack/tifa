@@ -3,7 +3,7 @@ summary: 'Tifa 应用里的 Markdown 和 front matter：`content/` 下的集合�
 description: '用 content/ 下的 Markdown 文件做博客或文档，front matter 由构建对照 Go 结构体检查，在 Load 里像普通数据一样读取。'
 audience: app
 order: 9
-translatedFrom: fe0fa67cba40
+translatedFrom: 10c8f660d1a3
 read_when:
   - '给 Tifa 应用加博客、文档或其他 Markdown 内容'
   - '编写或修改 content.go，或者嵌入 content.Entry 的 schema 类型'
@@ -466,7 +466,7 @@ func TestTagged(t *testing.T) {
 ```
 
 - `tifatest.LoadContent(t)` 从当前文件夹往上找到 `go.mod` 来定位应用，用和构建相同的扫描和检查来读取 `content/`，对每个条目（包括草稿）运行 `Validate`，再把草稿排除，并隐藏日期未到的条目。有问题时，测试会以构建给出的消息失败。
-- `tifatest.SetContent(t, c, entries...)` 把给定的条目设为某个集合的内容。`content.Entry` 的字段由你来写，`Translations` 除外，它会把 ID 相同的条目连起来。日期在未来的条目会被隐藏。不运行 `Validate`。
+- `tifatest.SetContent(t, c, entries...)` 把给定的条目设为某个集合的内容。`content.Entry` 的字段由你来写，`Translations` 除外，它会把 ID 相同的条目连起来。日期在未来的条目会被隐藏。不运行 `Validate`。要在 `LoadContent` 读到的内容上加一个条目（比如一篇译文），把集合现有的条目和它一起传进去：`tifatest.SetContent(t, c, append(c.All(), entry)...)`。日期在未来的条目不在 `All()` 里，会被去掉。
 - `tifatest.SetContentTime(t, tm)` 让集合按 `tm` 而不是现在，来决定哪些条目可以被看到：条目的日期不晚于 `tm` 时就显示。可以在 `LoadContent` 和 `SetContent` 之前或之后调用它。时间在整个测试里都保持在 `tm`：
 
 ```go
