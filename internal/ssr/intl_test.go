@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"testing"
@@ -187,9 +188,10 @@ func TestDevWarnsAboutIntlDefaults(t *testing.T) {
 	t.Log(logs[3])
 }
 
-// A built program does not check.
+// A built program does not check. The logs of the process are captured for the whole test, so the
+// failure names the goroutine that logged, in case it is another test's.
 func TestProductionDoesNotWarnAboutIntlDefaults(t *testing.T) {
-	defer captureLogs(func(msg string) { t.Errorf("logged %s", msg) })()
+	defer captureLogs(func(msg string) { t.Errorf("logged %s\n%s", msg, debug.Stack()) })()
 	p, err := NewPool(intlBundle, intlMap(), testConfig(1), false)
 	if err != nil {
 		t.Fatal(err)
