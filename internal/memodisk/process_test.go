@@ -23,21 +23,29 @@ func TestHelperProcess(t *testing.T) {
 		fmt.Println("error", err)
 		os.Exit(1)
 	}
-	for !s.Stats().Ready {
-		time.Sleep(time.Millisecond)
-	}
+	// It waits with a limit: it reads its input only after these, so a parent that is gone could
+	// not end it while it waits.
+	helperWait("the store is not ready", func() bool { return s.Stats().Ready })
 	if !s.Put("first", bytesValue(valueOf("first", 2000))) {
 		fmt.Println("error: put dropped")
 		os.Exit(1)
 	}
-	for !s.Has("first") {
-		time.Sleep(time.Millisecond)
-	}
+	helperWait("the entry is not stored", func() bool { return s.Has("first") })
 	s.flushNow()
 	fmt.Println("ready")
 	io.Copy(io.Discard, os.Stdin)
 	// The process ends without Close, as one that crashes or is killed.
 	os.Exit(0)
+}
+
+// helperWait returns once done says so, and ends the helper with an error after 30 seconds.
+func helperWait(what string, done func() bool) {
+	for deadline := time.Now().Add(30 * time.Second); !done(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			fmt.Println("error:", what, "after 30s")
+			os.Exit(1)
+		}
+	}
 }
 
 // A second process of the same build runs without the disk while the first holds the folder, and
