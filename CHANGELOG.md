@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa deploy setup` finishes a change to the systemd units of an app that an earlier setup was cut off in, such as by an ssh connection that dropped after the unit files were written. The next setup found the files right and said ok, while systemd kept running the old units, on the old port and with the old settings, until someone reloaded systemd and restarted the app. It now stops the app, writes the units again and starts it on them. The service `tifa-tunnel` of a server behind Cloudflare is finished the same way.
+
 ## [0.12.17] - 2026-12-12
 
 ### Fixed

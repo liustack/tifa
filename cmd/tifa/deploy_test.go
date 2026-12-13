@@ -376,7 +376,9 @@ HOME="$h" XDG_RUNTIME_DIR="$h/.run" PATH=`+shellQuote(bin)+`:"$PATH" exec sh -c 
 	realHostname, _ := exec.LookPath("hostname")
 	tool("hostname", `if [ -f "$HOME/.run/hostname" ]; then cat "$HOME/.run/hostname"; else exec `+shellQuote(realHostname)+` "$@"; fi`)
 	// show answers with the file .run/show-<unit> of the home, else .run/show, which a test writes.
+	// daemon-reload fails when a test wrote .run/reload-fail, as when the ssh drops before it.
 	tool("systemctl", `echo "systemctl $*" >> `+shellQuote(log)+`
+case " $* " in *" daemon-reload "*) if [ -f "$HOME/.run/reload-fail" ]; then exit 1; fi ;; esac
 case " $* " in *" show "*)
 	unit=$(echo "$*" | sed -n 's/.*\(tifa-[a-z0-9-]*\)\.service.*/\1/p')
 	f="$HOME/.run/show-$unit"
@@ -636,8 +638,8 @@ func TestDeployParseProbeFacts(t *testing.T) {
 		"os Linux", "arch aarch64", "home /srv/tifa", "bus yes", "linger yes", "port 9528",
 		"taken 9527", "listen LISTEN 0 4096 127.0.0.1:9600 0.0.0.0:*",
 		"unit-socket aa", "unit-service bb", "tunnel t-1", "machine vps-1234", "cloudflared /usr/bin/cloudflared",
-		"tunnel-active yes", "apt yes", "hostkey ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA", "ghkey acme/shop",
-		"appdir yes", "other notes", "cloudflared-tifa yes",
+		"tunnel-active yes", "tunnel-pending yes", "apt yes", "hostkey ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA", "ghkey acme/shop",
+		"appdir yes", "units-pending yes", "other notes", "cloudflared-tifa yes",
 		"unit-active active", "unit-since Fri 2026-11-20 12:00:05 UTC", "unit-rss 38000", "health 200",
 		"purge-file yes", "purge-zone example.com", "purge-zone example.org",
 		"https shop.example.com", "unit-http cc", "lowport 1024", "ports-conf yes",
@@ -650,7 +652,7 @@ func TestDeployParseProbeFacts(t *testing.T) {
 	}
 	want := serverState{OS: "Linux", Arch: "aarch64", Home: "/srv/tifa", Bus: true, Linger: true, Port: 9528,
 		Used: []int{9527, 9600, 443}, OtherPorts: []int{9527}, SocketSum: "aa", ServiceSum: "bb", TunnelID: "t-1", Machine: "vps-1234",
-		Cloudflared: "/usr/bin/cloudflared", TunnelActive: true, Apt: true,
+		Cloudflared: "/usr/bin/cloudflared", TunnelActive: true, TunnelPending: true, Apt: true, UnitsPending: true,
 		HostKeys: []string{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA"}, GitHubKeys: []string{"acme/shop"},
 		AppDir: true, Others: []string{"notes"}, CloudflaredByTifa: true,
 		Active: "active", ActiveSince: "Fri 2026-11-20 12:00:05 UTC", RSS: 38000, Health: "200",

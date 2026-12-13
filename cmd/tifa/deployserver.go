@@ -151,14 +151,18 @@ type serverState struct {
 	Linger, Bus bool
 	// SocketSum and ServiceSum are the SHA-256 of the unit files of the app, empty when missing.
 	SocketSum, ServiceSum string
+	// UnitsPending says a setup wrote the units of the app and stopped before systemd ran them:
+	// the files on the server can match while systemd still runs the old ones.
+	UnitsPending bool
 	// TunnelID is the Cloudflare Tunnel the server runs, from /etc/tifa/tunnel, empty without one.
 	TunnelID string
 	// Machine is the host name of the server and the start of its machine ID, which name its tunnel.
 	Machine string
 	// Cloudflared is where cloudflared is on the server, empty without it. TunnelActive says the
 	// service tifa-tunnel runs. Apt says the server has apt, to install cloudflared with.
-	Cloudflared       string
-	TunnelActive, Apt bool
+	// TunnelPending says the script of the tunnel stopped before systemd ran what it wrote.
+	Cloudflared                      string
+	TunnelActive, TunnelPending, Apt bool
 	// HostKeys are the public host keys of its sshd, as "<type> <base64>".
 	HostKeys []string
 	// GitHubKeys are the repositories that have a tifa-github line in authorized_keys.
@@ -377,6 +381,8 @@ func parseServerState(out string) (serverState, error) {
 			s.SocketSum = strings.TrimSpace(value)
 		case "unit-service":
 			s.ServiceSum = strings.TrimSpace(value)
+		case "units-pending":
+			s.UnitsPending = true
 		case "tunnel":
 			s.TunnelID = strings.TrimSpace(value)
 		case "machine":
@@ -385,6 +391,8 @@ func parseServerState(out string) (serverState, error) {
 			s.Cloudflared = strings.TrimSpace(value)
 		case "tunnel-active":
 			s.TunnelActive = true
+		case "tunnel-pending":
+			s.TunnelPending = true
 		case "apt":
 			s.Apt = true
 		case "hostkey":
@@ -784,6 +792,10 @@ func serverScript(admin string) string {
 // since a socket opens its new address only when it starts again. With $restart the units changed.
 // Either way an app that has a release runs again on the new units and must pass the health check
 // of a deploy, which exits with 3 and the end of its log.
+//
+// The file units-pending stays from before the units are written until systemd runs them. A
+// script cut off in between leaves it, and the next setup applies the units again: systemd keeps
+// the old units until a reload, and a running service its old settings until a restart.
 const appBody = `set -eu
 d="$HOME/$app"
 unit="tifa-$app"
@@ -803,6 +815,7 @@ else
 fi
 units="$HOME/.config/systemd/user"
 install -d -m 755 "$HOME/.config" "$HOME/.config/systemd" "$units"
+: > "$d/units-pending"
 if [ -n "$move" ]; then
 	# All at once: a service stopped alone while its sockets stay gets a warning.
 	old=""
@@ -822,10 +835,11 @@ fi
 systemctl --user daemon-reload
 systemctl --user enable --now "$unit.socket"
 if [ -n "$http_unit" ]; then systemctl --user enable --now "$unit-http.socket"; fi
-if [ -z "$move$restart" ] || [ ! -L "$d/current" ]; then exit 0; fi
+if [ -z "$move$restart" ] || [ ! -L "$d/current" ]; then rm -f "$d/units-pending"; exit 0; fi
 set +e
 ` + healthCheckFunc + `systemctl --user reset-failed "$unit.service" >/dev/null 2>&1
 systemctl --user restart "$unit.service" || exit 1
+rm -f "$d/units-pending"
 if check; then exit 0; fi
 echo "--- last lines of the log of $app ---"
 journalctl --user -u "$unit.service" -n 30 --no-pager -o cat 2>/dev/null
@@ -910,6 +924,7 @@ for n in socket service; do
 	if [ -f "$u/tifa-$app.$n" ]; then echo "unit-$n $(sha256sum < "$u/tifa-$app.$n" | cut -d' ' -f1)"; fi
 done
 if [ -f "$u/tifa-$app-http.socket" ]; then echo "unit-http $(sha256sum < "$u/tifa-$app-http.socket" | cut -d' ' -f1)"; fi
+if [ -f "$d/units-pending" ]; then echo "units-pending yes"; fi
 # The names the service unit sets in Environment=, which win over .env: those of HTTPS, and the
 # debug socket of an older setup, which setup moves into .env.
 if [ -f "$u/tifa-$app.service" ]; then
@@ -923,6 +938,7 @@ if [ -f "$d/deploys.log" ]; then tail -n 200 "$d/deploys.log" | sed 's/^/record 
 if [ -f "$etc/tifa/tunnel" ]; then echo "tunnel $(cat "$etc/tifa/tunnel")"; fi
 echo "cloudflared $(command -v cloudflared || true)"
 if systemctl is-active --quiet tifa-tunnel.service 2>/dev/null; then echo "tunnel-active yes"; fi
+if [ -f "$etc/tifa/tunnel-pending" ]; then echo "tunnel-pending yes"; fi
 if command -v apt-get >/dev/null 2>&1; then echo "apt yes"; fi
 echo "machine $(hostname -s)-$(head -c 8 /etc/machine-id 2>/dev/null)"
 for f in "$etc"/ssh/ssh_host_*_key.pub; do
@@ -1167,7 +1183,9 @@ Unattended-Upgrade::Origins-Pattern { "site=pkg.cloudflare.com,origin=cloudflare
 // cloudflared it installs it with apt from the package repository of Cloudflare, and refuses
 // without apt. It keeps the ID and the token of the tunnel in /etc/tifa, and runs the service
 // tifa-tunnel, restarting it only when something changed. It prints one line that says what it
-// did.
+// did. /etc/tifa/tunnel-pending stays from before it writes anything until the tunnel runs: a run
+// cut off in between leaves it, and the next run reloads systemd and restarts the tunnel even
+// though every file matches.
 const tunnelBody = `set -eu
 token=$(cat)
 if [ -z "$token" ]; then echo "tifa: no tunnel token arrived" >&2; exit 1; fi
@@ -1197,12 +1215,15 @@ put() {
 	printf '%s\n' "$2" > "$1"
 	return 0
 }
+install -d -m 755 /etc/tifa
+pending=/etc/tifa/tunnel-pending
 changed=""
 units=""
+if [ -e "$pending" ]; then changed=1; units=1; fi
+: > "$pending"
 if put /etc/systemd/system/tifa-tunnel.service "$(printf '%s' "$unit_text" | sed "s|@CLOUDFLARED@|$bin|")"; then changed=1; units=1; fi
 if put /etc/systemd/system/tifa-tunnel-upgrade.path "$(printf '%s' "$path_text" | sed "s|@CLOUDFLARED@|$bin|")"; then units=1; fi
 if put /etc/systemd/system/tifa-tunnel-upgrade.service "$restart_text"; then units=1; fi
-install -d -m 755 /etc/tifa
 if put /etc/tifa/tunnel "$tunnel"; then changed=1; fi
 umask 077
 if [ "$(cat /etc/tifa/tunnel-token 2>/dev/null)" != "$token" ]; then printf '%s' "$token" > /etc/tifa/tunnel-token; changed=1; fi
@@ -1219,6 +1240,7 @@ until systemctl is-active --quiet tifa-tunnel.service; do
 	if [ "$i" -gt 15 ]; then echo "tifa: tifa-tunnel.service does not run, see journalctl -u tifa-tunnel" >&2; exit 1; fi
 	sleep 1
 done
+rm -f "$pending"
 echo "${did:-already running}"
 `
 

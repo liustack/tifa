@@ -357,6 +357,24 @@ func TestTunnelInstall(t *testing.T) {
 	}
 }
 
+// A tunnel script cut off after it wrote a unit or the tunnel and before systemd ran them leaves
+// /etc/tifa/tunnel-pending. The next run then reloads systemd and restarts the tunnel even though
+// every file matches, and the mark goes only once the tunnel runs. Removing the tunnel removes it.
+func TestTunnelScriptFinishesARunCutOff(t *testing.T) {
+	s := tunnelScript("tunnel-1")
+	seen := strings.Index(s, `if [ -e "$pending" ]; then changed=1; units=1; fi`)
+	mark := strings.Index(s, `: > "$pending"`)
+	put := strings.Index(s, "if put ")
+	wait := strings.Index(s, "until systemctl is-active --quiet tifa-tunnel.service")
+	done := strings.Index(s, `rm -f "$pending"`)
+	if seen < 0 || mark < seen || put < mark || wait < put || done < wait {
+		t.Errorf("script:\n%s", s)
+	}
+	if !strings.Contains(untunnelBody, "/etc/tifa/tunnel-pending") {
+		t.Errorf("untunnel:\n%s", untunnelBody)
+	}
+}
+
 // Cloudflare keeps a CNAME off a name with an A, AAAA or CNAME record, and lets the others share
 // it, at the zone apex too. ensureDNS adds the CNAME next to them, stops at a record that decides
 // where the name points, and changes no record it did not make.

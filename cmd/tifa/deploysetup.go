@@ -638,7 +638,9 @@ func (r *setupRun) appSteps(ctx context.Context, p *setupPlan) error {
 		httpSum = sha(u.http)
 	}
 	had := r.st.SocketSum != ""
-	move := had && (r.st.SocketSum != sha(u.socket) || r.st.HTTPSum != httpSum)
+	// Units an earlier setup left pending may run on systemd as they were before it, on the old
+	// port too: they apply as a move does.
+	move := had && (r.st.SocketSum != sha(u.socket) || r.st.HTTPSum != httpSum || r.st.UnitsPending)
 	restart := had && (move || r.st.ServiceSum != sha(u.service))
 	envAdd := t.envToAdd(r.st)
 	apply := func(ctx context.Context) (string, error) {
@@ -684,6 +686,8 @@ func (r *setupRun) appSteps(ctx context.Context, p *setupPlan) error {
 			was = fmt.Sprintf("127.0.0.1:%d, which only the server reaches,", r.st.Port)
 		}
 		p.add(opChange, fmt.Sprintf("app: move %s from %s to %s. New systemd %s, and the app restarts on %s%s", app, was, serves, pick(u.http != "", "sockets", "socket"), pick(u.http != "", "them", "it"), moved), apply)
+	case had && r.st.UnitsPending:
+		p.add(opChange, fmt.Sprintf("app: finish the systemd units of %s: an earlier setup wrote them and stopped before systemd ran them. They are written again, and the app restarts on them%s", app, moved), apply)
 	case restart && port == httpsPort && r.cert != nil && r.st.TLSCertSum == "":
 		p.add(opChange, fmt.Sprintf("app: serve HTTPS for %s with your certificate in %s/%s/%s, in place of one from Let's Encrypt. New service unit, and the app restarts%s", domain, deployHome, app, tlsDir, moved), apply)
 	case restart && port == httpsPort && r.cert == nil && r.st.TLSCertSum != "":
@@ -823,10 +827,14 @@ func (r *setupRun) domainSteps(ctx context.Context, p *setupPlan) error {
 	if r.st.Cloudflared != "" {
 		serverOp = opChange
 	}
-	if id != "" && r.st.TunnelID == id && r.st.TunnelActive && r.st.Cloudflared != "" {
+	serverText := "server: install cloudflared when missing and run the tunnel as the service tifa-tunnel, as root"
+	if r.st.TunnelPending {
+		serverText = "server: finish running the tunnel as the service tifa-tunnel, which an earlier setup stopped partway, as root"
+	}
+	if id != "" && r.st.TunnelID == id && r.st.TunnelActive && r.st.Cloudflared != "" && !r.st.TunnelPending {
 		p.ok("server: cloudflared runs the tunnel as the service tifa-tunnel")
 	} else {
-		p.add(serverOp, "server: install cloudflared when missing and run the tunnel as the service tifa-tunnel, as root", func(ctx context.Context) (string, error) {
+		p.add(serverOp, serverText, func(ctx context.Context) (string, error) {
 			token, err := tunnelToken(ctx, r.tunnelID)
 			if err != nil {
 				return "", err
