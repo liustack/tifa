@@ -74,7 +74,11 @@ func TestAFileCutAfterTheScanIsAMiss(t *testing.T) {
 // A write that fails turns the store off before a reader can miss the entries of the buffer that
 // did not go out.
 func TestAFailedWriteLeavesNoEntryToRead(t *testing.T) {
-	s, err := Open(testOptions(memoDir(t)))
+	// Only flushNow writes: an idle flush of a before the hook is set would leave flushNow nothing
+	// to write, and the hook would never run.
+	o := testOptions(memoDir(t))
+	o.Idle = time.Hour
+	s, err := Open(o)
 	if err != nil {
 		t.Fatal(err)
 	}
