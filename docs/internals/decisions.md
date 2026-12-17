@@ -686,6 +686,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** a library that many new apps choose needs it.
 
+### Timers in the server render
+
+**Settled (2026-12-17).** The VM has `clearTimeout` and `clearInterval`, and they do nothing. It has no `setTimeout`, `setInterval`, `requestAnimationFrame`, `cancelAnimationFrame` or `requestIdleCallback`.
+
+**Why.** A render ends when its promise jobs run out and never waits for time, so a timer that is set can never fire, and code that checks `typeof setTimeout` must keep taking its path without one. Clearing is different: with no timers there is nothing to clear, and doing nothing is what a browser does with an id it does not know. Packages refer to `clearTimeout` while they load without calling it on the server, as kubai-icons-react does with `typeof cancelAnimationFrame == "function" ? cancelAnimationFrame : clearTimeout`, and without it such a package fails every page with a `ReferenceError`. `cancelAnimationFrame` stays missing with `requestAnimationFrame`, as code that finds one may expect the other.
+
+**Reopen when** a package that many apps use fails for want of another clearing function.
+
 ### Keeping whole pages in the program
 
 **Removed (2026-11-09).** A store of finished pages in memory, with the settings `cache.whole_page` and `cache.ignore_query`.

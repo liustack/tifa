@@ -44,7 +44,7 @@ Pages render on the server in a VM of beastjs (the pure Go JavaScript engine Tif
 
 It does not have:
 
-- Timers: `setTimeout`, `setInterval`, `requestAnimationFrame`, `requestIdleCallback`. A render ends when its microtasks run out, nothing waits for time.
+- Timers: `setTimeout`, `setInterval`, `requestAnimationFrame`, `requestIdleCallback`. A render ends when its microtasks run out, nothing waits for time. `clearTimeout` and `clearInterval` exist and do nothing, as there is no timer to clear, so a package that only refers to them while it loads still works.
 - The rest of `performance` (beyond `now()` and `timeOrigin`) and `crypto.subtle`.
 - The browser: `window`, `document`, `navigator`, `self`, `location`, `localStorage`, `matchMedia`, `ResizeObserver`, `Event`, `Blob`, `FormData` and the like.
 - I/O: `fetch`, `XMLHttpRequest`, `WebSocket`, `require`, `process`, `Buffer`. The build replaces `process.env.NODE_ENV` in the bundle, so code that reads only that works.

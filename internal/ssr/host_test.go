@@ -25,14 +25,14 @@ func attempt(expr string) string {
 
 func TestServerRenderGlobals(t *testing.T) {
 	missing := []string{
-		"setTimeout", "setInterval", "clearTimeout", "requestAnimationFrame", "requestIdleCallback",
+		"setTimeout", "setInterval", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback",
 		"window", "document", "navigator", "self", "location", "localStorage",
 		"matchMedia", "ResizeObserver", "IntersectionObserver", "MessageChannel",
 		"fetch", "Request", "XMLHttpRequest", "Blob", "FormData", "Event", "EventTarget",
 		"AbortSignal", "process", "global", "Buffer", "require", "WebAssembly",
 	}
 	present := []string{
-		"queueMicrotask", "URL", "URLSearchParams", "TextEncoder", "TextDecoder", "AbortController",
+		"queueMicrotask", "clearTimeout", "clearInterval", "URL", "URLSearchParams", "TextEncoder", "TextDecoder", "AbortController",
 		"structuredClone", "crypto", "performance", "DOMException", "atob", "btoa", "Headers", "Response", "WeakRef", "FinalizationRegistry", "Proxy", "Intl", "Temporal", "console",
 	}
 	var exprs []string
@@ -64,6 +64,11 @@ func TestServerRenderBehavior(t *testing.T) {
 		{"console.time('x')", "undefined"},
 		{"console.table([{a: 1}])", "undefined"},
 		{"console.group('x')", "undefined"},
+		// There are no timers, so clearing one does nothing. Packages pick clearTimeout as the
+		// fallback of cancelAnimationFrame when a module loads, as kubai-icons does.
+		{"clearTimeout(1)", "undefined"},
+		{"clearInterval(undefined)", "undefined"},
+		{"(typeof cancelAnimationFrame == 'function' ? cancelAnimationFrame : clearTimeout) === clearTimeout", "true"},
 		// TextDecoder knows UTF-8 only.
 		{"new TextDecoder().encoding", "utf-8"},
 		{"new TextDecoder('latin1')", "throws RangeError: Encoding not supported: latin1"},

@@ -3,7 +3,7 @@ summary: '服务端渲染：服务器渲染有什么、缺什么（beastjs）、
 description: '修好服务端渲染页面里的 window is not defined 和 Hydration failed，并知道 Go 的服务端渲染有哪些 API。'
 audience: app
 order: 12
-translatedFrom: 4950d8732e27
+translatedFrom: a61316af56ba
 read_when:
   - '页面报 `window is not defined` 或 `document is not defined`，或者浏览器记录 `Hydration failed because the initial UI does not match`'
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
@@ -45,7 +45,7 @@ read_when:
 
 它没有：
 
-- 定时器：`setTimeout`、`setInterval`、`requestAnimationFrame`、`requestIdleCallback`。渲染在微任务用完时结束，没有东西会等时间。
+- 定时器：`setTimeout`、`setInterval`、`requestAnimationFrame`、`requestIdleCallback`。渲染在微任务用完时结束，没有东西会等时间。`clearTimeout` 和 `clearInterval` 存在，但什么也不做，因为没有定时器可清，所以只在加载时引用它们的包照样能用。
 - `performance` 里除 `now()` 和 `timeOrigin` 以外的部分，以及 `crypto.subtle`。
 - 浏览器：`window`、`document`、`navigator`、`self`、`location`、`localStorage`、`matchMedia`、`ResizeObserver`、`Event`、`Blob`、`FormData` 等等。
 - I/O：`fetch`、`XMLHttpRequest`、`WebSocket`、`require`、`process`、`Buffer`。构建会替换包里的 `process.env.NODE_ENV`，所以只读它的代码可以工作。

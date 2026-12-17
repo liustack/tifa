@@ -43,6 +43,11 @@ Object.assign(globalThis, {
   queueMicrotask: (callback: () => void) => {
     void Promise.resolve().then(callback)
   },
+  // There are no timers, so clearing one does nothing, as a browser does with an id it does not
+  // know. Packages take clearTimeout as the fallback of cancelAnimationFrame when a module loads
+  // and only call it in the browser. setTimeout stays missing: a render never waits for time.
+  clearTimeout() {},
+  clearInterval() {},
   console: {
     log: (...args: unknown[]) => dev('log', args),
     info: (...args: unknown[]) => dev('info', args),
