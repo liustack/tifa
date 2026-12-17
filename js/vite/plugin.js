@@ -7302,7 +7302,9 @@ function analyzeScopes(program, code) {
   }
   // A pattern that code assigns to: its names are written, the rest of it is read.
   const visitTarget = (pattern, scope, parent, key) => {
-    switch (pattern?.type) {
+    // A hole in an array pattern, as in [, a] = b, is null.
+    if (pattern === null) return
+    switch (pattern.type) {
       case 'Identifier':
         addRef(pattern, scope, true, parent, key)
         break

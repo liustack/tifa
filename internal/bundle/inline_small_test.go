@@ -867,6 +867,8 @@ func TestPluginFindsTheNamesWithoutADeclaration(t *testing.T) {
 		{"export", `var a = 1; export { a }; export { b as c };`, "b"},
 		{"destructuring declaration", `var { a, b: [c], ...d } = e; a; c; d; b;`, "b,e"},
 		{"default value in a pattern", `function f({ a = b, c = a }) {}`, "b"},
+		// Holes in array patterns, as swr writes: the AST has null for each.
+		{"holes in array patterns", `var [, a] = b; [, c, , ...d] = e; for ([, f] of g); function h([, i]) { return i; }`, "b,c,d,e,f,g"},
 		{"template literal", "var x = `${a} ${b}`;", "a,b"},
 		{"new.target and import.meta", `function f() { return new.target; } import.meta.url;`, ""},
 		{"nested functions", `function f() { function g() { return h; } var h = 1; return g; } h;`, "h"},

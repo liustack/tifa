@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Fixed
+
+- `tifa build` and `tifa dev` no longer fail with `[plugin tifa:ssr] TypeError: Cannot read properties of null (reading 'type')` on a package that assigns to an array pattern with a hole in it, such as `[, a] = b`. swr does, so every app that used swr failed to build.
+
 ## [0.12.19] - 2026-12-18
 
 ### Fixed
