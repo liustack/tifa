@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.19] - 2026-12-18
+
 ### Fixed
 
 - Packages that refer to `clearTimeout` or `clearInterval` while they load, without calling them, render on the server. Such a page failed with `ReferenceError: 'clearTimeout' is not defined`, as kubai-icons-react does, which takes `clearTimeout` when there is no `cancelAnimationFrame`. The server render now has both, and they do nothing, as there are no timers to clear. `setTimeout` and the other timers are still missing (see [What the server render has](docs/pages-and-data/server-render.md#what-the-server-render-has)).
