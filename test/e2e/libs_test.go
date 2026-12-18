@@ -11,10 +11,11 @@ import (
 // dehydratedAt is the time TanStack Query dehydrated its state at, in milliseconds.
 var dehydratedAt = regexp.MustCompile(`"dehydratedAt":\d+`)
 
-// test/apps/libs has nine pages that each put a group of widely used libraries through the
+// test/apps/libs has twelve pages that each put a group of widely used libraries through the
 // server render: immer with Redux Toolkit, recharts with d3, date-fns with dayjs, jsdiff,
 // shadcn/ui on Radix, TanStack Query with TanStack Table, react-hook-form with zod, react-intl,
-// and Motion (whose motion values read performance.now, which the VM provides).
+// Motion (whose motion values read performance.now, which the VM provides), swr with
+// react-virtuoso, nanostores with kubai-icons-react, and gsap (which set timers that never fire).
 // Each page loads fixed data in Go and does the library work while it renders.
 func TestLibsApp(t *testing.T) {
 	skipUnlessEnabled(t)
@@ -29,7 +30,8 @@ func TestLibsApp(t *testing.T) {
 
 	body := renderedPage(t, base+"/")
 	expectInBody(t, "/", body, "<title>Library pages</title>", `href="/state"`, `href="/chart"`, `href="/dates"`, `href="/diff"`,
-		`href="/shadcn"`, `href="/query"`, `href="/forms"`, `href="/intl"`, `href="/motion"`)
+		`href="/shadcn"`, `href="/query"`, `href="/forms"`, `href="/intl"`, `href="/motion"`,
+		`href="/feed"`, `href="/cart"`, `href="/tour"`)
 
 	pages := []struct {
 		path string
@@ -118,6 +120,37 @@ func TestLibsApp(t *testing.T) {
 				"Choose <!-- -->Enterprise",
 			},
 			map[string]int{"<article": 4},
+		},
+		{
+			// swr takes the feed from the fallback of the page, and its code assigns to array patterns with
+			// holes. react-virtuoso sets a timer while it renders, which never fires on the server, and
+			// renders the first 20 of the 400 events.
+			"/feed",
+			[]string{
+				"<title>Feed · Library pages</title>",
+				`<p class="latest">Latest after <!-- -->#6735<!-- -->: <!-- -->juniper<!-- --> <!-- -->commented on<!-- --> <!-- -->#7837</p>`,
+				`data-index="19"`,
+			},
+			map[string]int{`<article class="event">`: 20},
+		},
+		{
+			// Computed nanostores mount when the page reads them, and nanostores sets a timer to unmount
+			// them, which never fires on the server. kubai-icons-react takes clearTimeout when it loads.
+			"/cart",
+			[]string{
+				"<title>Cart · Library pages</title>",
+				`<p class="total">30<!-- --> items, <!-- -->$1749.94</p>`,
+				`class="kubai-icon kubai-icon-folder"`,
+				"<title>Email the cart</title>",
+			},
+			map[string]int{`<li class="line">`: 12, "<svg": 2},
+		},
+		{
+			// gsap.registerPlugin at the top of the module takes setTimeout for the ticker of gsap, whose
+			// timer never fires on the server: the steps render without the styles of the animation.
+			"/tour",
+			[]string{"<title>Tour · Library pages</title>", `<li class="step"><h2>marble umber</h2>`},
+			map[string]int{`<li class="step">`: 6, `style="`: 0},
 		},
 	}
 	for _, p := range pages {

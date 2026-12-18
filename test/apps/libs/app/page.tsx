@@ -34,6 +34,15 @@ export default function Home() {
         <li>
           <Link to="/motion">Motion</Link>: a landing page animated with Motion
         </li>
+        <li>
+          <Link to="/feed">Feed</Link>: an activity feed loaded through swr into a react-virtuoso list
+        </li>
+        <li>
+          <Link to="/cart">Cart</Link>: a cart kept in nanostores, with kubai icons
+        </li>
+        <li>
+          <Link to="/tour">Tour</Link>: a product tour animated with gsap
+        </li>
       </ul>
     </main>
   )

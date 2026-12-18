@@ -9,7 +9,8 @@ export default function Root() {
       <nav>
         <Link to="/">Home</Link> <Link to="/state">State</Link> <Link to="/chart">Chart</Link> <Link to="/dates">Dates</Link>{' '}
         <Link to="/diff">Diff</Link> <Link to="/shadcn">shadcn/ui</Link> <Link to="/query">Query</Link> <Link to="/forms">Forms</Link>{' '}
-        <Link to="/intl">Intl</Link> <Link to="/motion">Motion</Link>
+        <Link to="/intl">Intl</Link> <Link to="/motion">Motion</Link>{' '}
+        <Link to="/feed">Feed</Link> <Link to="/cart">Cart</Link> <Link to="/tour">Tour</Link>
       </nav>
       <Outlet />
     </div>
