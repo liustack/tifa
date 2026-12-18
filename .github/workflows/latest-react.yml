@@ -47,10 +47,12 @@ jobs:
             test/apps/*/pnpm-lock.yaml
             examples/shop/pnpm-lock.yaml
 
+      # Every folder with npm packages, as in ci.yml, so that a new app under test/apps gets them,
+      # and the latest React below, without a change here.
       - name: Install the packages of the tests as locked
         run: |
-          for dir in internal/bundle/testdata test/apps/pages test/apps/mui test/apps/bench examples/shop; do
-            (cd "$dir" && pnpm install --frozen-lockfile)
+          for manifest in internal/bundle/testdata/package.json test/apps/*/package.json examples/shop/package.json; do
+            (cd "$(dirname "$manifest")" && pnpm install --frozen-lockfile)
           done
 
       # The shop with the React the lock file pins, crawled to keep its pages. The same crawl of the
@@ -66,12 +68,13 @@ jobs:
       # and that check is its own, not the one of this job.
       - name: Move react and react-dom to the latest release
         run: |
-          for dir in internal/bundle/testdata test/apps/pages test/apps/mui test/apps/bench examples/shop; do
-            (cd "$dir" && pnpm add react@latest react-dom@latest)
+          for manifest in internal/bundle/testdata/package.json test/apps/*/package.json examples/shop/package.json; do
+            (cd "$(dirname "$manifest")" && pnpm add react@latest react-dom@latest)
           done
       - name: Show the versions
         run: |
-          for dir in internal/bundle/testdata test/apps/pages test/apps/mui test/apps/bench examples/shop; do
+          for manifest in internal/bundle/testdata/package.json test/apps/*/package.json examples/shop/package.json; do
+            dir="$(dirname "$manifest")"
             (cd "$dir" && node -p "'$dir: react ' + require('react/package.json').version + ', react-dom ' + require('react-dom/package.json').version")
           done
 
@@ -96,7 +99,7 @@ jobs:
       - name: Bundle tests
         run: go test -count=1 ./internal/bundle
 
-      # TestBuildsRecognizeEveryRewrite builds the shop, MUI and bench apps and fails on the same
+      # TestBuildsRecognizeEveryRewrite builds the shop, MUI, bench and libs apps and fails on the same
       # text. The others check the pages the apps write.
       - name: End-to-end tests of the apps
         run: go test -count=1 ./test/e2e/ -run 'TestBuildsRecognizeEveryRewrite|TestPagesApp|TestMUIApp|TestBenchApp|TestShopApp' -v -timeout 40m
