@@ -3,9 +3,10 @@ summary: '找出 `tifa dev` 报错的原因：日志、失败的构建、浏览�
 description: '知道 tifa dev 报错时去哪里找原因：日志、失败的构建、浏览器，还是渲染失败的页面。'
 audience: app
 order: 4
-translatedFrom: 27f2a7e40fa6
+translatedFrom: f579a5635f37
 read_when:
   - '读 `tifa dev` 的日志，或者找出在它下面某次构建、请求或渲染为什么失败'
+  - '加了一个 npm 包之后，页面报 `Element type is invalid: expected a string ... but got: object` 或 React 错误 #130'
 ---
 
 # 找出 `tifa dev` 报错的原因 {#find-out-why-tifa-dev-shows-an-error}
@@ -84,3 +85,16 @@ tifa dev: 07:36:30 ready in 58.3s, open http://127.0.0.1:9527
 这些页面会显示内部错误。`tifa dev` 默认监听 `127.0.0.1`。用 `--addr 0.0.0.0:<port>` 时，网络上的其他机器能看到它们。
 
 重新加载和覆盖层走的是 `tifa dev` 自己的连接 `/__tifa/dev/events`，不是 Vite 的 HMR websocket。Vite 的开发服务器只在第一次 bundle 步骤里启动，在静态分析和代码生成之后，没有页面的应用则从不启动它。没有应用在运行时回答请求的那个页面（第一次构建失败或崩溃之后），也必须显示错误，并在修好后重新加载，而这只有靠 `tifa dev` 自己从一开始就提供的连接才做得到。浏览器的所有标签页通过一个 SharedWorker 共用这个连接。
+
+### Element type is invalid: expected a string but got: object {#element-type-is-invalid-expected-a-string-but-got-object}
+
+渲染某个 npm 包组件的页面，可能在服务器和浏览器里都报 `Element type is invalid: expected a string (for built-in components) or a class/function (for composite components) but got: object`。构建出的应用报的是 `Minified React error #130`，带 `args[]=object`。原因是这个包发布的是设置了 `exports.default` 的 CommonJS，比如 react-slick、react-countup、highcharts-react-official、react-simple-code-editor 或 @mdi/react，而应用的 `package.json` 有 `"type": "module"`，`tifa new` 建的应用都有这一行。这时 Vite 8 照 Node 的规则处理：默认导入拿到的是整个模块 `{ default: Component }`，不是组件。所有 Vite 8 应用都一样。从模块里把组件取出来：
+
+```tsx
+import CountUpModule from 'react-countup'
+
+// react-countup is CommonJS with exports.default, so Vite 8 gives the whole module here.
+const CountUp = (CountUpModule as unknown as { default: typeof CountUpModule }).default ?? CountUpModule
+```
+
+以后这个包的新版本改发 ES 模块、默认导入就是组件本身时，这一行照样能用。

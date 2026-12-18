@@ -812,6 +812,16 @@ What a page shows is its HTML before the last `</div><script`, where the scripts
 
 ## Build, types and tools
 
+### Default imports of CommonJS packages
+
+**Turned down (2026-12-18).** Having the Vite plugin set `legacy.inconsistentCjsInterop: true` for every app, or dropping `"type": "module"` from the `package.json` of `tifa new`, so that `import X from 'pkg'` of a CommonJS package that sets `exports.default` gives `exports.default` again. Under Vite 8 such an import in an app with `"type": "module"` gives the whole module, as in Node, and React fails with `Element type is invalid ... but got: object` on the server and in the browser. A scan of popular packages found 9 that do this (react-slick, react-countup, highcharts-react-official and others).
+
+**Why not.** Vite made the change on purpose and has deprecated the option, which it means to remove (vitejs/vite#23145). A framework that turns on a deprecated option for every app goes against the tool it is built on and breaks again when the option goes. Dropping `"type": "module"` helps new apps only and makes Vite warn about the ES module files of `.tifa/`. The problem is the same in every Vite 8 app, and the fix in the app is one line.
+
+**Instead.** [Find out why `tifa dev` shows an error](../build-and-deploy/dev-errors.md#element-type-is-invalid-expected-a-string-but-got-object) has the error and the line that takes the component out of the module.
+
+**Reopen when** Vite offers a way to keep the old default import that it does not deprecate.
+
 ### Other ways to keep the generated types fresh
 
 **Turned down (2026-11-25).** Three ways to make sure `route.gen.ts` is never older than its `route.go` when `tifa dev` is not running: a TypeScript language service plugin that writes the types again, `tifa gen --watch`, and keeping `.tifa/` in git.

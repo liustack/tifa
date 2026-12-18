@@ -5,6 +5,7 @@ audience: app
 order: 4
 read_when:
   - 'Reading the log of `tifa dev`, or finding out why a build, a request or a render failed under it'
+  - 'A page fails with `Element type is invalid: expected a string ... but got: object` or React error #130 after adding an npm package'
 ---
 
 # Find out why `tifa dev` shows an error
@@ -83,3 +84,16 @@ When a component throws while the page renders on the server, the app renders th
 These pages show internal errors. `tifa dev` listens on `127.0.0.1` by default. With `--addr 0.0.0.0:<port>`, other machines on the network can see them.
 
 Reloads and the overlay come over `tifa dev`'s own connection, `/__tifa/dev/events`, not Vite's HMR websocket. Vite's dev server only starts in the first bundle step, after static analysis and code generation, and an app without pages never starts it. The page that answers while no app runs, after a first build that failed or a crash, must still show the error and reload once things are fixed, and that works only over a connection that `tifa dev` itself serves from the start. Every tab of a browser shares this connection through a SharedWorker.
+
+### Element type is invalid: expected a string but got: object
+
+A page that renders a component of an npm package can fail with `Element type is invalid: expected a string (for built-in components) or a class/function (for composite components) but got: object`, on the server and in the browser. A built app says `Minified React error #130` with `args[]=object`. The package ships CommonJS that sets `exports.default`, such as react-slick, react-countup, highcharts-react-official, react-simple-code-editor or @mdi/react, and the `package.json` of the app has `"type": "module"`, as every app of `tifa new` does. Vite 8 then does what Node does: the default import is the whole module, `{ default: Component }`, not the component. Every Vite 8 app does the same. Take the component out of the module:
+
+```tsx
+import CountUpModule from 'react-countup'
+
+// react-countup is CommonJS with exports.default, so Vite 8 gives the whole module here.
+const CountUp = (CountUpModule as unknown as { default: typeof CountUpModule }).default ?? CountUpModule
+```
+
+The line keeps working when a later version of the package ships ES modules and the import is the component itself.
