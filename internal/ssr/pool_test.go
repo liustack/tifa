@@ -837,3 +837,25 @@ func (p *Pool) queued() int {
 	defer p.mu.Unlock()
 	return len(p.queue)
 }
+
+// A bundle that needs more memory than ssr.vm_memory gives a VM, to compile or to run its top
+// level code, fails to start with an error that names the setting to raise.
+func TestABundleTooBigForTheVMMemorySaysToRaiseIt(t *testing.T) {
+	var big strings.Builder
+	for i := range 100000 {
+		fmt.Fprintf(&big, "export function f%d(a) { return a + %d }\n", i, i)
+	}
+	big.WriteString("globalThis.startRender = function () {}\n")
+	for _, c := range []struct{ name, bundle, step string }{
+		{"compile", big.String(), "ssr: compile bundle:"},
+		{"top level", "globalThis.keep = new Array(4e6).fill(1.5)\nglobalThis.startRender = function () {}\n", "ssr: prewarm VM:"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := NewPool(c.bundle, nil, testConfig(1), false)
+			if err == nil || !strings.Contains(err.Error(), c.step) || !errors.Is(err, ErrOutOfMemory) ||
+				!strings.Contains(err.Error(), "Raise ssr.vm_memory (SSR_VM_MEMORY), now 8MiB") {
+				t.Fatalf("err = %v, want %s and the advice to raise ssr.vm_memory", err, c.step)
+			}
+		})
+	}
+}

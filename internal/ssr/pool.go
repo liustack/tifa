@@ -258,7 +258,7 @@ func newBundlePool(source string, sourceMap []byte, cfg config.SSR, dev, reads b
 	p.reads = reads
 	p.sources = &sources{code: source, raw: sourceMap}
 	if p.bytecode, err = Compile(source, p.memory, startTimeout); err != nil {
-		return nil, fmt.Errorf("ssr: compile bundle: %w", p.sources.explain(err, true))
+		return nil, fmt.Errorf("ssr: compile bundle: %w", p.tooBig(p.sources.explain(err, true)))
 	}
 	start := min(cfg.VMs, startVMs)
 	if dev {
@@ -268,7 +268,7 @@ func newBundlePool(source string, sourceMap []byte, cfg config.SSR, dev, reads b
 		start = 1
 	}
 	if err := p.prewarm(start); err != nil {
-		return nil, errors.Join(fmt.Errorf("ssr: prewarm VM: %w", err), p.Close())
+		return nil, errors.Join(fmt.Errorf("ssr: prewarm VM: %w", p.tooBig(err)), p.Close())
 	}
 	return p, nil
 }
@@ -1188,4 +1188,17 @@ func (p *Pool) stats() poolStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.counts
+}
+
+// tooBig adds to err, an error of compiling the bundle or of loading a VM, the setting to raise
+// when it ran out of memory: the bundle needs more than ssr.vm_memory gives a VM before it renders
+// a page, so every VM fails the same way. An app with many large packages, such as several chart
+// libraries, gets there.
+func (p *Pool) tooBig(err error) error {
+	if !outOfMemory(err) {
+		return err
+	}
+	return fmt.Errorf("%w\n%w: the bundle needs more memory than ssr.vm_memory gives a VM before it renders a page. "+
+		"Raise ssr.vm_memory (SSR_VM_MEMORY), now %dMiB, or move components that draw only in the browser into .client.tsx files.",
+		err, ErrOutOfMemory, p.memory>>20)
 }

@@ -7,6 +7,7 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 ### Fixed
 
 - `tifa build` and `tifa dev` no longer fail with `[plugin tifa:ssr] TypeError: Cannot read properties of null (reading 'type')` on a package that assigns to an array pattern with a hole in it, such as `[, a] = b`. swr does, so every app that used swr failed to build.
+- A program whose SSR bundle needs more memory than `ssr.vm_memory` gives a VM, to compile or to load, as one with several large chart libraries may, still does not start, but the error now says to raise `ssr.vm_memory` (`SSR_VM_MEMORY`) and gives its value. Before, it said only `InternalError: out of memory`.
 
 ## [0.12.19] - 2026-12-18
 
