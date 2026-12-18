@@ -20,18 +20,20 @@ A page that uses `window` or `document` while it renders on the server fails wit
 
 ## Fix `window is not defined` and `document is not defined`
 
-The server render runs in a VM with no browser, so `window`, `document`, `navigator` and `localStorage` do not exist there. A component that reads one while it renders makes the render fail. Under `tifa dev` the 500 page shows the error and the line of your source, and a built program answers a plain 500 page without the error text. Use them in `useEffect` or in an event handler, or load the component with `clientOnly` or from a `.client.tsx` file (see [Components that draw only in the browser](#components-that-draw-only-in-the-browser)). The full list of what the VM has and lacks is in [What the server render has](#what-the-server-render-has).
+The server render runs in a VM with no browser, so `window`, `document`, `navigator` and `localStorage` do not exist there. A component that reads one while it renders makes the render fail. Under `tifa dev` the 500 page shows the error and the line of your source, and a built program answers a plain 500 page without the error text. Use them in `useEffect` or in an event handler, or load the component with `clientOnly` or from a `.client.tsx` file (see [Components that draw only in the browser](#components-that-draw-only-in-the-browser)). Packages that draw maps, rich text editors or PDFs, such as leaflet (react-leaflet), quill (react-quill) and pdf.js (react-pdf), read `window` or `document` as soon as they load: import them only from a `.client.tsx` file. The full list of what the VM has and lacks is in [What the server render has](#what-the-server-render-has).
 
 ## Hydration failed because the initial UI does not match
 
 React reports this in the browser when the first render there gives other HTML than the server wrote. In a Tifa page the usual causes are text that depends on the time zone or the language of the browser, the current time, a random value, and a component that draws something else in the browser. [Formatting so hydration matches](#formatting-so-hydration-matches) shows how to make dates and numbers match, and [Components that draw only in the browser](#components-that-draw-only-in-the-browser) how to keep a browser-only component out of the server render. `tifa dev` warns about the calls that cause a mismatch (see [Warnings in `tifa dev`](#warnings-in-tifa-dev)). A browser extension that changes the HTML before React loads gives the same message.
+
+Hooks that read the browser in their first render give one answer on the server and another in the browser: screen size, media queries, `localStorage`, the device or the theme, as in usehooks-ts, react-use, react-responsive, react-device-detect and next-themes. With usehooks-ts, pass `initializeWithValue: false`: the first render in the browser then matches the server, and the hook updates right after hydration. For the others, show what depends on them only after the page has hydrated, for example when `useSyncExternalStore(() => () => {}, () => true, () => false)` is true, or put it in a `.client.tsx` component.
 
 ## What the server render has
 
 Pages render on the server in a VM of beastjs (the pure Go JavaScript engine Tifa renders with), not in Node or a browser. The VM has the JavaScript language itself, `Proxy`, `WeakRef`, `FinalizationRegistry` and `new Function` included, and these:
 
 - `URL` and `URLSearchParams`, the whole standard, parsed in Go by the engine. Hosts go through UTS 46 with its Bidi and joiner checks, as in a browser. A URL has no properties of its own, an invalid one throws `TypeError: Failed to construct 'URL': Invalid URL`, and `URL.createObjectURL` and `URL.revokeObjectURL` are missing, as there is no `Blob`.
-- `TextEncoder`, `TextDecoder`, `AbortController`, `Headers`, `Response` and `queueMicrotask`. `TextDecoder` knows UTF-8 only: another encoding, such as `new TextDecoder('latin1')`, throws a `RangeError`.
+- `TextEncoder`, `TextDecoder`, `AbortController`, `Headers`, `Response` and `queueMicrotask`. `TextDecoder` knows UTF-8 only: another encoding, such as `new TextDecoder('latin1')`, throws a `RangeError`. @react-pdf/renderer asks for `ascii` while it loads, so import it from a `.client.tsx` file.
 - `atob` and `btoa` for Base64 binary strings, and `DOMException` for Web API errors. `btoa` rejects characters above U+00FF.
 - `performance.now()` and `performance.timeOrigin`, and nothing else of `performance`. `timeOrigin` is `Date.now()` when the VM loaded the host code. `now()` is the milliseconds since then, as a number, and never smaller than the value the last call returned. Both read the `Date.now` the VM had at load, so a page that replaces `Date.now` does not change them, and they follow a render clock set with `tifa.WithRenderClock`. A `performance` the VM already has stays.
 - `crypto.getRandomValues` fills integer typed arrays in place, up to 65,536 bytes per call. Views on shared or resizable buffers throw `TypeError` before element type or quota checks. `crypto.randomUUID` makes version 4 UUIDs. Both read fresh bytes from Go's `crypto/rand`, including during module loading. There is no random byte pool. This host operation can read the OS entropy source. It does not expose file or network access to application code. Keep random values out of hydrated HTML, just as with `Math.random`.
@@ -49,11 +51,20 @@ It does not have:
 - The browser: `window`, `document`, `navigator`, `self`, `location`, `localStorage`, `matchMedia`, `ResizeObserver`, `Event`, `Blob`, `FormData` and the like.
 - I/O: `fetch`, `XMLHttpRequest`, `WebSocket`, `require`, `process`, `Buffer`. The build replaces `process.env.NODE_ENV` in the bundle, so code that reads only that works.
 
-React does not run effects on the server, so code that uses these in `useEffect`, `useLayoutEffect` or event handlers is fine. Code that uses them while rendering fails the render, and code that uses them at the top level of a module stops the VM from loading. Check with `typeof` first, use them in an effect, or move the component into a `.client.tsx` file.
+React does not run effects on the server, so code that uses these in `useEffect`, `useLayoutEffect` or event handlers is fine. Code that uses them while rendering fails the render. Code that uses them at the top level of a module fails when that module runs (see [When a module's top-level code runs](#when-a-modules-top-level-code-runs)): in the root Layout the server does not start, in a page only that page answers 500. Check with `typeof` first, use them in an effect, or move the component into a `.client.tsx` file.
+
+### When a module's top-level code runs
+
+Each VM runs the code at the top level of a module once, at one of two times:
+
+- When the VM loads: the root Layout, every page or Layout that exports `head`, and every module they import. An error there stops the VM from loading, so the server does not start, and the error names the place in your source.
+- The first time one of its pages renders in that VM: every other page and Layout, and the modules only they import. An error there fails that render, so the page answers 500 while the rest of the site works. The next render of the page in that VM runs the module again and fails the same way.
+
+So a package that touches `window` or calls a missing API while it loads breaks only the pages that import it, unless the root Layout imports it.
 
 ### Top-level await and strict mode
 
-The SSR bundle is one ES module. Each VM runs it once when it loads, and a module in it, of the app or of an npm package, may use top-level `await`: the VM waits for it before its first render. The VM has no timers and does no I/O, so such an `await` must settle with promises alone, as `await import('./mod')` of a module in the bundle does. One that waits for a timer or a request never settles, and the server does not start: the VM fails to load with the error that the module's top-level await is still pending.
+The SSR bundle is one ES module, and a module in it, of the app or of an npm package, may use top-level `await`: the code that imports it waits for it. The VM has no timers and does no I/O, so such an `await` must settle with promises alone, as `await import('./mod')` of a module in the bundle does. One that waits for a timer or a request never settles. In a module that runs when the VM loads, the server does not start: the VM fails to load with the error that the module's top-level await is still pending. In a module that runs with its page, that page fails with the error that the render left unresolved work.
 
 As a module, the whole bundle runs in strict mode, as the browser bundle does. A package that works only outside strict mode fails on the server too. Syntax that only sloppy mode allows, such as a `with` statement, two parameters with the same name or an assignment to `eval`, fails `tifa build` with the place in the source file: the build compiles the SSR bundle as the server does, without running it. Under `tifa dev` the same error shows when the app loads the rebuilt bundle. What strict mode stops only as the code runs throws there: assigning to a variable that was never declared throws a `ReferenceError`, and reading `arguments.callee` a `TypeError`.
 
@@ -61,7 +72,15 @@ As a module, the whole bundle runs in strict mode, as the browser bundle does. A
 
 A package may import a Node module, such as `node:fs` or `node:path`, for code that runs only on Node. The server has no Node modules, but the import does not stop the app: each name it imports is a stand-in that throws when a render uses it, by calling it, constructing it or reading one of its properties. `tifa build` lists the Node modules left in the SSR bundle with the packages that import them. The list is a hint, as a page that never reaches that code renders. A module that only an `import()` reaches runs only when that import runs.
 
-When a render uses a stand-in, the error names the export, the module, the package and the place in its source. One used at the top level of a module stops the VM from loading. Then import the package from a `.client.tsx` file, or use a build of it that does not need Node, as many packages have for the browser or for workers. A `require` of a Node module stays a `require`, which the server does not have, and the build warns of it the same way. `AsyncLocalStorage` and `AsyncResource` of `node:async_hooks` are not stand-ins, see above.
+When a render uses a stand-in, the error names the export, the module, the package and the place in its source. One used at the top level of a module fails when that module runs, see [When a module's top-level code runs](#when-a-modules-top-level-code-runs). Then import the package from a `.client.tsx` file, or use a build of it that does not need Node, as many packages have for the browser or for workers. A `require` of a Node module stays a `require`, which the server does not have, and the build warns of it the same way. `AsyncLocalStorage` and `AsyncResource` of `node:async_hooks` are not stand-ins, see above.
+
+The SSR bundle takes the main file of a package, not its browser file, since browser files often read `window` or `self`. Most main files work on the server, but a few are written for Node and read `Buffer`, `process` or `require` with no import the build could list:
+
+- nanoid: `nanoid()` reads `Buffer` and the `crypto` of Node, so calling it while rendering fails. An id made in the render would differ in the browser anyway: make it in `Load`, or use React's `useId`.
+- picocolors, which postcss and so sanitize-html import, reads `process` while it loads.
+- debug 2, which react-youtube and other older packages import, calls `require` while it loads. debug 4 works.
+
+Import such a package from a `.client.tsx` file, or do its work in Go in `Load`.
 
 ### Components that wait
 

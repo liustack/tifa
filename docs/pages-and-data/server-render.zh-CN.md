@@ -3,7 +3,7 @@ summary: '服务端渲染：服务器渲染有什么、缺什么（beastjs）、
 description: '修好服务端渲染页面里的 window is not defined 和 Hydration failed，并知道 Go 的服务端渲染有哪些 API。'
 audience: app
 order: 12
-translatedFrom: a61316af56ba
+translatedFrom: a3701a777722
 read_when:
   - '页面报 `window is not defined` 或 `document is not defined`，或者浏览器记录 `Hydration failed because the initial UI does not match`'
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
@@ -21,18 +21,20 @@ read_when:
 
 ## 修好 `window is not defined` 和 `document is not defined` {#fix-window-is-not-defined-and-document-is-not-defined}
 
-服务端渲染在没有浏览器的 VM 里运行，所以 `window`、`document`、`navigator` 和 `localStorage` 在那里都不存在。组件在渲染时读了其中一个，渲染就会失败。在 `tifa dev` 下，500 页面会显示这个错误和你源码里的那一行，构建出的程序则只答一个简单的 500 页面，不带错误文字。把它们放到 `useEffect` 或事件处理函数里用，或者用 `clientOnly` 或 `.client.tsx` 文件加载这个组件（见[只在浏览器里绘制的组件](#components-that-draw-only-in-the-browser)）。VM 有什么、缺什么的完整清单见[服务端渲染有什么](#what-the-server-render-has)。
+服务端渲染在没有浏览器的 VM 里运行，所以 `window`、`document`、`navigator` 和 `localStorage` 在那里都不存在。组件在渲染时读了其中一个，渲染就会失败。在 `tifa dev` 下，500 页面会显示这个错误和你源码里的那一行，构建出的程序则只答一个简单的 500 页面，不带错误文字。把它们放到 `useEffect` 或事件处理函数里用，或者用 `clientOnly` 或 `.client.tsx` 文件加载这个组件（见[只在浏览器里绘制的组件](#components-that-draw-only-in-the-browser)）。画地图、富文本编辑器或 PDF 的包，比如 leaflet（react-leaflet）、quill（react-quill）和 pdf.js（react-pdf），一加载就读 `window` 或 `document`：只从 `.client.tsx` 文件里 import 它们。VM 有什么、缺什么的完整清单见[服务端渲染有什么](#what-the-server-render-has)。
 
 ## Hydration failed because the initial UI does not match {#hydration-failed-because-the-initial-ui-does-not-match}
 
 浏览器里的第一次渲染给出的 HTML 和服务器写出的不一样时，React 会在浏览器里报这个错。Tifa 页面里常见的原因有：文字取决于浏览器的时区或语言，当前时间，随机值，以及在浏览器里画出别的东西的组件。[让水合一致的格式化方式](#formatting-so-hydration-matches)讲怎样让日期和数字一致，[只在浏览器里绘制的组件](#components-that-draw-only-in-the-browser)讲怎样让只在浏览器里用的组件不进服务端渲染。`tifa dev` 也会对会造成不一致的调用发出警告（见[`tifa dev` 里的警告](#warnings-in-tifa-dev)）。浏览器扩展在 React 加载前改了 HTML，也会得到同样的信息。
+
+在第一次渲染时读浏览器的 hook，在服务器上给出一个结果，在浏览器里给出另一个：屏幕尺寸、媒体查询、`localStorage`、设备或主题，比如 usehooks-ts、react-use、react-responsive、react-device-detect 和 next-themes。用 usehooks-ts 时传 `initializeWithValue: false`：浏览器里的第一次渲染就和服务器一致，hook 在水合之后马上更新。其他的库，等页面水合之后再显示依赖它们的部分，比如在 `useSyncExternalStore(() => () => {}, () => true, () => false)` 为 true 时才显示，或者把它放进 `.client.tsx` 组件。
 
 ## 服务端渲染有什么 {#what-the-server-render-has}
 
 页面在服务器上的一个 beastjs（Tifa 用来渲染的纯 Go JavaScript 引擎）VM 里渲染，不是在 Node 或浏览器里。VM 有 JavaScript 语言本身，包括 `Proxy`、`WeakRef`、`FinalizationRegistry` 和 `new Function`，还有这些：
 
 - `URL` 和 `URLSearchParams`，完整的标准，由引擎在 Go 里解析。主机名会经过 UTS 46，包含它的 Bidi 和连接符检查，和浏览器一样。URL 没有自己的属性，无效的 URL 会抛出 `TypeError: Failed to construct 'URL': Invalid URL`，而 `URL.createObjectURL` 和 `URL.revokeObjectURL` 不存在，因为没有 `Blob`。
-- `TextEncoder`、`TextDecoder`、`AbortController`、`Headers`、`Response` 和 `queueMicrotask`。`TextDecoder` 只认识 UTF-8：别的编码，比如 `new TextDecoder('latin1')`，会抛出 `RangeError`。
+- `TextEncoder`、`TextDecoder`、`AbortController`、`Headers`、`Response` 和 `queueMicrotask`。`TextDecoder` 只认识 UTF-8：别的编码，比如 `new TextDecoder('latin1')`，会抛出 `RangeError`。-pdf/renderer 加载时要用 `ascii`，所以要从 `.client.tsx` 文件里 import 它。
 - 用于 Base64 二进制字符串的 `atob` 和 `btoa`，以及用于 Web API 错误的 `DOMException`。`btoa` 拒绝大于 U+00FF 的字符。
 - `performance.now()` 和 `performance.timeOrigin`，`performance` 的其他部分都没有。`timeOrigin` 是 VM 加载宿主代码时的 `Date.now()`。`now()` 是从那时起经过的毫秒数，是一个数字，并且永远不会比上一次调用返回的值更小。两者读的都是 VM 在加载时拥有的 `Date.now`，所以页面替换 `Date.now` 不会改变它们，它们会跟随用 `tifa.WithRenderClock` 设置的渲染时钟。VM 本来就有的 `performance` 会保留。
 - `crypto.getRandomValues` 就地填充整数类型的数组，每次调用最多 65,536 字节。指向共享或可调整大小的缓冲区的视图，会在检查元素类型或配额之前就抛出 `TypeError`。`crypto.randomUUID` 生成版本 4 的 UUID。两者都从 Go 的 `crypto/rand` 读取新鲜的字节，模块加载期间也一样。没有随机字节池。这个宿主操作可以读取操作系统的熵源。它不会向应用代码暴露文件或网络访问。要让随机值远离会被水合的 HTML，和对待 `Math.random` 一样。
@@ -50,11 +52,20 @@ read_when:
 - 浏览器：`window`、`document`、`navigator`、`self`、`location`、`localStorage`、`matchMedia`、`ResizeObserver`、`Event`、`Blob`、`FormData` 等等。
 - I/O：`fetch`、`XMLHttpRequest`、`WebSocket`、`require`、`process`、`Buffer`。构建会替换包里的 `process.env.NODE_ENV`，所以只读它的代码可以工作。
 
-React 不会在服务器上运行 effect，所以在 `useEffect`、`useLayoutEffect` 或事件处理函数里用到这些东西的代码没有问题。在渲染期间用到它们的代码会让渲染失败，在模块顶层用到它们的代码会让 VM 无法加载。先用 `typeof` 检查，或者在 effect 里使用，或者把组件挪进 `.client.tsx` 文件。
+React 不会在服务器上运行 effect，所以在 `useEffect`、`useLayoutEffect` 或事件处理函数里用到这些东西的代码没有问题。在渲染期间用到它们的代码会让渲染失败。在模块顶层用到它们的代码，会在这个模块运行时失败（见[模块顶层代码什么时候运行](#when-a-modules-top-level-code-runs)）：在根 Layout 里，服务器起不来，在页面里，只有这个页面返回 500。先用 `typeof` 检查，或者在 effect 里使用，或者把组件挪进 `.client.tsx` 文件。
+
+### 模块顶层代码什么时候运行 {#when-a-modules-top-level-code-runs}
+
+每个 VM 把一个模块的顶层代码运行一次，时机有两种：
+
+- VM 加载时：根 Layout、每个导出 `head` 的页面或 Layout，以及它们 import 的所有模块。这里出错，VM 加载不了，服务器起不来，错误会指出你源码里的位置。
+- 它的某个页面第一次在这个 VM 里渲染时：其余所有页面和 Layout，以及只有它们 import 的模块。这里出错，那次渲染失败，这个页面返回 500，网站其他部分照常工作。这个页面在这个 VM 里下一次渲染时，会再运行一次这个模块，并以同样的方式失败。
+
+所以，加载时就碰 `window` 或调用缺失 API 的包，只会弄坏 import 它的页面，除非根 Layout 也 import 了它。
 
 ### 顶层 await 和严格模式 {#top-level-await-and-strict-mode}
 
-SSR 包是一个 ES 模块。每个 VM 在加载时把它运行一次，其中的模块（无论是应用的还是 npm 包的）都可以使用顶层 `await`：VM 会在第一次渲染之前等它完成。VM 没有定时器，也不做 I/O，所以这样的 `await` 必须只靠 promise 就能完成，比如对包里的某个模块做 `await import('./mod')`。等定时器或等请求的 `await` 永远不会完成，服务器也不会启动：VM 加载失败，错误说明该模块的顶层 await 仍然处于等待状态。
+SSR 包是一个 ES 模块，其中的模块（无论是应用的还是 npm 包的）都可以使用顶层 `await`：import 它的代码会等它完成。VM 没有定时器，也不做 I/O，所以这样的 `await` 必须只靠 promise 就能完成，比如对包里的某个模块做 `await import('./mod')`。等定时器或等请求的 `await` 永远不会完成。在 VM 加载时运行的模块里，服务器不会启动：VM 加载失败，错误说明该模块的顶层 await 仍然处于等待状态。在随页面运行的模块里，这个页面失败，错误说明渲染留下了没完成的工作。
 
 作为模块，整个包都在严格模式下运行，和浏览器包一样。只能在非严格模式下工作的包，在服务器上同样会失败。只有宽松模式才允许的语法，比如 `with` 语句、两个同名参数或对 `eval` 赋值，会让 `tifa build` 失败，并指出源文件里的位置：构建会像服务器那样编译 SSR 包，但不运行它。在 `tifa dev` 下，应用加载重新构建的包时会显示同样的错误。严格模式只在代码运行时才会阻止的情况，会在那时抛出：给从未声明的变量赋值会抛出 `ReferenceError`，读取 `arguments.callee` 会抛出 `TypeError`。
 
@@ -62,7 +73,15 @@ SSR 包是一个 ES 模块。每个 VM 在加载时把它运行一次，其中�
 
 有的包会为了只在 Node 上运行的代码而 import 一个 Node 模块，比如 `node:fs` 或 `node:path`。服务器没有 Node 模块，但这个 import 不会让应用停下：它 import 的每个名字都是一个替身，当渲染用到它（调用它、构造它或读取它的某个属性）时就会抛出。`tifa build` 会列出留在 SSR 包里的 Node 模块，以及 import 它们的包。这个列表只是个提示，因为从不走到那段代码的页面也能渲染。只有 `import()` 才会到达的模块，只在那个 import 运行时才运行。
 
-渲染用到替身时，错误会写明导出名、模块、包，以及它源码里的位置。在模块顶层用到的，会让 VM 无法加载。这时请从 `.client.tsx` 文件里 import 这个包，或者改用不需要 Node 的构建版本，很多包都为浏览器或 worker 提供了这样的版本。对 Node 模块的 `require` 仍然是 `require`，服务器没有它，构建也会用同样的方式警告。`node:async_hooks` 的 `AsyncLocalStorage` 和 `AsyncResource` 不是替身，见上文。
+渲染用到替身时，错误会写明导出名、模块、包，以及它源码里的位置。在模块顶层用到的，会在这个模块运行时失败，见[模块顶层代码什么时候运行](#when-a-modules-top-level-code-runs)。这时请从 `.client.tsx` 文件里 import 这个包，或者改用不需要 Node 的构建版本，很多包都为浏览器或 worker 提供了这样的版本。对 Node 模块的 `require` 仍然是 `require`，服务器没有它，构建也会用同样的方式警告。`node:async_hooks` 的 `AsyncLocalStorage` 和 `AsyncResource` 不是替身，见上文。
+
+SSR 包取的是包的主文件，不是它的浏览器文件，因为浏览器文件常常读 `window` 或 `self`。大多数主文件在服务器上能用，但少数是为 Node 写的，会读 `Buffer`、`process` 或 `require`，没有构建能列出的 import：
+
+- nanoid：`nanoid()` 会读 `Buffer` 和 Node 的 `crypto`，所以在渲染时调用它会失败。在渲染里生成的 id 本来就会和浏览器里的不一样：在 `Load` 里生成，或者用 React 的 `useId`。
+- picocolors 加载时读 `process`，postcss 会 import 它，所以 sanitize-html 也会。
+- debug 2 加载时调用 `require`，react-youtube 和别的一些老包会 import 它。debug 4 能用。
+
+从 `.client.tsx` 文件里 import 这样的包，或者在 Go 的 `Load` 里做它的事。
 
 ### 会等待的组件 {#components-that-wait}
 
