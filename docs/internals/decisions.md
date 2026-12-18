@@ -694,6 +694,14 @@ What `migrate` adds around goose, each a few lines: goose gets a `*sql.DB` of it
 
 **Reopen when** a package that many apps use fails for want of another clearing function.
 
+### import.meta.url in the server render
+
+**Turned down (2026-12-18).** Building the SSR bundle with `import.meta.url` set to a URL such as `file:///ssr.js`, in place of the `file://<eval>` the VM gives it, which `new URL` refuses. pdfkit, which @react-pdf/renderer uses, resolves a path against it while it loads.
+
+**Why not.** Vite rewrites `new URL('./logo.png', import.meta.url)` in the code of an app to the URL of the asset in the browser bundle only. With a URL in the server render, such a page would render `file:///logo.png` on the server and `/assets/logo-<hash>.png` in the browser, a wrong address with no error, where it now fails with `Invalid URL`. And it would not make @react-pdf/renderer work: its packages read `Buffer` as soon as they make a PDF.
+
+**Reopen when** a package that many apps use fails for want of it and renders right with it.
+
 ### Keeping whole pages in the program
 
 **Removed (2026-11-09).** A store of finished pages in memory, with the settings `cache.whole_page` and `cache.ignore_query`.
