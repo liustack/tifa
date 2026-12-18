@@ -63,7 +63,7 @@ var startTimeout = time.Minute
 
 // Load creates a VM, gives it Intl and Temporal and runs the bundle's top level code, which
 // defines startRender. A top-level await of the bundle finishes here: Load runs the jobs it
-// waits for, and fails when it still waits once none is left, since a VM has no timers and does
+// waits for, and fails when it still waits once none is left, since no timer fires in a VM and it does
 // no I/O that could settle it. Go callbacks provide formatting, dates and secure random bytes.
 // Intl and Temporal use embedded zone data, and crypto reads the OS entropy source on demand.
 // There is no module loader or application network or file I/O.
@@ -278,7 +278,7 @@ func (vm *VM) runJobs(ctx context.Context, deadline *time.Time) error {
 // caller fills the slots with FillSlots, as Pool.Render does.
 //
 // A render that left no result once no job is left waits for work nothing can settle, since a VM
-// has no timers and does no I/O: when the bundle set globalThis.stopRender for it, RenderVM calls
+// fires no timer and does no I/O: when the bundle set globalThis.stopRender for it, RenderVM calls
 // it, runs the jobs that queued and reads the result again. Any error leaves vm in an unknown
 // state.
 func RenderVM(vm *VM, input []byte, texts []string, timeout time.Duration) (string, error) {

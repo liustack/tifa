@@ -33,6 +33,9 @@ function dev(level: string, args: unknown[]): undefined {
   return undefined
 }
 
+// timers is the id of the last timer setTimeout or setInterval gave.
+let timers = 0
+
 Object.assign(globalThis, {
   AsyncLocalStorage,
   crypto,
@@ -47,9 +50,18 @@ Object.assign(globalThis, {
   queueMicrotask: (callback: () => void) => {
     void Promise.resolve().then(callback)
   },
-  // There are no timers, so clearing one does nothing, as a browser does with an id it does not
-  // know. Packages take clearTimeout as the fallback of cancelAnimationFrame when a module loads
-  // and only call it in the browser. setTimeout stays missing: a render never waits for time.
+  // A render never waits for time, so a timer registers nothing and its callback never runs, as in
+  // the server renderers of react_on_rails and react-rails. Each gives a new id, from 1 up as a
+  // browser does. Packages set timers while they render to clean up later, as nanostores and
+  // tiptap do, or keep setTimeout when they load, as gsap and splide do. Under tifa dev,
+  // readcheck.js warns of a timer the code of the app sets. Clearing does nothing, as a browser
+  // does with an id it does not know. requestAnimationFrame stays missing.
+  setTimeout() {
+    return ++timers
+  },
+  setInterval() {
+    return ++timers
+  },
   clearTimeout() {},
   clearInterval() {},
   console: {

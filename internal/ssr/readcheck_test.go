@@ -262,3 +262,56 @@ func TestTestPoolListsTheReadsAndLogsNothing(t *testing.T) {
 		t.Errorf("logs %q", logs)
 	}
 }
+
+// timerBundle sets timers from the page and from a package, with the timers of the host script, whose
+// callbacks never run.
+const timerBundle = `globalThis.setTimeout = function setTimeout() { return 1 }; globalThis.setInterval = function setInterval() { return 2 }
+function lib() { return setTimeout(() => {}) }
+function page() { setTimeout(() => {}, 10); setInterval(() => {}, 10); lib(); return '<p>ok</p>' }
+globalThis.startRender = () => { globalThis.renderResult = page() }
+`
+
+// Under tifa dev a render says, once for each place, where the code of the app sets a timer, whose
+// callback never runs on the server. A timer a package sets is not the app's to change, and a timer
+// is no read: the list of places that make a page render differently leaves it out.
+func TestDevWarnsAboutTimersTheAppSets(t *testing.T) {
+	resetReadWarnings()
+	var mu sync.Mutex
+	var logs []string
+	defer captureLogs(func(msg string) {
+		mu.Lock()
+		defer mu.Unlock()
+		logs = append(logs, msg)
+	})()
+	timerMap := sourceMapOf(
+		mapping{0, 0, ".tifa/runtime/host.js", 0, 0},
+		mapping{1, 0, "node_modules/lib/index.js", 0, 0},
+		mapping{2, 0, "app/page.tsx", 4, 2},
+		mapping{3, 0, ".tifa/runtime/server.tsx", 0, 0},
+	)
+	p, err := NewPool(timerBundle, timerMap, testConfig(1), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	for range 2 {
+		ctx, reads := WithReads(context.Background())
+		if html, err := p.Render(ctx, Input{URL: "/"}); err != nil || html != "<p>ok</p>" {
+			t.Fatalf("%q %v", html, err)
+		}
+		if places := reads.Places(); len(places) != 0 {
+			t.Errorf("places %q, want none", places)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"setTimeout() at app/page.tsx:5:3", "setInterval() at app/page.tsx:5:3"}
+	if len(logs) != len(want) {
+		t.Fatalf("want %d warnings, got %d:\n%s", len(want), len(logs), strings.Join(logs, "\n"))
+	}
+	for i, w := range want {
+		if !strings.Contains(logs[i], w) || !strings.Contains(logs[i], "never runs timer callbacks") || !strings.Contains(logs[i], ".client.tsx") {
+			t.Errorf("warning %q, want %q and the advice", logs[i], w)
+		}
+	}
+}

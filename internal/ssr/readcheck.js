@@ -124,9 +124,30 @@
     } catch (e) {}
   }
 
+  // setTimeout and setInterval of the host script register nothing, so a callback never runs on the
+  // server. A call is written down so that tifa dev names where the app sets one, which is no read:
+  // the pool leaves it out of the places that make a page render differently. They come with the
+  // host script, so they are wrapped with performance.now.
+  function wrapTimers() {
+    for (const name of ['setTimeout', 'setInterval']) {
+      const real = g[name]
+      if (typeof real !== 'function') continue
+      const call = name + '()'
+      g[name] = {
+        [name + '__tifaRead']: function () {
+          __tifaReadRecord(call, 'timer')
+          return real.apply(this, arguments)
+        },
+      }[name + '__tifaRead']
+    }
+  }
+
   Object.defineProperty(g, '__tifa_reads__', {
     value: function () {
-      if (!performanceWrapped) wrapPerformance()
+      if (!performanceWrapped) {
+        wrapPerformance()
+        wrapTimers()
+      }
       sampled.clear()
       const list = JSON.stringify(found)
       found.length = 0

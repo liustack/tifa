@@ -3,7 +3,7 @@ summary: '服务端渲染：服务器渲染有什么、缺什么（beastjs）、
 description: '修好服务端渲染页面里的 window is not defined 和 Hydration failed，并知道 Go 的服务端渲染有哪些 API。'
 audience: app
 order: 12
-translatedFrom: 23d2f34fa04c
+translatedFrom: dece858fc64f
 read_when:
   - '页面报 `window is not defined` 或 `document is not defined`，或者浏览器记录 `Hydration failed because the initial UI does not match`'
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
@@ -43,11 +43,12 @@ read_when:
 - `Intl` 和 `toLocale*` 方法，见[服务端渲染里的 Intl](#intl-in-server-rendering)。
 - `Temporal` 和 `Date.prototype.toTemporalInstant`，见[服务端渲染里的 Temporal](#temporal-in-server-rendering)。
 - `console`。`log`、`info`、`debug` 和 `warn` 在构建出的程序里什么也不打印，在 [`tifa dev`](#console-in-tifa-dev) 下会打印到它的日志里。`error` 和失败的 `assert` 在两种模式下都会抛出，所以渲染会带着它们的消息失败。`table`、`dir`、`group`、`groupCollapsed`、`groupEnd`、`time`、`timeEnd`、`timeLog`、`count`、`countReset` 和 `trace` 都存在，调用后什么也不做，只有在 `tifa dev` 下，`table`、`dir` 和 `group` 会像 `log` 一样打印。
+- `setTimeout` 和 `setInterval`，调用后什么也不登记。渲染在微任务用完时结束，从不等时间，所以回调在服务器上永远不会执行。每次调用返回一个新的 id，`clearTimeout` 和 `clearInterval` 什么也不做。在渲染时设计时器的包（比如 nanostores、react-virtuoso 和 @tiptap/react），或者加载时就拿住 `setTimeout` 的包（比如 gsap 和 @splidejs/react-splide），渲染时不会报错，但它们的动画、轮播、列表和编辑器只会在浏览器里开始工作。用 `clientOnly` 从 `.client.tsx` 文件加载基于它们的组件（见[只在浏览器里绘制的组件](#components-that-draw-only-in-the-browser)）。在 `tifa dev` 下，你的代码在渲染时设的计时器会记一条警告，见[`tifa dev` 里的警告](#warnings-in-tifa-dev)。
 - `Date.now()` 和 `Math.random()`。它们能用，但它们的值不能进入 HTML，见 [SSR 与缓存](ssr-and-cache.zh-CN.md#ssr-and-cache)。
 
 它没有：
 
-- 定时器：`setTimeout`、`setInterval`、`requestAnimationFrame`、`requestIdleCallback`。渲染在微任务用完时结束，没有东西会等时间。`clearTimeout` 和 `clearInterval` 存在，但什么也不做，因为没有定时器可清，所以只在加载时引用它们的包照样能用。
+- `requestAnimationFrame`、`cancelAnimationFrame` 和 `requestIdleCallback`。
 - `performance` 里除 `now()` 和 `timeOrigin` 以外的部分，以及 `crypto.subtle`。
 - 浏览器：`window`、`document`、`navigator`、`self`、`location`、`localStorage`、`matchMedia`、`ResizeObserver`、`Event`、`Blob`、`FormData` 等等。
 - I/O：`fetch`、`XMLHttpRequest`、`WebSocket`、`require`、`process`、`Buffer`。构建会替换包里的 `process.env.NODE_ENV`，所以只读它的代码可以工作。
@@ -65,7 +66,7 @@ React 不会在服务器上运行 effect，所以在 `useEffect`、`useLayoutEff
 
 ### 顶层 await 和严格模式 {#top-level-await-and-strict-mode}
 
-SSR 包是一个 ES 模块，其中的模块（无论是应用的还是 npm 包的）都可以使用顶层 `await`：import 它的代码会等它完成。VM 没有定时器，也不做 I/O，所以这样的 `await` 必须只靠 promise 就能完成，比如对包里的某个模块做 `await import('./mod')`。等定时器或等请求的 `await` 永远不会完成。在 VM 加载时运行的模块里，服务器不会启动：VM 加载失败，错误说明该模块的顶层 await 仍然处于等待状态。在随页面运行的模块里，这个页面失败，错误说明渲染留下了没完成的工作。
+SSR 包是一个 ES 模块，其中的模块（无论是应用的还是 npm 包的）都可以使用顶层 `await`：import 它的代码会等它完成。VM 里的计时器从不触发，VM 也不做 I/O，所以这样的 `await` 必须只靠 promise 就能完成，比如对包里的某个模块做 `await import('./mod')`。等定时器或等请求的 `await` 永远不会完成。在 VM 加载时运行的模块里，服务器不会启动：VM 加载失败，错误说明该模块的顶层 await 仍然处于等待状态。在随页面运行的模块里，这个页面失败，错误说明渲染留下了没完成的工作。
 
 作为模块，整个包都在严格模式下运行，和浏览器包一样。只能在非严格模式下工作的包，在服务器上同样会失败。只有宽松模式才允许的语法，比如 `with` 语句、两个同名参数或对 `eval` 赋值，会让 `tifa build` 失败，并指出源文件里的位置：构建会像服务器那样编译 SSR 包，但不运行它。在 `tifa dev` 下，应用加载重新构建的包时会显示同样的错误。严格模式只在代码运行时才会阻止的情况，会在那时抛出：给从未声明的变量赋值会抛出 `ReferenceError`，读取 `arguments.callee` 会抛出 `TypeError`。
 
@@ -88,7 +89,7 @@ SSR 包取的是包的主文件，不是它的浏览器文件，因为浏览器�
 
 组件可以在 promise 自己就会完成的工作上挂起：比如模块在包里的 `React.lazy` 组件，像 `lazy(() => import('./panel'))` 这样的，或者对由页面已有内容生成的 promise 使用 `use`。服务器会等它，并把页面完整写出，HTML 里没有 fallback，就像浏览器在一切加载完之后显示的那样。
 
-服务器没有定时器，也不做 I/O，所以只有在还有 promise 任务时才会等。等定时器或等请求的组件永远等不到：渲染会失败，错误说明有组件挂起且永远没有完成。请用 `Load` 把数据交给页面，或者只在浏览器里渲染这个组件。不挂起的页面一次渲染就完成，和以前一样。
+服务器上的计时器从不触发，服务器也不做 I/O，所以只有在还有 promise 任务时才会等。等定时器或等请求的组件永远等不到：渲染会失败，错误说明有组件挂起且永远没有完成。请用 `Load` 把数据交给页面，或者只在浏览器里渲染这个组件。不挂起的页面一次渲染就完成，和以前一样。
 
 ### 一次渲染留给下一次的东西 {#what-one-render-leaves-for-the-next}
 
@@ -209,6 +210,14 @@ export default function ReceiptPage() {
 ```
 
 会点名的调用有：不带参数的 `Date.now()`、`new Date()` 和 `Date()`，`performance.now()`，`Math.random()`，`crypto.getRandomValues()` 和 `crypto.randomUUID()`，以及给出日期本地时间的方法：`getFullYear`、`getMonth`、`getDate`、`getDay`、`getHours`、`getMinutes`、`getSeconds`、`getMilliseconds`、`getTimezoneOffset`、`toString`、`toDateString` 和 `toTimeString`。对本地时间方法，建议改用 UTC 方法或固定的时区。Tifa 无法判断这个值会不会进入 HTML，所以只给 `useEffect` 回调或日志用的读取也会收到警告，可以不理它。包内部、React、TanStack Router 或 Tifa 运行时里的读取不会被点名，只在浏览器里运行的代码也不会。带多个数字的 `new Date(2026, 0, 1)` 同样读取本地时间，它没有警告。
+
+你的代码在渲染时设的计时器也会这样记一条警告，每个位置一次：
+
+```text
+2026/10/16 08:00:00 WARN tifa: ssr: setTimeout() at app/orders/page.tsx:12:3 while the server renders. The server render never runs timer callbacks, so this one runs only in the browser. Set the timer in a useEffect, or load the component with clientOnly from a .client.tsx file.
+```
+
+它会点名 `setTimeout()` 和 `setInterval()`。包里设的计时器不会被点名。
 
 ### 开销 {#cost}
 

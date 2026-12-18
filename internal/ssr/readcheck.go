@@ -73,7 +73,7 @@ func (r *Reads) warn(text string) {
 // read is a read readcheck.js wrote down: what was read, and the stack of the read.
 type read struct {
 	Call  string `json:"call"`
-	Kind  string `json:"kind"` // clock, random or zone, see readAdvice
+	Kind  string `json:"kind"` // clock, random, zone or timer, see readAdvice
 	Stack string `json:"stack"`
 }
 
@@ -103,7 +103,7 @@ func (p *Pool) takeReads(ctx context.Context, vm *beastjs.VM) error {
 		return nil
 	}
 	for _, r := range reads {
-		if place, ok := p.sources.appPlace(r.Stack); ok {
+		if place, ok := p.sources.appPlace(r.Stack); ok && r.Kind != "timer" {
 			sink.add(r.Call + " at " + place)
 		}
 		if place, ok := p.directPlace(r.Stack); ok {
@@ -136,6 +136,8 @@ var readAdvice = map[string]string{
 	"zone": "The server's local time is UTC and the browser's is the time zone of its user, so the value differs between the server render and the browser, " +
 		"and if it reaches the HTML React reports a hydration mismatch. " +
 		"Use the UTC methods, or format with a fixed time zone, as in toLocaleTimeString('en-US', {timeZone: 'Asia/Shanghai'}), compute it in Load and pass it as data, or show it from a useEffect.",
+	"timer": "The server render never runs timer callbacks, so this one runs only in the browser. " +
+		"Set the timer in a useEffect, or load the component with clientOnly from a .client.tsx file.",
 }
 
 // warnReads logs each place of the app that read the time or a random number, once. Only a read the

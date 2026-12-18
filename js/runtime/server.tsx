@@ -51,7 +51,7 @@ const incompleteRender =
   'set SSR = false on the page to see the error in the browser console'
 const suspendedRender =
   'a component suspended during the server render: it threw a promise, or it is a React.lazy component, that ' +
-  'never settled. The server has no timers and does no I/O, so the render waits only for what its jobs settle, ' +
+  'never settled. No timer fires on the server and it does no I/O, so the render waits only for what its jobs settle, ' +
   'and React left its Suspense boundary to the browser. Give the page its data with Load and import the component ' +
   'statically, or set SSR = false on the page'
 

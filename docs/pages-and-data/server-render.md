@@ -42,11 +42,12 @@ Pages render on the server in a VM of beastjs (the pure Go JavaScript engine Tif
 - `Intl` and the `toLocale*` methods, see [Intl in server rendering](#intl-in-server-rendering).
 - `Temporal` and `Date.prototype.toTemporalInstant`, see [Temporal in server rendering](#temporal-in-server-rendering).
 - `console`. `log`, `info`, `debug` and `warn` print nothing in a built program, and under [`tifa dev`](#console-in-tifa-dev) they print to its log. `error` and a failed `assert` throw in both, so the render fails with their message. `table`, `dir`, `group`, `groupCollapsed`, `groupEnd`, `time`, `timeEnd`, `timeLog`, `count`, `countReset` and `trace` exist and do nothing, except that under `tifa dev` `table`, `dir` and `group` print as `log`.
+- `setTimeout` and `setInterval`, which register nothing. A render ends when its microtasks run out and never waits for time, so a callback never runs on the server. Each call returns a new id, and `clearTimeout` and `clearInterval` do nothing. Packages that set timers while they render, such as nanostores, react-virtuoso and @tiptap/react, or keep `setTimeout` when they load, such as gsap and @splidejs/react-splide, render without errors, but their animations, sliders, lists and editors start only in the browser. Load components built on them with `clientOnly` from a `.client.tsx` file (see [Components that draw only in the browser](#components-that-draw-only-in-the-browser)). Under `tifa dev` a timer your code sets while rendering logs a warning, see [Warnings in `tifa dev`](#warnings-in-tifa-dev).
 - `Date.now()` and `Math.random()`. They work, but their values must not reach the HTML, see [SSR and cache](ssr-and-cache.md#ssr-and-cache).
 
 It does not have:
 
-- Timers: `setTimeout`, `setInterval`, `requestAnimationFrame`, `requestIdleCallback`. A render ends when its microtasks run out, nothing waits for time. `clearTimeout` and `clearInterval` exist and do nothing, as there is no timer to clear, so a package that only refers to them while it loads still works.
+- `requestAnimationFrame`, `cancelAnimationFrame` and `requestIdleCallback`.
 - The rest of `performance` (beyond `now()` and `timeOrigin`) and `crypto.subtle`.
 - The browser: `window`, `document`, `navigator`, `self`, `location`, `localStorage`, `matchMedia`, `ResizeObserver`, `Event`, `Blob`, `FormData` and the like.
 - I/O: `fetch`, `XMLHttpRequest`, `WebSocket`, `require`, `process`, `Buffer`. The build replaces `process.env.NODE_ENV` in the bundle, so code that reads only that works.
@@ -64,7 +65,7 @@ So a package that touches `window` or calls a missing API while it loads breaks 
 
 ### Top-level await and strict mode
 
-The SSR bundle is one ES module, and a module in it, of the app or of an npm package, may use top-level `await`: the code that imports it waits for it. The VM has no timers and does no I/O, so such an `await` must settle with promises alone, as `await import('./mod')` of a module in the bundle does. One that waits for a timer or a request never settles. In a module that runs when the VM loads, the server does not start: the VM fails to load with the error that the module's top-level await is still pending. In a module that runs with its page, that page fails with the error that the render left unresolved work.
+The SSR bundle is one ES module, and a module in it, of the app or of an npm package, may use top-level `await`: the code that imports it waits for it. No timer fires in the VM and it does no I/O, so such an `await` must settle with promises alone, as `await import('./mod')` of a module in the bundle does. One that waits for a timer or a request never settles. In a module that runs when the VM loads, the server does not start: the VM fails to load with the error that the module's top-level await is still pending. In a module that runs with its page, that page fails with the error that the render left unresolved work.
 
 As a module, the whole bundle runs in strict mode, as the browser bundle does. A package that works only outside strict mode fails on the server too. Syntax that only sloppy mode allows, such as a `with` statement, two parameters with the same name or an assignment to `eval`, fails `tifa build` with the place in the source file: the build compiles the SSR bundle as the server does, without running it. Under `tifa dev` the same error shows when the app loads the rebuilt bundle. What strict mode stops only as the code runs throws there: assigning to a variable that was never declared throws a `ReferenceError`, and reading `arguments.callee` a `TypeError`.
 
@@ -87,7 +88,7 @@ Import such a package from a `.client.tsx` file, or do its work in Go in `Load`.
 
 A component may suspend on work that promises settle by themselves: a `React.lazy` component whose module is in the bundle, as `lazy(() => import('./panel'))` is, or `use` of a promise made from what the page already has. The server waits for it and writes the page whole, with no fallback in the HTML, as the browser shows it once everything has loaded.
 
-The server has no timers and does no I/O, so it waits only while promise jobs are left. A component that waits for a timer or a request never gets there: the render fails with the error that a component suspended and never settled. Give the page that data with `Load`, or render the component in the browser only. A page that does not suspend renders in one pass, as it did before.
+No timer fires on the server and it does no I/O, so it waits only while promise jobs are left. A component that waits for a timer or a request never gets there: the render fails with the error that a component suspended and never settled. Give the page that data with `Load`, or render the component in the browser only. A page that does not suspend renders in one pass, as it did before.
 
 ### What one render leaves for the next
 
@@ -208,6 +209,14 @@ A render that reads the time, the local time or a random number in your code log
 ```
 
 The calls it names are `Date.now()`, `new Date()` and `Date()` without a value, `performance.now()`, `Math.random()`, `crypto.getRandomValues()` and `crypto.randomUUID()`, and the methods of a date that give its local time: `getFullYear`, `getMonth`, `getDate`, `getDay`, `getHours`, `getMinutes`, `getSeconds`, `getMilliseconds`, `getTimezoneOffset`, `toString`, `toDateString` and `toTimeString`. For the local time methods the advice is to use the UTC methods or a fixed time zone. Tifa cannot tell whether the value reaches the HTML, so a read that only feeds a `useEffect` handler or a log line gets the warning too, and you can leave it. A read inside a package, React, TanStack Router or Tifa's runtime is not named, and neither is a read in code that runs only in the browser. `new Date(2026, 0, 1)` with several numbers reads the local time as well, and has no warning.
+
+A timer your code sets while rendering logs a warning the same way, once for each place:
+
+```text
+2026/10/16 08:00:00 WARN tifa: ssr: setTimeout() at app/orders/page.tsx:12:3 while the server renders. The server render never runs timer callbacks, so this one runs only in the browser. Set the timer in a useEffect, or load the component with clientOnly from a .client.tsx file.
+```
+
+It names `setTimeout()` and `setInterval()`. A timer a package sets is not named.
 
 ### Cost
 

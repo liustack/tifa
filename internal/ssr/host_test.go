@@ -25,14 +25,14 @@ func attempt(expr string) string {
 
 func TestServerRenderGlobals(t *testing.T) {
 	missing := []string{
-		"setTimeout", "setInterval", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback",
+		"requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback",
 		"window", "document", "navigator", "self", "location", "localStorage",
 		"matchMedia", "ResizeObserver", "IntersectionObserver", "MessageChannel",
 		"fetch", "Request", "XMLHttpRequest", "Blob", "FormData", "Event", "EventTarget",
 		"AbortSignal", "process", "global", "Buffer", "require", "WebAssembly",
 	}
 	present := []string{
-		"queueMicrotask", "clearTimeout", "clearInterval", "URL", "URLSearchParams", "TextEncoder", "TextDecoder", "AbortController",
+		"queueMicrotask", "setTimeout", "setInterval", "clearTimeout", "clearInterval", "URL", "URLSearchParams", "TextEncoder", "TextDecoder", "AbortController",
 		"structuredClone", "crypto", "performance", "DOMException", "atob", "btoa", "Headers", "Response", "WeakRef", "FinalizationRegistry", "Proxy", "Intl", "Temporal", "console",
 	}
 	var exprs []string
@@ -64,8 +64,13 @@ func TestServerRenderBehavior(t *testing.T) {
 		{"console.time('x')", "undefined"},
 		{"console.table([{a: 1}])", "undefined"},
 		{"console.group('x')", "undefined"},
-		// There are no timers, so clearing one does nothing. Packages pick clearTimeout as the
-		// fallback of cancelAnimationFrame when a module loads, as kubai-icons does.
+		// setTimeout and setInterval register nothing and give a new id each, from 1 up as a browser
+		// does: a render never waits for time, so the callback never runs. Clearing does nothing.
+		// Packages pick clearTimeout as the fallback of cancelAnimationFrame when a module loads, as
+		// kubai-icons does.
+		{"(() => { const a = setTimeout(() => {}, 0), b = setInterval(() => {}, 5), c = setTimeout(() => {}); return a > 0 && b > a && c > b && Number.isInteger(c) })()", "true"},
+		{"(() => { let ran = false; setTimeout(() => { ran = true }); setInterval(() => { ran = true }, 1); return ran })()", "false"},
+		{"setTimeout.name + ' ' + setInterval.name", "setTimeout setInterval"},
 		{"clearTimeout(1)", "undefined"},
 		{"clearInterval(undefined)", "undefined"},
 		{"(typeof cancelAnimationFrame == 'function' ? cancelAnimationFrame : clearTimeout) === clearTimeout", "true"},

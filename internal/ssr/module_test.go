@@ -25,7 +25,7 @@ func TestTopLevelAwaitFinishesBeforeTheFirstRender(t *testing.T) {
 }
 
 // A top-level await that nothing settles, as one waiting for a timer would, fails the prewarm: a
-// VM has no timers and does no I/O, so it would wait for good.
+// VM fires no timer and does no I/O, so it would wait for good.
 func TestTopLevelAwaitThatNeverSettlesFailsThePrewarm(t *testing.T) {
 	bundle := "await new Promise(() => {})\nglobalThis.startRender = function () {}\n"
 	_, err := NewPool(bundle, nil, testConfig(1), false)
