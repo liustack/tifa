@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.20] - 2026-12-18
+
 ### Added
 
 - The server render has `setTimeout` and `setInterval`. They register nothing and their callback never runs, as a render never waits for time, but each returns an id. Packages that set a timer while they render or keep `setTimeout` when they load, such as nanostores, react-virtuoso, @tiptap/react, gsap and @splidejs/react-splide, no longer fail every page that imports them with `ReferenceError: 'setTimeout' is not defined`. Their animations, sliders and editors still start only in the browser, so [server rendering](docs/pages-and-data/server-render.md#what-the-server-render-has) suggests loading them from a `.client.tsx` file. Under `tifa dev`, a timer your code sets while rendering logs a warning with its place.
