@@ -6,6 +6,9 @@ import './styles.css'
 export const documentHead = {
   htmlAttributes: { lang: 'en' },
   meta: [{ title: '{{.Title}}' }],
+  // The tab icon. Put favicon.ico in public/ and link it here as { rel: 'icon', href: '/favicon.ico' }.
+  // Imported from app/, it would get a hashed name, and /favicon.ico, which browsers and crawlers ask
+  // for, would answer 404. Until then 'data:,' keeps browsers from asking for it.
   links: [{ rel: 'icon', href: 'data:,' }],
 }
 

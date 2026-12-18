@@ -137,9 +137,11 @@ export const head = ({ loaderData }: { loaderData?: PageData }) => ({
 export const documentHead = {
   htmlAttributes: { lang: 'en' },
   meta: [{ title: 'Shop' }, { name: 'theme-color', content: '#f2f4f5' }],
-  links: [{ rel: 'icon', href: '/favicon.svg' }],
+  links: [{ rel: 'icon', href: '/favicon.ico' }],
 }
 ```
+
+The tab icon is `public/favicon.ico`, linked as `/favicon.ico`. Do not import it from `app/`: it would get a hashed name, and `/favicon.ico`, which browsers and crawlers ask for, would answer 404.
 
 Exporting `Document` fails the build. Files in the `public/` folder (set by `build.public`) are served from `/`, for files that need a fixed name (see Styles below).
 

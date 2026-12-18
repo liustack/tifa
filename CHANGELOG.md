@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Changed
+
+- The `app/layout.tsx` that `tifa new` writes says where the tab icon goes: `public/favicon.ico`, linked as `/favicon.ico`. An icon imported from `app/` gets a hashed name, and `/favicon.ico`, which browsers and crawlers ask for, answers 404.
+
 ## [0.12.20] - 2026-12-18
 
 ### Added
