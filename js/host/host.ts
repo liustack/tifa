@@ -11,6 +11,10 @@ import { DOMException } from './dom-exception'
 import { performance } from './performance'
 import { atob, btoa } from './base64'
 import { TextEncoder, TextDecoder } from '@kayahr/text-encoding/no-encodings'
+// windows-1252 is what the standard also names ascii, latin1 and iso-8859-1. Packages that read
+// fonts, such as fontkit, which @react-pdf/renderer uses, decode with it while they load. Its table
+// is 128 code points. The multi-byte encodings stay out: their tables are large.
+import '@kayahr/text-encoding/encodings/windows-1252'
 import AbortController from 'abort-controller'
 import { Headers, Response } from 'whatwg-fetch'
 import { AsyncLocalStorage, AsyncResource } from './async-local-storage'

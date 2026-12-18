@@ -4,6 +4,10 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+### Added
+
+- `TextDecoder` in the server render knows windows-1252, which the standard also names `ascii`, `latin1` and `iso-8859-1`, as browsers and Node do. Packages that read fonts, such as fontkit, ask for `ascii` while they load, and before failed every page that imported them with `RangeError: Encoding not supported: ascii`. Other encodings than UTF-8 and windows-1252 still throw.
+
 ### Fixed
 
 - `tifa build` and `tifa dev` no longer fail with `[plugin tifa:ssr] TypeError: Cannot read properties of null (reading 'type')` on a package that assigns to an array pattern with a hole in it, such as `[, a] = b`. swr does, so every app that used swr failed to build.

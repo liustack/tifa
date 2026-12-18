@@ -33,7 +33,7 @@ Hooks that read the browser in their first render give one answer on the server 
 Pages render on the server in a VM of beastjs (the pure Go JavaScript engine Tifa renders with), not in Node or a browser. The VM has the JavaScript language itself, `Proxy`, `WeakRef`, `FinalizationRegistry` and `new Function` included, and these:
 
 - `URL` and `URLSearchParams`, the whole standard, parsed in Go by the engine. Hosts go through UTS 46 with its Bidi and joiner checks, as in a browser. A URL has no properties of its own, an invalid one throws `TypeError: Failed to construct 'URL': Invalid URL`, and `URL.createObjectURL` and `URL.revokeObjectURL` are missing, as there is no `Blob`.
-- `TextEncoder`, `TextDecoder`, `AbortController`, `Headers`, `Response` and `queueMicrotask`. `TextDecoder` knows UTF-8 only: another encoding, such as `new TextDecoder('latin1')`, throws a `RangeError`. @react-pdf/renderer asks for `ascii` while it loads, so import it from a `.client.tsx` file.
+- `TextEncoder`, `TextDecoder`, `AbortController`, `Headers`, `Response` and `queueMicrotask`. `TextDecoder` knows UTF-8 and windows-1252, which `ascii`, `latin1` and `iso-8859-1` also name: another encoding, such as `new TextDecoder('shift_jis')`, throws a `RangeError`.
 - `atob` and `btoa` for Base64 binary strings, and `DOMException` for Web API errors. `btoa` rejects characters above U+00FF.
 - `performance.now()` and `performance.timeOrigin`, and nothing else of `performance`. `timeOrigin` is `Date.now()` when the VM loaded the host code. `now()` is the milliseconds since then, as a number, and never smaller than the value the last call returned. Both read the `Date.now` the VM had at load, so a page that replaces `Date.now` does not change them, and they follow a render clock set with `tifa.WithRenderClock`. A `performance` the VM already has stays.
 - `crypto.getRandomValues` fills integer typed arrays in place, up to 65,536 bytes per call. Views on shared or resizable buffers throw `TypeError` before element type or quota checks. `crypto.randomUUID` makes version 4 UUIDs. Both read fresh bytes from Go's `crypto/rand`, including during module loading. There is no random byte pool. This host operation can read the OS entropy source. It does not expose file or network access to application code. Keep random values out of hydrated HTML, just as with `Math.random`.
@@ -79,6 +79,7 @@ The SSR bundle takes the main file of a package, not its browser file, since bro
 - nanoid: `nanoid()` reads `Buffer` and the `crypto` of Node, so calling it while rendering fails. An id made in the render would differ in the browser anyway: make it in `Load`, or use React's `useId`.
 - picocolors, which postcss and so sanitize-html import, reads `process` while it loads.
 - debug 2, which react-youtube and other older packages import, calls `require` while it loads. debug 4 works.
+- @react-pdf/renderer: its packages read `Buffer` while they make a PDF. Load the component that uses it, such as `PDFDownloadLink`, with `clientOnly` from a `.client.tsx` file: the PDF is then made in the browser.
 
 Import such a package from a `.client.tsx` file, or do its work in Go in `Load`.
 

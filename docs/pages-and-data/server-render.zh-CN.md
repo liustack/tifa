@@ -3,7 +3,7 @@ summary: '服务端渲染：服务器渲染有什么、缺什么（beastjs）、
 description: '修好服务端渲染页面里的 window is not defined 和 Hydration failed，并知道 Go 的服务端渲染有哪些 API。'
 audience: app
 order: 12
-translatedFrom: a3701a777722
+translatedFrom: 23d2f34fa04c
 read_when:
   - '页面报 `window is not defined` 或 `document is not defined`，或者浏览器记录 `Hydration failed because the initial UI does not match`'
   - '页面在服务端渲染失败或没有水合，想知道服务端有哪些浏览器 API 和库的功能'
@@ -34,7 +34,7 @@ read_when:
 页面在服务器上的一个 beastjs（Tifa 用来渲染的纯 Go JavaScript 引擎）VM 里渲染，不是在 Node 或浏览器里。VM 有 JavaScript 语言本身，包括 `Proxy`、`WeakRef`、`FinalizationRegistry` 和 `new Function`，还有这些：
 
 - `URL` 和 `URLSearchParams`，完整的标准，由引擎在 Go 里解析。主机名会经过 UTS 46，包含它的 Bidi 和连接符检查，和浏览器一样。URL 没有自己的属性，无效的 URL 会抛出 `TypeError: Failed to construct 'URL': Invalid URL`，而 `URL.createObjectURL` 和 `URL.revokeObjectURL` 不存在，因为没有 `Blob`。
-- `TextEncoder`、`TextDecoder`、`AbortController`、`Headers`、`Response` 和 `queueMicrotask`。`TextDecoder` 只认识 UTF-8：别的编码，比如 `new TextDecoder('latin1')`，会抛出 `RangeError`。-pdf/renderer 加载时要用 `ascii`，所以要从 `.client.tsx` 文件里 import 它。
+- `TextEncoder`、`TextDecoder`、`AbortController`、`Headers`、`Response` 和 `queueMicrotask`。`TextDecoder` 认识 UTF-8 和 windows-1252（`ascii`、`latin1`、`iso-8859-1` 也是它的名字）：别的编码，比如 `new TextDecoder('shift_jis')`，会抛出 `RangeError`。
 - 用于 Base64 二进制字符串的 `atob` 和 `btoa`，以及用于 Web API 错误的 `DOMException`。`btoa` 拒绝大于 U+00FF 的字符。
 - `performance.now()` 和 `performance.timeOrigin`，`performance` 的其他部分都没有。`timeOrigin` 是 VM 加载宿主代码时的 `Date.now()`。`now()` 是从那时起经过的毫秒数，是一个数字，并且永远不会比上一次调用返回的值更小。两者读的都是 VM 在加载时拥有的 `Date.now`，所以页面替换 `Date.now` 不会改变它们，它们会跟随用 `tifa.WithRenderClock` 设置的渲染时钟。VM 本来就有的 `performance` 会保留。
 - `crypto.getRandomValues` 就地填充整数类型的数组，每次调用最多 65,536 字节。指向共享或可调整大小的缓冲区的视图，会在检查元素类型或配额之前就抛出 `TypeError`。`crypto.randomUUID` 生成版本 4 的 UUID。两者都从 Go 的 `crypto/rand` 读取新鲜的字节，模块加载期间也一样。没有随机字节池。这个宿主操作可以读取操作系统的熵源。它不会向应用代码暴露文件或网络访问。要让随机值远离会被水合的 HTML，和对待 `Math.random` 一样。
@@ -80,6 +80,7 @@ SSR 包取的是包的主文件，不是它的浏览器文件，因为浏览器�
 - nanoid：`nanoid()` 会读 `Buffer` 和 Node 的 `crypto`，所以在渲染时调用它会失败。在渲染里生成的 id 本来就会和浏览器里的不一样：在 `Load` 里生成，或者用 React 的 `useId`。
 - picocolors 加载时读 `process`，postcss 会 import 它，所以 sanitize-html 也会。
 - debug 2 加载时调用 `require`，react-youtube 和别的一些老包会 import 它。debug 4 能用。
+- @react-pdf/renderer 的几个包在生成 PDF 时读 `Buffer`。用 `clientOnly` 从 `.client.tsx` 文件加载用到它的组件，比如 `PDFDownloadLink`：PDF 就在浏览器里生成。
 
 从 `.client.tsx` 文件里 import 这样的包，或者在 Go 的 `Load` 里做它的事。
 
