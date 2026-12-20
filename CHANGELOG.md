@@ -4,6 +4,12 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.22] - 2026-12-20
+
+### Added
+
+- The docs start with an overview, `docs/start/overview.md`: what Tifa is, a first look at a page, how the docs are organized and what to read next. The docs index in the AGENTS.md that `tifa new` writes lists it first.
+
 ## [0.12.21] - 2026-12-19
 
 ### Changed
