@@ -2,8 +2,8 @@
 summary: 'Tifa 应用的项目结构：文件夹、路由、`route.go`、`page.tsx`、`layout.tsx`、`public/` 里的静态文件，以及 Next.js 或 Remix 的老习惯'
 description: '知道页面、Layout 和 API 路由该放进哪个文件夹，静态文件、图片和字体放哪里，以及 Next.js 或 Remix 的老写法在 Tifa 里怎么写。'
 audience: app
-order: 2
-translatedFrom: d64480dae998
+order: 3
+translatedFrom: 1454222eeed2
 read_when:
   - '新建 Tifa 应用，或给应用加页面、布局或 API 路由'
   - '往应用里放图片、字体或图标，或者在导入和 `public/` 里的文件之间做选择'

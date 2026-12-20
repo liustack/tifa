@@ -167,6 +167,7 @@ go tool tifa agents
 
 | 文档 | 什么时候读 |
 | :-- | :-- |
+| [概览](docs/start/overview.zh-CN.md) | 第一次接触 Tifa，想知道它是什么、适合谁、先读哪一篇文档 |
 | [教程](docs/start/tutorial.zh-CN.md) | 第一次用 Tifa，想从第一个目录做到一个能跑的小应用 |
 | 做法：[表单和校验](docs/guides/forms.zh-CN.md)、[文件上传](docs/guides/uploads.zh-CN.md)、[登录](docs/guides/sign-in.zh-CN.md)、[生产环境里的 SQLite](docs/guides/database.zh-CN.md)、[后台任务和定时任务](docs/guides/jobs.zh-CN.md)、[邮件](docs/guides/email.zh-CN.md)、[国际化（i18n）](docs/guides/i18n.zh-CN.md)、[SEO 和 llms.txt](docs/guides/seo.zh-CN.md)、[server-sent events](docs/guides/streaming.zh-CN.md)、[环境变量](docs/guides/environment.zh-CN.md)、[用 log/slog 记日志](docs/guides/logs.zh-CN.md) | 要加一个常见功能，想要一套实测过的写法 |
 | [哲学](docs/start/philosophy.zh-CN.md) | 想知道 Tifa 应用为什么这样组织 |

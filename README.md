@@ -167,6 +167,7 @@ More in [AGENTS.md and coding agents](docs/start/agents.md).
 
 | Doc | Read it when |
 | :-- | :-- |
+| [Overview](docs/start/overview.md) | You are new to Tifa and want to know what it is, who it is for and which doc to read first |
 | [Tutorial](docs/start/tutorial.md) | You are new to Tifa and want to build a small app from the first folder to a running program |
 | Guides: [forms and validation](docs/guides/forms.md), [file uploads](docs/guides/uploads.md), [sign-in](docs/guides/sign-in.md), [SQLite in production](docs/guides/database.md), [background jobs and cron](docs/guides/jobs.md), [email](docs/guides/email.md), [i18n](docs/guides/i18n.md), [SEO and llms.txt](docs/guides/seo.md), [server-sent events](docs/guides/streaming.md), [environment variables](docs/guides/environment.md), [logging with log/slog](docs/guides/logs.md) | Adding a common feature and you want a tested way to do it |
 | [Philosophy](docs/start/philosophy.md) | You want to know why a Tifa app is organized the way it is |

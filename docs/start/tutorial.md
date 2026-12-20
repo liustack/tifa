@@ -2,7 +2,7 @@
 summary: 'Tutorial: build a todo app with Go and React, from `tifa new` and `tifa dev` to a page, a form with field errors, tests and one executable'
 description: 'Build a todo app with Go and React in under an hour: add a page, a form with field errors and tests, then build one executable and run it.'
 audience: app
-order: 1
+order: 2
 read_when:
   - Using Tifa for the first time and looking for a first walk through an app
   - Writing or checking the steps a new user follows from `tifa new` to a running executable

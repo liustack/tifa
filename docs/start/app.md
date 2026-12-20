@@ -2,7 +2,7 @@
 summary: 'Project structure of a Tifa app: folders, routes, `route.go`, `page.tsx`, `layout.tsx`, static files in `public/`, Next.js or Remix habits'
 description: 'Know which folder a page, Layout or API route goes in, where static files, images and fonts belong, and what to write in place of your Next.js or Remix habits.'
 audience: app
-order: 2
+order: 3
 read_when:
   - Creating a Tifa app, or adding pages, Layouts or API routes to one
   - Putting images, fonts or icons in an app, or deciding between an import and a file in `public/`

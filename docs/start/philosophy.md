@@ -2,7 +2,7 @@
 summary: 'Why Tifa is this way: folders are URLs, one address per write, nothing hidden'
 description: 'Understand the few ideas behind every Tifa app, so you can tell where code belongs and why route groups and server functions are left out.'
 audience: app
-order: 3
+order: 4
 read_when:
   - Starting a new Tifa app and wondering why it is laid out the way it is
   - Weighing a new layer, package or helper against how Tifa apps are meant to look

@@ -2,7 +2,7 @@
 summary: 'AGENTS.md and the Tifa skill for coding agents: Claude Code, Cursor, Codex, GitHub Copilot, `tifa agents`'
 description: 'Give Claude Code, Cursor, Codex or another coding agent the AGENTS.md and the docs of the Tifa version your app uses, and keep them up to date.'
 audience: app
-order: 5
+order: 6
 read_when:
   - Starting a Tifa app with a coding agent, or giving an agent an app made earlier
   - An agent does not seem to know the conventions of Tifa

@@ -2,8 +2,8 @@
 summary: '教程：用 Go 和 React 做一个待办应用，从 `tifa new` 和 `tifa dev` 到一个页面、带字段错误的表单、测试和一个可执行文件'
 description: '一小时内用 Go 和 React 做出一个待办应用：加一个页面、一个带字段错误的表单和测试，再构建成一个可执行文件并运行。'
 audience: app
-order: 1
-translatedFrom: 755127f52b7e
+order: 2
+translatedFrom: 034725bb7c5d
 read_when:
   - '第一次用 Tifa，想从头跟着做一个应用'
   - '编写或检查新用户从 `tifa new` 到跑起可执行文件的步骤'

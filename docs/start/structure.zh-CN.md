@@ -2,8 +2,8 @@
 summary: 'Tifa 应用的项目结构：根包、`app/hooks.go`、`app/` 下的领域、共享资源、包的导入和导入循环'
 description: '决定类型、查询和数据库这类共享客户端放在 Go Web 应用的哪里，让导入只朝一个方向走，并解开导入循环。'
 audience: app
-order: 4
-translatedFrom: 9b1b2840e393
+order: 5
+translatedFrom: 0a2e489be434
 read_when:
   - '新建 Tifa 应用'
   - '决定一个类型、一条查询、一个共享资源或 Redis 这样的客户端放在哪里'

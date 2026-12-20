@@ -2,7 +2,7 @@
 summary: 'Project structure of a Tifa app: the root package, `app/hooks.go`, domains under `app/`, shared resources, package imports and import cycles'
 description: 'Decide where a type, a query or a shared client like the database goes in a Go web app, keep imports flowing one way, and fix an import cycle.'
 audience: app
-order: 4
+order: 5
 read_when:
   - Starting a new Tifa app
   - Deciding where a type, a query, a shared resource or a client such as Redis goes

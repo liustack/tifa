@@ -2,8 +2,8 @@
 summary: '给编程 agent 用的 AGENTS.md 和 Tifa skill：Claude Code、Cursor、Codex、GitHub Copilot、`tifa agents`'
 description: '把 AGENTS.md 和你的应用所用 Tifa 版本的文档交给 Claude Code、Cursor、Codex 或别的编程 agent，并让它们保持最新。'
 audience: app
-order: 5
-translatedFrom: 9965f5dc22e0
+order: 6
+translatedFrom: 48b24372216a
 read_when:
   - '用编程 agent 新建 Tifa 应用，或者把一个早先建的应用交给 agent'
   - 'agent 好像不知道 Tifa 的约定'
