@@ -197,8 +197,7 @@ var exportLine = regexp.MustCompile(`(?m)^export \{[^}]*\};?\s*\z`)
 // runnerScript makes the module a dev VM runs from the source of vite/module-runner: the module
 // with its export line replaced by devrunner.js. The module imports nothing and ends with one
 // export line: runnerScript refuses a module without it, and an import fails to load, as a VM has
-// no module loader. Its top level makes a TextDecoder, which is the engine's own: host.js of the
-// server entry, which puts its own in that place, runs later.
+// no module loader. Its top level makes a TextDecoder, which is the engine's own.
 func runnerScript(module string) (string, error) {
 	end := exportLine.FindStringIndex(module)
 	if end == nil {
