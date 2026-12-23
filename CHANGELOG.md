@@ -4,6 +4,8 @@ What changed in Tifa that apps and their users can see. From v0.0.1 on, changes 
 
 ## [Unreleased]
 
+## [0.12.23] - 2026-12-24
+
 ### Changed
 
 - Server rendering runs on beastjs v0.36.6. The pages and their HTML are the same (160 pages of the example shop were compared byte for byte, crawled the same day), and render time did not change by more than the noise of the measurement. `ssr.timeout` now also stops page code in the middle of making or copying a large `ArrayBuffer` or typed array, and in the base64 and hex functions of `Uint8Array` on a long input: each ran to its end before, which from 64 MiB up could pass the timeout by so much that the VM had to be replaced. A program built for amd64 that Rosetta runs on macOS 27.3 no longer aborts or fails renders at random when the system is short of memory.
