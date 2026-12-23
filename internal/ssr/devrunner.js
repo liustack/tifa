@@ -6,7 +6,6 @@
 // asks the runner endpoint of the driver (see runnerEndpoint in js/vite/driver.mjs) and gives a
 // promise of the answer's JSON text, __tifa_eval(code, id, params) compiles the code of a module
 // into an async function of params. Both are Go functions only dev VMs have.
-if (__tifaNoTextDecoder) delete globalThis.TextDecoder
 const __tifaKeys = [ssrModuleExportsKey, ssrImportMetaKey, ssrImportKey, ssrDynamicImportKey, ssrExportAllKey, ssrExportNameKey]
 const __tifaRunner = new ModuleRunner(
   {

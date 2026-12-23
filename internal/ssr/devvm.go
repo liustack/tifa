@@ -197,17 +197,15 @@ var exportLine = regexp.MustCompile(`(?m)^export \{[^}]*\};?\s*\z`)
 // runnerScript makes the module a dev VM runs from the source of vite/module-runner: the module
 // with its export line replaced by devrunner.js. The module imports nothing and ends with one
 // export line: runnerScript refuses a module without it, and an import fails to load, as a VM has
-// no module loader. Its top level makes a TextDecoder, which a VM has only once host.js of the server entry ran: a stand-in that
-// is gone by then takes its place.
+// no module loader. Its top level makes a TextDecoder, which is the engine's own: host.js of the
+// server entry, which puts its own in that place, runs later.
 func runnerScript(module string) (string, error) {
 	end := exportLine.FindStringIndex(module)
 	if end == nil {
 		return "", errors.New("the module runner of Vite does not end with the one export line tifa dev replaces")
 	}
 	body := module[:end[0]]
-	return "const __tifaNoTextDecoder = typeof TextDecoder === 'undefined'\n" +
-		"if (__tifaNoTextDecoder) globalThis.TextDecoder = class TextDecoder { decode() { throw new TypeError('TextDecoder is not ready') } }\n" +
-		body + "\n" + devRunnerEnd, nil
+	return body + "\n" + devRunnerEnd, nil
 }
 
 // ask sends a request to the runner endpoint and returns its answer: the body and the epoch it
