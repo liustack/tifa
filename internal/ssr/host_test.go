@@ -74,13 +74,16 @@ func TestServerRenderBehavior(t *testing.T) {
 		{"clearTimeout(1)", "undefined"},
 		{"clearInterval(undefined)", "undefined"},
 		{"(typeof cancelAnimationFrame == 'function' ? cancelAnimationFrame : clearTimeout) === clearTimeout", "true"},
-		// TextDecoder knows UTF-8 and windows-1252, which the standard names ascii and latin1 too, as
-		// fontkit asks for while it loads. The multi-byte encodings of the standard are missing.
+		// TextDecoder, the engine's, knows UTF-8 and windows-1252, which the standard names ascii and
+		// latin1 too, as fontkit asks for while it loads. The multi-byte encodings of the standard
+		// are missing.
 		{"new TextDecoder().encoding", "utf-8"},
 		{"[new TextDecoder('ascii').encoding, new TextDecoder('latin1').encoding, new TextDecoder('ISO-8859-1').encoding].join()", "windows-1252,windows-1252,windows-1252"},
 		{"new TextDecoder('ascii').decode(new Uint8Array([72, 105]))", "Hi"},
 		{"new TextDecoder('latin1').decode(new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x20, 0x80]))", "caf\u00e9 \u20ac"},
-		{"new TextDecoder('shift_jis')", "throws RangeError: Encoding not supported: shift_jis"},
+		{"new TextDecoder('shift_jis')", "throws RangeError: Failed to construct 'TextDecoder': The encoding label provided ('shift_jis') names neither UTF-8 nor windows-1252, the only encodings supported."},
+		{"(() => { try { new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array([0xff])) } catch (e) { return e.name } })()", "TypeError"},
+		{"new TextDecoder().decode(new TextEncoder().encode('caf\u00e9 \u20ac \U0001F600')) === 'caf\u00e9 \u20ac \U0001F600'", "true"},
 		// localeCompare sorts by the locale's collation, as Chromium does.
 		{"['张', '李', 'a', 'B'].sort((a, b) => a.localeCompare(b)).join()", "a,B,张,李"},
 		// A maximumFractionDigits below the currency's digits lowers the minimum to match, and

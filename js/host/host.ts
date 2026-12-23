@@ -4,17 +4,15 @@
 // Go (github.com/liustack/beastjs/intl), in every CLDR locale, with en-US and UTC as the
 // defaults. In the browser they are the browser's own. URL and URLSearchParams are not here either:
 // internal/ssr registers the engine's (github.com/liustack/beastjs/url) before this script runs,
-// and structuredClone below takes their prototypes.
+// and structuredClone below takes their prototypes. TextEncoder and TextDecoder are the engine's
+// too, with UTF-8 and, to decode, windows-1252, which the standard also names ascii, latin1 and
+// iso-8859-1: packages that read fonts, such as fontkit, which @react-pdf/renderer uses, decode
+// with it while they load.
 import { makeStructuredClone } from './structured-clone'
 import { crypto } from './crypto'
 import { DOMException } from './dom-exception'
 import { performance } from './performance'
 import { atob, btoa } from './base64'
-import { TextEncoder, TextDecoder } from '@kayahr/text-encoding/no-encodings'
-// windows-1252 is what the standard also names ascii, latin1 and iso-8859-1. Packages that read
-// fonts, such as fontkit, which @react-pdf/renderer uses, decode with it while they load. Its table
-// is 128 code points. The multi-byte encodings stay out: their tables are large.
-import '@kayahr/text-encoding/encodings/windows-1252'
 import AbortController from 'abort-controller'
 import { Headers, Response } from 'whatwg-fetch'
 import { AsyncLocalStorage, AsyncResource } from './async-local-storage'
@@ -42,8 +40,6 @@ Object.assign(globalThis, {
   DOMException,
   atob,
   btoa,
-  TextEncoder,
-  TextDecoder,
   AbortController,
   Headers,
   Response,
